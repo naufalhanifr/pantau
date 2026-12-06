@@ -1,16 +1,17 @@
+import hashlib
 import json
+import time
 from contextlib import closing
 
 from fastapi import APIRouter, Header
 from fastapi.responses import HTMLResponse, Response
 
-from ..config import DB_PATH, PANTAU_YEAR, WEB_DIR
+from ..config import PANTAU_YEAR, WEB_DIR
 from ..db import connect
 from ..services.records import monitoring_rows
 from ..templating import render_page
 
 router = APIRouter()
-
 
 @router.get("/", response_class=HTMLResponse)
 def monitoring_page():
@@ -24,22 +25,44 @@ def health():
     return {"status": "ok"}
 
 
-# (versi file database, JSON siap kirim). Data hanya berubah saat admin menyimpan, sedangkan query ulang per kunjungan
-# melambat tajam bila banyak pengunjung serentak (kontensi sqlite antar-thread: 10 serentak ±7 detik).
-_data_cache: tuple[int, bytes] = (0, b"")
+_data_cache: tuple[float, str, bytes] = (0.0, "", b"")
 
 
 @router.get("/api/data")
 def data(if_none_match: str = Header(default="")):
     global _data_cache
-    version = DB_PATH.stat().st_mtime_ns   # dibaca sebelum query: tulisan di tengah jalan membuat versi berikutnya berbeda
-    if _data_cache[0] != version:
+
+    now = time.monotonic()
+
+    if now - _data_cache[0] >= 30:
         with closing(connect()) as conn:
             rows = monitoring_rows(conn)
-        body = json.dumps({"data": rows, "total_records": len(rows), "year": PANTAU_YEAR}, ensure_ascii=False, separators=(",", ":")).encode()
-        _data_cache = (version, body)
-    # Data publik ±388 KB yang jarang berubah: browser cek ulang dengan ETag, tanpa mengunduh lagi bila sama.
-    headers = {"ETag": f'"{_data_cache[0]}"', "Cache-Control": "no-cache"}
+
+        body = json.dumps(
+            {
+                "data": rows,
+                "total_records": len(rows),
+                "year": PANTAU_YEAR,
+            },
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ).encode()
+
+        etag = hashlib.sha256(body).hexdigest()
+        _data_cache = (now, etag, body)
+
+    _, etag, body = _data_cache
+
+    headers = {
+        "ETag": f'"{etag}"',
+        "Cache-Control": "no-cache",
+    }
+
     if if_none_match == headers["ETag"]:
         return Response(status_code=304, headers=headers)
-    return Response(_data_cache[1], media_type="application/json", headers=headers)
+
+    return Response(
+        body,
+        media_type="application/json",
+        headers=headers,
+    )

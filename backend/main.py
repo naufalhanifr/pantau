@@ -1,12 +1,12 @@
 import logging
-import sqlite3
+import psycopg
 from contextlib import asynccontextmanager
 from http import HTTPStatus
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -52,6 +52,13 @@ app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
+    # Subdomain admin membuka frontend admin, bukan monitoring.
+    if (
+        request.url.hostname == "admin-pantau.evora-studio.com"
+        and request.url.path == "/"
+    ):
+        return RedirectResponse(url="/admin", status_code=302)
+
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
@@ -103,10 +110,14 @@ async def validation_error(request: Request, exc: RequestValidationError):
     return error_response(request, 422)
 
 
-@app.exception_handler(sqlite3.OperationalError)
-async def database_error(request: Request, exc: sqlite3.OperationalError):
-    if "locked" in str(exc):   # penulis lain (upload/simpan) memegang database lebih dari batas tunggu 5 detik
-        return error_response(request, 503, headers={"Retry-After": "5"})
+@app.exception_handler(psycopg.OperationalError)
+async def database_unavailable(request: Request, exc: psycopg.OperationalError):
+    log.exception("Database PostgreSQL tidak tersedia di %s", request.url.path)
+    return error_response(request, 503, headers={"Retry-After": "5"})
+
+
+@app.exception_handler(psycopg.Error)
+async def database_error(request: Request, exc: psycopg.Error):
     log.exception("Kesalahan database di %s", request.url.path)
     return error_response(request, 500)
 

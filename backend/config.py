@@ -6,7 +6,14 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT_DIR / "Data"
 WEB_DIR = ROOT_DIR / "web"
 
-DB_PATH = Path(os.environ.get("PANTAU_DB", DATA_DIR / "pantau.db"))
+# PostgreSQL lokal berjalan di Docker Engine WSL; password dibaca dari .env dan tidak disimpan di source.
+DATABASE_URL = os.environ.get("PANTAU_DATABASE_URL") or " ".join((
+    f"host={os.environ.get('POSTGRES_HOST', '127.0.0.1')}",
+    f"port={os.environ.get('POSTGRES_PORT', '5432')}",
+    "dbname=pantau",
+    f"user={os.environ.get('POSTGRES_USER', 'evora_admin')}",
+    f"password={os.environ.get('POSTGRES_PASSWORD', '')}",
+))
 
 # Tanpa kata sandi bawaan: variabel yang kosong membuat auth.check_login menolak semua login di menu itu.
 # Admin web.

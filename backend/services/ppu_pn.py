@@ -7,7 +7,6 @@ tidak masuk database. Tunggakan = jumlah saldo, cocok dengan Total Tunggakan di 
 Tiap file berisi posisi satu bulan (dari nama file: "sd Oktober 2026" = Oktober), jadi import hanya mengganti bulan itu.
 """
 import re
-import sqlite3
 import sys
 from pathlib import Path
 from typing import Any
@@ -64,7 +63,7 @@ def month_from_filename(path: Any) -> str | None:
     return found[-1] if found else None
 
 
-def import_rows(conn: sqlite3.Connection, rows: list[tuple], source: str, bulan: str) -> dict[str, int]:
+def import_rows(conn: Any, rows: list[tuple], source: str, bulan: str) -> dict[str, int]:
     deleted = conn.execute("DELETE FROM ppu_pn WHERE bulan = ?", (bulan,)).rowcount
     conn.executemany(
         "INSERT INTO ppu_pn (bulan, skpd, satker, nama_peserta, status, jenis, bulan_menunggak, saldo) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -74,16 +73,16 @@ def import_rows(conn: sqlite3.Connection, rows: list[tuple], source: str, bulan:
     return {"written": len(rows), "deleted": deleted}
 
 
-def available_months(conn: sqlite3.Connection) -> list[str]:
+def available_months(conn: Any) -> list[str]:
     found = {row[0] for row in conn.execute("SELECT DISTINCT bulan FROM ppu_pn")}
     return [bulan for bulan in MONTHS if bulan in found]
 
 
-def satker_summary(conn: sqlite3.Connection, bulan: str) -> list[dict[str, Any]]:
+def satker_summary(conn: Any, bulan: str) -> list[dict[str, Any]]:
     """Peserta dan tunggakan per Satker beserta SKPD induknya; daftar SKPD dikelompokkan dari sini di browser."""
     return [dict(row) for row in conn.execute(
         "SELECT skpd, satker, COUNT(*) AS peserta, SUM(saldo) AS tunggakan FROM ppu_pn WHERE bulan = ? GROUP BY skpd, satker "
-        "ORDER BY skpd COLLATE NOCASE, satker COLLATE NOCASE",
+        "ORDER BY LOWER(skpd), LOWER(satker)",
         (bulan,),
     )]
 
@@ -102,7 +101,7 @@ def _mask_small_groups(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return masked
 
 
-def public_summary(conn: sqlite3.Connection, bulan: str) -> dict[str, Any]:
+def public_summary(conn: Any, bulan: str) -> dict[str, Any]:
     """Ringkasan terbuka: total per SKPD dihitung di sini, karena browser tidak lagi punya semua nominal Satker."""
     rows = satker_summary(conn, bulan)
     by_skpd: dict[str, list[dict[str, Any]]] = {}
@@ -121,7 +120,7 @@ def public_summary(conn: sqlite3.Connection, bulan: str) -> dict[str, Any]:
     return {"rows": public_rows, "skpd_totals": skpd_totals, "total_tunggakan": sum(row["tunggakan"] for row in rows)}
 
 
-def public_detail(conn: sqlite3.Connection, bulan: str, skpd: str, satker: str) -> dict[str, Any] | None:
+def public_detail(conn: Any, bulan: str, skpd: str, satker: str) -> dict[str, Any] | None:
     result = detail(conn, bulan, skpd, satker)
     if result is None:
         return None
@@ -135,7 +134,7 @@ def public_detail(conn: sqlite3.Connection, bulan: str, skpd: str, satker: str) 
     return result
 
 
-def detail(conn: sqlite3.Connection, bulan: str, skpd: str, satker: str) -> dict[str, Any] | None:
+def detail(conn: Any, bulan: str, skpd: str, satker: str) -> dict[str, Any] | None:
     """Rincian satu SKPD (satker kosong) atau satu Satker pada satu bulan. Hanya angka agregat, tanpa nama orang."""
     clause = "WHERE bulan = ? AND skpd = ?" + (" AND satker = ?" if satker else "")
     params = [bulan, skpd, satker] if satker else [bulan, skpd]
@@ -154,7 +153,7 @@ def detail(conn: sqlite3.Connection, bulan: str, skpd: str, satker: str) -> dict
 
 
 def peserta_page(
-    conn: sqlite3.Connection, bulan: str, skpd: str, satker: str, q: str, page: int, size: int, sort: str = "", desc: bool = False,
+    conn: Any, bulan: str, skpd: str, satker: str, q: str, page: int, size: int, sort: str = "", desc: bool = False,
 ) -> dict[str, Any]:
     where, params = ["bulan = ?"], [bulan]
     if skpd:
@@ -164,16 +163,16 @@ def peserta_page(
         where.append("satker = ?")
         params.append(satker)
     if q:
-        where.append("nama_peserta LIKE ? ESCAPE '\\'")
+        where.append("nama_peserta ILIKE ? ESCAPE '\\'")
         params.append(like_pattern(q))
     clause = f"WHERE {' AND '.join(where)}"
     total = conn.execute(f"SELECT COUNT(*) FROM ppu_pn {clause}", params).fetchone()[0]
     page = min(max(1, page), max(1, -(-total // size)))
-    sort_by = f"{sort} COLLATE NOCASE {'DESC' if desc else 'ASC'}, " if sort in SORT_COLUMNS else ""
-    # rowid = urutan file, jadi satu keluarga tetap berdekatan di dalam Satker.
+    sort_by = f"LOWER({sort}) {'DESC' if desc else 'ASC'}, " if sort in SORT_COLUMNS else ""
+    # Kolom urutan menjaga urutan asli file Excel di PostgreSQL.
     rows = conn.execute(
         f"SELECT bulan, skpd, satker, nama_peserta, status, jenis, bulan_menunggak, saldo FROM ppu_pn {clause} "
-        f"ORDER BY {sort_by}skpd COLLATE NOCASE, satker COLLATE NOCASE, rowid LIMIT ? OFFSET ?",
+        f"ORDER BY {sort_by}LOWER(skpd), LOWER(satker), urutan LIMIT ? OFFSET ?",
         [*params, size, (page - 1) * size],
     )
     return {"total": total, "page": page, "rows": [dict(row) for row in rows]}

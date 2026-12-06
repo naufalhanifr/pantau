@@ -40,3 +40,14 @@ function openBusinessDetail(kodeBU) {
 
     pantauOpenDetailModal("businessDetailModal");
 }
+
+
+// Buka Daftar Karyawan dengan periode dan badan usaha dari detail yang sedang dibuka.
+function businessDetailDrill() {
+    const businessName = document.getElementById("businessDetailTitle").textContent;
+    const filters = selectedFilters("monitoring");
+    const bulan = MONTHS[Number(filters.month) - 1];
+
+    document.getElementById("businessDetailModal").close();
+    openEmployeeFromBusiness(bulan, businessName);
+}
