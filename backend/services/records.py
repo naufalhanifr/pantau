@@ -1,4 +1,3 @@
-import sqlite3
 from typing import Any, Iterable
 
 from ..config import MONTHS
@@ -28,7 +27,7 @@ ORDER BY tagihan DESC, k.kode_bu
 """
 
 
-def monitoring_rows(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+def monitoring_rows(conn: Any) -> list[dict[str, Any]]:
     """Baris per BU per bulan untuk web monitoring (format yang dipakai dashboard)."""
     rows = []
     for index, bulan in enumerate(MONTHS, start=1):
@@ -44,7 +43,7 @@ def monitoring_rows(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     return rows
 
 
-def month_rows(conn: sqlite3.Connection, jenis: str, bulan: str) -> list[dict[str, Any]]:
+def month_rows(conn: Any, jenis: str, bulan: str) -> list[dict[str, Any]]:
     """Baris satu jenis (tagihan/pembayaran) pada satu bulan untuk workspace admin."""
     table = JENIS_TABLE[jenis]
     sql = (
@@ -55,7 +54,7 @@ def month_rows(conn: sqlite3.Connection, jenis: str, bulan: str) -> list[dict[st
     return [dict(row) for row in conn.execute(sql, (bulan,))]
 
 
-def month_summary(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+def month_summary(conn: Any) -> list[dict[str, Any]]:
     summary = []
     for bulan in MONTHS:
         tagihan = conn.execute(
@@ -84,7 +83,7 @@ def month_summary(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     return summary
 
 
-def _upsert_company(conn: sqlite3.Connection, kode: str, nama: str) -> None:
+def _upsert_company(conn: Any, kode: str, nama: str) -> None:
     if nama:
         conn.execute(
             "INSERT INTO perusahaan (kode_bu, nama_bu) VALUES (?, ?) "
@@ -92,10 +91,10 @@ def _upsert_company(conn: sqlite3.Connection, kode: str, nama: str) -> None:
             (kode, nama),
         )
     else:
-        conn.execute("INSERT OR IGNORE INTO perusahaan (kode_bu, nama_bu) VALUES (?, ?)", (kode, kode))
+        conn.execute("INSERT INTO perusahaan (kode_bu, nama_bu) VALUES (?, ?) ON CONFLICT (kode_bu) DO NOTHING", (kode, kode))
 
 
-def _upsert_amount(conn: sqlite3.Connection, table: str, kode: str, nama: str, bulan: str, peserta: int, nominal: int) -> None:
+def _upsert_amount(conn: Any, table: str, kode: str, nama: str, bulan: str, peserta: int, nominal: int) -> None:
     # Nama ikut disimpan per bulan: BU yang berganti nama tidak mengubah tampilan bulan-bulan sebelumnya.
     conn.execute(
         f"INSERT INTO {table} (kode_bu, bulan, periode, peserta, nominal, nama_bu) VALUES (?, ?, ?, ?, ?, ?) "
@@ -132,13 +131,13 @@ def clean_rows(rows: Iterable[dict[str, Any]]) -> tuple[list[dict[str, Any]], li
     return cleaned, errors
 
 
-def _save(conn: sqlite3.Connection, table: str, bulan: str, cleaned: list[dict[str, Any]]) -> None:
+def _save(conn: Any, table: str, bulan: str, cleaned: list[dict[str, Any]]) -> None:
     for row in cleaned:
         _upsert_company(conn, row["kode_bu"], row["nama_bu"])
         _upsert_amount(conn, table, row["kode_bu"], row["nama_bu"], bulan, row["peserta"], row["nominal"])
 
 
-def import_rows(conn: sqlite3.Connection, jenis: str, bulan: str, cleaned: list[dict[str, Any]], replace: bool, source: str) -> dict[str, int]:
+def import_rows(conn: Any, jenis: str, bulan: str, cleaned: list[dict[str, Any]], replace: bool, source: str) -> dict[str, int]:
     """Simpan hasil upload satu jenis (tagihan | pembayaran) pada satu bulan; baris dari clean_rows."""
     table = JENIS_TABLE[jenis]
     deleted = conn.execute(f"DELETE FROM {table} WHERE bulan = ?", (bulan,)).rowcount if replace else 0
@@ -147,7 +146,7 @@ def import_rows(conn: sqlite3.Connection, jenis: str, bulan: str, cleaned: list[
     return {"written": len(cleaned), "deleted": deleted}
 
 
-def save_workspace(conn: sqlite3.Connection, jenis: str, bulan: str, cleaned: list[dict[str, Any]], deletes: list[str]) -> dict[str, int]:
+def save_workspace(conn: Any, jenis: str, bulan: str, cleaned: list[dict[str, Any]], deletes: list[str]) -> dict[str, int]:
     """Simpan perubahan dari workspace spreadsheet satu jenis: baris diubah/ditambah (dari clean_rows) dan baris dihapus."""
     table = JENIS_TABLE[jenis]
     deleted = sum(
@@ -159,7 +158,7 @@ def save_workspace(conn: sqlite3.Connection, jenis: str, bulan: str, cleaned: li
     return {"written": len(cleaned), "deleted": deleted}
 
 
-def import_log(conn: sqlite3.Connection, jenis: str, limit: int = 100) -> list[dict[str, Any]]:
+def import_log(conn: Any, jenis: str, limit: int = 100) -> list[dict[str, Any]]:
     """Riwayat satu jenis, termasuk upload rekap yang mengubah tagihan dan pembayaran sekaligus."""
     rekap = "rekap" if jenis in JENIS_TABLE else jenis
     sql = "SELECT * FROM import_log WHERE jenis IN (?, ?) ORDER BY id DESC LIMIT ?"

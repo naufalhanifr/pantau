@@ -1,37 +1,45 @@
-"""Backup database: harian lewat cron (deploy.sh memasangnya) dan otomatis sebelum data satu bulan diganti.
+"""Backup PostgreSQL: harian lewat cron dan otomatis sebelum data bulan diganti.
 
-Jalankan manual: .venv/bin/python -m backend.services.backup harian
-Pulihkan: stop service, salin file backup menjadi Data/pantau.db, start service.
+Pulihkan custom dump dengan: pg_restore --clean --if-exists --no-owner --dbname="$PANTAU_DATABASE_URL" FILE.dump
 """
 import os
-import sqlite3
+import shutil
+import subprocess
+
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
 import sys
 from datetime import datetime
 from pathlib import Path
 
-from ..config import BACKUP_DIR, DB_PATH
+from ..config import BACKUP_DIR, DATABASE_URL
 
-# Jumlah file yang disimpan per jenis; yang paling lama dihapus.
 KEEP = {"harian": 7, "sebelum-ganti": 10}
 
 
 def backup_db(kind: str) -> Path | None:
-    """API backup SQLite aman walau ada request lain yang sedang menulis, tidak seperti cp. None bila database belum ada."""
-    if not DB_PATH.exists():
-        return None
+    """Buat custom-format pg_dump dengan izin file privat; None bila pg_dump tidak tersedia."""
+    executable = shutil.which("pg_dump")
+    if not executable:
+        raise RuntimeError("pg_dump tidak ditemukan. Pasang postgresql-client di lingkungan PANTAU.")
     BACKUP_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
-    target = BACKUP_DIR / f"pantau-{kind}-{datetime.now():%Y%m%d-%H%M%S-%f}.db"
-    source = sqlite3.connect(DB_PATH)
-    # Berkas dibuat dengan izin 600 lebih dulu: isinya data pribadi.
-    os.close(os.open(target, os.O_CREAT | os.O_WRONLY, 0o600))
-    destination = sqlite3.connect(target)
+    os.chmod(BACKUP_DIR, 0o700)
+    target = BACKUP_DIR / f"pantau-{kind}-{datetime.now():%Y%m%d-%H%M%S-%f}.dump"
     try:
-        with destination:
-            source.backup(destination)
-    finally:
-        destination.close()
-        source.close()
-    for old in sorted(BACKUP_DIR.glob(f"pantau-{kind}-*.db"), reverse=True)[KEEP.get(kind, 7):]:
+        connection = conninfo_to_dict(DATABASE_URL)
+        password = connection.pop("password", None)
+        safe_conninfo = make_conninfo(**connection)
+        env = os.environ.copy()
+        if password is not None:
+            env["PGPASSWORD"] = password
+        subprocess.run(
+            [executable, "--format=custom", "--no-owner", "--no-acl", "--file", str(target), "--dbname", safe_conninfo],
+            check=True, capture_output=True, text=True, env=env,
+        )
+        os.chmod(target, 0o600)
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
+    for old in sorted(BACKUP_DIR.glob(f"pantau-{kind}-*.dump"), reverse=True)[KEEP.get(kind, 7):]:
         old.unlink()
     return target
 

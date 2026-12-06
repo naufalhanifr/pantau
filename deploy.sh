@@ -4,6 +4,10 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+echo "Deploy remote Biznet dinonaktifkan selama migrasi server lokal. Gunakan run.sh dari WSL setelah .env PostgreSQL disiapkan." >&2
+exit 2
+
+# Konfigurasi deploy VPS lama sengaja dipertahankan di bawah ini sebagai referensi, bukan untuk dijalankan.
 HOST=pantau@103.93.135.213
 APP=/var/www/pantau
 SSH="ssh -i $HOME/.ssh/NAUFAL -o IdentitiesOnly=yes"

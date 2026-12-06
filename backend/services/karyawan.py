@@ -4,7 +4,6 @@ Import: python -m backend.services.karyawan Data/Karyawan.xlsx
 Sumber: satu sheet per bulan (nama sheet = bulan). Header 2 baris: Kode BU .. Bulan Tagih, lalu kolom bulan
 berisi sub-judul Tanggal Bayar | Jumlah Bayar. Data peserta masuk tabel karyawan, pembayaran ke karyawan_pembayaran.
 """
-import sqlite3
 import sys
 from datetime import date, datetime
 from io import BytesIO
@@ -157,10 +156,10 @@ def read_workbook(path: Any) -> list[tuple]:
         workbook.close()
 
 
-def _insert(conn: sqlite3.Connection, rows: list[tuple]) -> None:
+def _insert(conn: Any, rows: list[tuple]) -> None:
     """Baris (ROW_FIELDS) ditulis ulang utuh: data karyawan, lalu pembayaran bulan itu.
     Pembayaran ada jika ada Tanggal Bayar atau Jumlah Bayar > 0 (grid admin mengubah sel kosong jadi 0)."""
-    # ON CONFLICT DO UPDATE, bukan INSERT OR REPLACE: rowid tetap, jadi baris yang diedit tidak pindah ke akhir urutan file.
+    # ON CONFLICT DO UPDATE mempertahankan kolom urutan, sehingga baris edit tidak pindah posisi.
     updates = ", ".join(f"{field} = excluded.{field}" for field in KARYAWAN_FIELDS if field not in ("bulan", "noka_keluarga"))
     conn.executemany(
         f"INSERT INTO karyawan ({', '.join(KARYAWAN_FIELDS)}) VALUES ({', '.join('?' * len(KARYAWAN_FIELDS))}) "
@@ -174,12 +173,12 @@ def _insert(conn: sqlite3.Connection, rows: list[tuple]) -> None:
     )
 
 
-def _delete_month(conn: sqlite3.Connection, bulan: str) -> int:
+def _delete_month(conn: Any, bulan: str) -> int:
     conn.execute("DELETE FROM karyawan_pembayaran WHERE bulan = ?", (bulan,))
     return conn.execute("DELETE FROM karyawan WHERE bulan = ?", (bulan,)).rowcount
 
 
-def import_rows(conn: sqlite3.Connection, rows: list[tuple], source: str) -> dict[str, Any]:
+def import_rows(conn: Any, rows: list[tuple], source: str) -> dict[str, Any]:
     """Ganti seluruh data bulan yang ada di file; bulan lain tidak disentuh."""
     months = sorted({row[0] for row in rows}, key=MONTHS.index)
     deleted = sum(_delete_month(conn, bulan) for bulan in months)
@@ -241,7 +240,7 @@ def clean(bulan: str, items: list[dict[str, Any]]) -> tuple[list[tuple], list[st
     return cleaned, errors
 
 
-def import_month(conn: sqlite3.Connection, bulan: str, cleaned: list[tuple], replace: bool, source: str) -> dict[str, int]:
+def import_month(conn: Any, bulan: str, cleaned: list[tuple], replace: bool, source: str) -> dict[str, int]:
     """Baris dari clean(): ganti (atau perbarui) data satu bulan tagih."""
     deleted = _delete_month(conn, bulan) if replace else 0
     _insert(conn, cleaned)
@@ -249,17 +248,17 @@ def import_month(conn: sqlite3.Connection, bulan: str, cleaned: list[tuple], rep
     return {"written": len(cleaned), "deleted": deleted}
 
 
-def month_rows(conn: sqlite3.Connection, bulan: str) -> list[dict[str, Any]]:
+def month_rows(conn: Any, bulan: str) -> list[dict[str, Any]]:
     """Baris workspace admin: data karyawan + pembayaran bulan itu saja."""
     sql = (
         f"SELECT {', '.join('k.' + field for field in KARYAWAN_FIELDS[1:])}, p.tanggal_bayar, p.jumlah_bayar "
         "FROM karyawan k LEFT JOIN karyawan_pembayaran p ON p.bulan = k.bulan AND p.noka_keluarga = k.noka_keluarga "
-        "WHERE k.bulan = ? ORDER BY k.rowid"
+        "WHERE k.bulan = ? ORDER BY k.urutan"
     )
     return [{**row, "tanggal_bayar": _display(row["tanggal_bayar"])} for row in map(dict, conn.execute(sql, (bulan,)))]
 
 
-def save_workspace(conn: sqlite3.Connection, bulan: str, cleaned: list[tuple], deletes: list[str]) -> dict[str, int]:
+def save_workspace(conn: Any, bulan: str, cleaned: list[tuple], deletes: list[str]) -> dict[str, int]:
     nokas = {_noka(k) for k in deletes if k}
     conn.executemany("DELETE FROM karyawan_pembayaran WHERE bulan = ? AND noka_keluarga = ?", [(bulan, noka) for noka in nokas])
     deleted = sum(
@@ -295,15 +294,23 @@ def build_template() -> bytes:
     return buffer.getvalue()
 
 
-def available_months(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+def available_months(conn: Any) -> list[dict[str, Any]]:
     found = {row["bulan"]: dict(row) for row in conn.execute(
         "SELECT bulan, MIN(periode) AS periode, COUNT(*) AS total FROM karyawan GROUP BY bulan"
     )}
     return [found[bulan] for bulan in MONTHS if bulan in found]
 
 
-def business_names(conn: sqlite3.Connection, bulan: str) -> list[str]:
-    sql = "SELECT DISTINCT nama_bu FROM karyawan WHERE bulan = ? AND nama_bu != '' ORDER BY nama_bu COLLATE NOCASE"
+def business_names(conn: Any, bulan: str) -> list[str]:
+    sql = """
+        SELECT nama_bu
+        FROM (
+            SELECT DISTINCT nama_bu
+            FROM karyawan
+            WHERE bulan = ? AND nama_bu != ''
+        ) AS businesses
+        ORDER BY LOWER(nama_bu)
+    """
     return [row[0] for row in conn.execute(sql, (bulan,))]
 
 
@@ -322,39 +329,42 @@ STATUS_BAYAR_SQL = "CASE WHEN b.noka_keluarga IS NULL THEN 2 WHEN b.jumlah_bayar
 JOIN_BAYAR_BULAN = "LEFT JOIN karyawan_pembayaran b ON b.bulan = k.bulan AND b.noka_keluarga = k.noka_keluarga"
 
 
-def pay_summary(conn: sqlite3.Connection, bulan: str) -> dict[str, int]:
+def pay_summary(conn: Any, bulan: str) -> dict[str, int]:
     """Jumlah baris per status bayar pada bulan tagih, tanpa filter lain (kartu ringkasan Daftar Karyawan)."""
-    counts = dict(conn.execute(
-        f"SELECT {STATUS_BAYAR_SQL}, COUNT(*) FROM karyawan k {JOIN_BAYAR_BULAN} WHERE k.bulan = ? GROUP BY 1", [bulan]
-    ).fetchall())
+    rows = conn.execute(
+        f"SELECT {STATUS_BAYAR_SQL}, COUNT(*) FROM karyawan k {JOIN_BAYAR_BULAN} WHERE k.bulan = ? GROUP BY 1",
+        [bulan],
+    ).fetchall()
+
+    counts = {int(row[0]): int(row[1]) for row in rows}
     return {name: counts.get(index, 0) for index, name in enumerate(STATUS_BAYAR)}
 
 
 def employee_page(
-    conn: sqlite3.Connection, bulan: str, q: str, status: str, bu: str, page: int, size: int,
+    conn: Any, bulan: str, q: str, status: str, bu: str, page: int, size: int,
     bayar: str = "", sort: str = "", desc: bool = False,
 ) -> dict[str, Any]:
     """bayar: salah satu STATUS_BAYAR. sort: kunci SORT_COLUMNS."""
     where, params = ["k.bulan = ?"], [bulan]
     if q:
-        where.append("(" + " OR ".join(f"k.{column} LIKE ? ESCAPE '\\'" for column in SEARCH_COLUMNS) + ")")
+        where.append("(" + " OR ".join(f"k.{column} ILIKE ? ESCAPE '\\'" for column in SEARCH_COLUMNS) + ")")
         params += [like_pattern(q)] * len(SEARCH_COLUMNS)
     if status:
-        where.append("k.status = ? COLLATE NOCASE")
+        where.append("LOWER(k.status) = LOWER(?)")
         params.append(status)
     if bu:
-        where.append("k.nama_bu = ? COLLATE NOCASE")
+        where.append("LOWER(k.nama_bu) = LOWER(?)")
         params.append(bu)
     if bayar:
         where.append(f"{STATUS_BAYAR_SQL} = {STATUS_BAYAR.index(bayar)}")
     clause = " AND ".join(where)
     total = conn.execute(f"SELECT COUNT(*) FROM karyawan k {JOIN_BAYAR_BULAN} WHERE {clause}", params).fetchone()[0]
     page = min(max(1, page), max(1, -(-total // size)))
-    order = "k.rowid"
+    order = "k.urutan"
     if sort:
         column, text = SORT_COLUMNS[sort]
         # Baris tanpa pembayaran selalu di bawah, baik urut naik maupun turun.
-        order = f"{column} IS NULL, {column}{' COLLATE NOCASE' if text else ''} {'DESC' if desc else 'ASC'}, k.rowid"
+        order = f"{column} IS NULL, {f'LOWER({column})' if text else column} {'DESC' if desc else 'ASC'}, k.urutan"
     # Pembayaran terakhir: bulan tagih terbaru (s.d. bulan terpilih), lalu tanggal; pembayaran tanpa tanggal ikut dihitung.
     months = MONTHS[:MONTHS.index(bulan) + 1]
     month_order = " ".join(f"WHEN '{month}' THEN {index}" for index, month in enumerate(MONTHS))  # konstanta, bukan input
@@ -373,7 +383,7 @@ def employee_page(
     ]}
 
 
-def payment_history(conn: sqlite3.Connection, noka_keluarga: str, bulan: str) -> list[dict[str, Any]]:
+def payment_history(conn: Any, noka_keluarga: str, bulan: str) -> list[dict[str, Any]]:
     """Riwayat satu peserta/keluarga dari Januari s.d. bulan tagih terpilih: tagihan dan pembayaran tiap bulan."""
     months = MONTHS[:MONTHS.index(bulan) + 1]
     rows = conn.execute(

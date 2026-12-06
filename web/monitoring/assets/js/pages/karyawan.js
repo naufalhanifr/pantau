@@ -4,7 +4,8 @@ let employeeCurrentPage = 1;
 let employeePageSize = 10;
 let employeeRows = [];              // baris halaman aktif
 let employeeBusinessNames = [];     // badan usaha pada bulan terpilih
-let employeeRequestId = 0;          // abaikan respons lama bila filter berubah cepat
+let employeeRequestId = 0;
+let employeePendingBusinessDrill = null;          // abaikan respons lama bila filter berubah cepat
 let employeeFilterTimer = null;
 let employeeSortColumn = null;      // kunci kolom (data-sort-column); null = urutan file
 let employeeSortAsc = true;
@@ -44,15 +45,33 @@ function showEmployeeError(error) {
 // Dipanggil saat menu dibuka atau setelah masuk.
 function showEmployeesPage() {
     if (!employeeAuthHeaders()) return;
-    if (document.getElementById("employeeMonthFilter").options.length) loadEmployees();
+
+    const select = document.getElementById("employeeMonthFilter");
+
+    if (employeePendingBusinessDrill) {
+        if (select.options.length) {
+            select.value = employeePendingBusinessDrill.bulan;
+        }
+        loadEmployeeMeta();
+        return;
+    }
+
+    if (select.options.length) loadEmployees();
     else loadEmployeeMeta();
+}
+
+// Dipanggil dari popup Detail Badan Usaha.
+function openEmployeeFromBusiness(bulan, business) {
+    employeePendingBusinessDrill = { bulan, business };
+    showPage("employees");
 }
 // Bulan tersedia + daftar badan usaha bulan terpilih, lalu muat ulang tabel dari halaman 1.
 async function loadEmployeeMeta() {
     const select = document.getElementById("employeeMonthFilter");
     let meta;
     try {
-        meta = await employeeApi(`/api/karyawan/meta?bulan=${encodeURIComponent(select.value)}`);
+        const requestedMonth = employeePendingBusinessDrill?.bulan || select.value;
+        meta = await employeeApi(`/api/karyawan/meta?bulan=${encodeURIComponent(requestedMonth)}`);
     } catch (error) {
         return showEmployeeError(error);
     }
@@ -64,8 +83,24 @@ async function loadEmployeeMeta() {
     }
     select.innerHTML = meta.months.map(m => `<option value="${escapeHtml(m.bulan)}">${escapeHtml(m.bulan)}</option>`).join("");
     select.value = meta.bulan;
-    document.getElementById("employeePeriodLabel").textContent = meta.bulan;
-    document.querySelectorAll(".employee-summary-period").forEach(el => { el.textContent = meta.bulan; });
+
+    if (employeePendingBusinessDrill) {
+        const target = employeePendingBusinessDrill;
+        if (meta.months.some(m => m.bulan === target.bulan)) {
+            select.value = target.bulan;
+        }
+
+        const businessInput = document.getElementById("employeeBusinessFilter");
+        businessInput.value = target.business;
+        businessInput.dataset.selectedBusiness = target.business;
+        document.getElementById("employeeSearchInput").value = "";
+
+        employeeCurrentPage = 1;
+        employeePendingBusinessDrill = null;
+    }
+
+    document.getElementById("employeePeriodLabel").textContent = select.value;
+    document.querySelectorAll(".employee-summary-period").forEach(el => { el.textContent = select.value; });
     employeeBusinessNames = meta.businesses;
     Object.entries(EMPLOYEE_SUMMARY_CARDS).forEach(([status, id]) => { document.getElementById(id).innerHTML = `<span class="block text-base font-semibold">Total</span><span class="block">${meta.summary[status].toLocaleString("id-ID")}</span>`; });
     employeeCurrentPage = 1;

@@ -6,6 +6,8 @@ cd "$(dirname "$0")"
 if [ -f .env ]; then set -a; . ./.env; set +a; fi
 if [ ! -d .venv ]; then
   python3 -m venv .venv
+fi
+if ! .venv/bin/python -c 'import psycopg' >/dev/null 2>&1; then
   .venv/bin/pip install -r requirements.txt
 fi
 # Default hanya komputer ini; supaya bisa dibuka dari perangkat lain di jaringan yang sama: HOST=0.0.0.0 ./run.sh
