@@ -1,19 +1,22 @@
 """Lewat HTTP: auth tiap endpoint, penolakan nilai rusak, backup, privasi ringkasan terbuka. Jalankan: .venv/bin/python -m tests.test_http
-Butuh requirements-dev.txt. Memakai database sementara, Data/pantau.db tidak disentuh."""
+Butuh requirements-dev.txt. Memakai database PANTAU_TEST_DATABASE_URL (lihat tests/pg.py); butuh pg_dump dan pg_restore."""
+from tests import pg  # noqa: F401  (database uji, sebelum backend)
+
 import os
-import sqlite3
+import subprocess
 import tempfile
 from io import BytesIO
 from pathlib import Path
 
 tmp = Path(tempfile.mkdtemp())
 os.environ.update(
-    PANTAU_DB=str(tmp / "uji.db"), PANTAU_BACKUP_DIR=str(tmp / "backup"), PANTAU_SECRET_KEY="kunci-uji",
+    PANTAU_BACKUP_DIR=str(tmp / "backup"), PANTAU_SECRET_KEY="kunci-uji",
     PANTAU_ADMIN_PASSWORD="uji-admin", PANTAU_KARYAWAN_PASSWORD="uji-karyawan", PANTAU_PPU_PN_PASSWORD="uji-ppu",
 )
 
 from datetime import datetime, timedelta, timezone
 
+import psycopg
 from fastapi.testclient import TestClient
 from openpyxl import Workbook, load_workbook
 
@@ -113,15 +116,14 @@ with TestClient(app) as client:
     assert client.post("/api/karyawan/search", headers=pegawai, json={"bulan": "Februari", "q": "UJI"}).json()["total"] == 1
 
     # Mengganti bulan membuat backup yang bisa dibuka; percobaan yang ditolak tidak.
-    backups = lambda: sorted((tmp / "backup").glob("pantau-sebelum-ganti-*.db"))
+    backups = lambda: sorted((tmp / "backup").glob("pantau-sebelum-ganti-*.dump"))
     before = len(backups())
     assert upload_status([bu(nominal="abc")]).status_code == 422
     assert len(backups()) == before
     assert upload_status([bu(nominal=2000)]).status_code == 200
     assert len(backups()) == before + 1
-    copy = sqlite3.connect(backups()[-1])
-    assert copy.execute("SELECT nominal FROM tagihan WHERE bulan = 'Februari'").fetchone()[0] == 1234567   # isi sebelum diganti
-    copy.close()
+    dump = subprocess.run(["pg_restore", "--data-only", "--table=tagihan", "-f", "-", str(backups()[-1])], check=True, capture_output=True, text=True).stdout
+    assert "00000123\tFebruari\tFebruari\t1\t1234567" in dump, dump   # isi sebelum diganti
     assert oct(backups()[-1].stat().st_mode)[-3:] == "600"
 
     # Nama BU berganti di bulan baru: bulan lama tetap memakai nama lamanya.
@@ -233,7 +235,7 @@ with TestClient(app) as client:
     original_summary, original_page = records_service.month_summary, monitoring_router.render_page
 
     def locked(conn):
-        raise sqlite3.OperationalError("database is locked")
+        raise psycopg.OperationalError("database tidak tersedia")
     try:
         with TestClient(app, raise_server_exceptions=False) as quiet:
             records_service.month_summary = lambda conn: 1 / 0
@@ -241,7 +243,7 @@ with TestClient(app) as client:
             assert crash.status_code == 500 and crash.json()["detail"].startswith("Terjadi kesalahan di server"), crash.text
             records_service.month_summary = locked
             busy = quiet.get("/api/admin/summary", headers=admin)
-            assert busy.status_code == 503 and busy.headers["retry-after"] == "5" and "dipakai proses lain" in busy.json()["detail"]
+            assert busy.status_code == 503 and busy.headers["retry-after"] == "5" and "tidak bisa dihubungi" in busy.json()["detail"]
             monitoring_router.render_page = lambda path: 1 / 0
             broken_page = quiet.get("/")
             assert broken_page.status_code == 500 and "Terjadi kesalahan di server" in broken_page.text

@@ -1,4 +1,3 @@
-from contextlib import closing
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -29,7 +28,7 @@ class PesertaBody(BaseModel):
 @api.get("/satker")
 def satker(bulan: str = ""):
     """Bulan yang tersedia dan ringkasan Satker pada bulan terpilih (default: bulan terakhir). Tanpa login: nominal kelompok kecil disembunyikan."""
-    with closing(connect()) as conn:
+    with connect() as conn:
         months = ppu_pn.available_months(conn)
         if bulan not in months:
             bulan = months[-1] if months else ""
@@ -38,7 +37,7 @@ def satker(bulan: str = ""):
 
 @api.get("/detail")
 def detail(bulan: str = Query(min_length=1), skpd: str = Query(min_length=1), satker: str = ""):
-    with closing(connect()) as conn:
+    with connect() as conn:
         result = ppu_pn.public_detail(conn, bulan, skpd.strip(), satker.strip())
     if result is None:
         raise HTTPException(status_code=404, detail="Data SKPD atau Satker tidak ditemukan.")
@@ -49,5 +48,5 @@ def detail(bulan: str = Query(min_length=1), skpd: str = Query(min_length=1), sa
 def peserta(body: PesertaBody):
     if body.sort and body.sort not in ppu_pn.SORT_COLUMNS:
         raise HTTPException(status_code=422, detail=f"Kolom urutan tidak dikenal: {body.sort}")
-    with closing(connect()) as conn:
+    with connect() as conn:
         return ppu_pn.peserta_page(conn, body.bulan, body.skpd.strip(), body.satker.strip(), body.q.strip(), body.page, body.size, body.sort, body.dir == "desc")

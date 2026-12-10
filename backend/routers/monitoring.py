@@ -1,7 +1,6 @@
 import hashlib
 import json
 import time
-from contextlib import closing
 
 from fastapi import APIRouter, Header
 from fastapi.responses import HTMLResponse, Response
@@ -20,7 +19,7 @@ def monitoring_page():
 
 @router.get("/api/health")
 def health():
-    with closing(connect()) as conn:
+    with connect() as conn:
         conn.execute("SELECT 1 FROM perusahaan LIMIT 1").fetchone()
     return {"status": "ok"}
 
@@ -35,7 +34,7 @@ def data(if_none_match: str = Header(default="")):
     now = time.monotonic()
 
     if now - _data_cache[0] >= 30:
-        with closing(connect()) as conn:
+        with connect() as conn:
             rows = monitoring_rows(conn)
 
         body = json.dumps(

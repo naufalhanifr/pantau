@@ -83,7 +83,7 @@ ERROR_MESSAGES = {
     422: "Data yang dikirim tidak lengkap atau formatnya salah. Muat ulang halaman, lalu coba lagi.",
     429: "Terlalu banyak percobaan. Tunggu sebentar, lalu coba lagi.",
     500: "Terjadi kesalahan di server. Coba lagi; bila tetap muncul, hubungi admin PANTAU.",
-    503: "Database sedang dipakai proses lain, misalnya upload data. Coba lagi dalam beberapa detik.",
+    503: "Database sedang tidak bisa dihubungi. Coba lagi dalam beberapa detik; bila tetap muncul, hubungi admin PANTAU.",
 }
 PAGE_TITLES = {404: "Halaman tidak ditemukan", 405: "Halaman tidak ditemukan", 500: "Terjadi kesalahan di server", 503: "Server sedang sibuk"}
 

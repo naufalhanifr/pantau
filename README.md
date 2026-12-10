@@ -3,7 +3,7 @@
 Pemantauan pembayaran iuran BPJS Kesehatan KC Bekasi.
 
 - **Web monitoring** (`/`): dashboard, daftar badan usaha, Karyawan PPU BU, SKPD dan Karyawan PPU PN.
-- **Web admin** (`/admin`): menu terpisah untuk Tagihan, Pembayaran, dan Karyawan (Upload Excel, Workspace, Riwayat Perubahan), serta PPU PN (Upload Excel, Riwayat Perubahan). Setelah disimpan, data langsung masuk ke `Data/pantau.db` dan tampil di monitoring.
+- **Web admin** (`/admin`): menu terpisah untuk Tagihan, Pembayaran, dan Karyawan (Upload Excel, Workspace, Riwayat Perubahan), serta PPU PN (Upload Excel, Riwayat Perubahan). Setelah disimpan, data langsung masuk ke database PostgreSQL dan tampil di monitoring.
 
 ## Menjalankan
 
@@ -19,7 +19,7 @@ Kata sandi dan kunci sesi dibaca dari file `.env` di folder ini (format `NAMA='n
 | `PANTAU_KARYAWAN_PASSWORD` | wajib diisi | Kata sandi menu Karyawan PPU BU (dicek server) |
 | `PANTAU_PPU_PN_PASSWORD` | wajib diisi | Kata sandi menu Karyawan PPU PN (dicek server, sesi terpisah dari PPU BU) |
 | `PANTAU_SECRET_KEY` | acak tiap start | Kunci tanda tangan token. Tanpa env, semua sesi berakhir saat server restart. Nilai di `.env` dan `server.env` harus berbeda, supaya token lokal tidak berlaku di server |
-| `PANTAU_DB` | `Data/pantau.db` | Lokasi database SQLite |
+| `PANTAU_DATABASE_URL` | dari `POSTGRES_*` | Koneksi PostgreSQL (libpq conninfo atau URL). Tanpa ini disusun dari `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, database `pantau`; lihat `POSTGRESQL-MIGRATION.md` |
 | `PANTAU_TOKEN_TTL` | `28800` | Masa berlaku sesi admin (detik); keluar lebih awal setelah 30 menit tanpa aktivitas |
 | `PANTAU_BACKUP_DIR` | `backups/` | Lokasi backup database |
 | `PANTAU_YEAR` | `2026` | Tahun data di database ini, lihat "Pergantian tahun" |
@@ -41,7 +41,7 @@ Tidak ada kata sandi bawaan: login menu yang variabelnya kosong selalu ditolak, 
 
 Semua error memakai pesan berbahasa Indonesia yang menyebut langkah berikutnya, supaya pengguna tidak melihat kode mentah.
 
-- **Backend** (`ERROR_MESSAGES` di `backend/main.py`): pesan bawaan per kode (404, 405, 422, 429, 500, 503 saat database sibuk) bila route tidak memberi pesan sendiri. Browser yang membuka alamat yang tidak ada mendapat halaman `web/shared/error.html`, bukan teks JSON.
+- **Backend** (`ERROR_MESSAGES` di `backend/main.py`): pesan bawaan per kode (404, 405, 422, 429, 500, 503 saat database tidak bisa dihubungi) bila route tidak memberi pesan sendiri. Browser yang membuka alamat yang tidak ada mendapat halaman `web/shared/error.html`, bukan teks JSON.
 - **Frontend** (`PANTAU_ERROR_MESSAGES` di `web/shared/common.js`): untuk respons tanpa pesan dari backend, misalnya halaman error nginx (502, 504, 413) atau koneksi putus. Semua permintaan API lewat `pantauFetch`.
 - **nginx**: saat backend mati atau terlalu lama (502/504), `nginx-admin.conf` dan `nginx-main.conf` menampilkan `web/shared/error.html`. Halaman ini mandiri tanpa CSS/JS luar, jadi tetap tampil walau backend mati. Path yang tidak ada diteruskan ke aplikasi supaya halaman 404-nya sama.
 
@@ -49,13 +49,13 @@ Semua error memakai pesan berbahasa Indonesia yang menyebut langkah berikutnya, 
 
 `./deploy.sh` hanya mengirim yang dipakai aplikasi: `backend/`, `web/`, `requirements.txt`, `run.sh`. Folder alat bantu/agent AI (`.claude`, `.cursor`, dan sejenisnya), test, dan file dokumentasi tidak ikut, dan sisa kiriman lama di server dihapus. Setelah restart, skrip mengatur izin `Data/`, memasang backup harian, dan memberi peringatan bila ada yang belum siap.
 
-Sebelum mengirim kode, skrip memasang paket dan memastikan SQLite server versi 3.35 atau lebih baru (dibutuhkan migrasi); bila gagal, server tetap di versi lama. Waktu di Riwayat Perubahan selalu WIB, apa pun zona waktu server.
+Catatan: `deploy.sh` masih untuk VPS lama berbasis SQLite dan sengaja dinonaktifkan selama migrasi PostgreSQL (lihat `POSTGRESQL-MIGRATION.md`). Waktu di Riwayat Perubahan selalu WIB, apa pun zona waktu server.
 
 Checklist deploy pertama versi ini (skrip memeriksa nomor 1 sampai 3 dan menulis `PERINGATAN` bila belum):
 
 1. `/etc/pantau.env` berisi `PANTAU_ADMIN_PASSWORD`, `PANTAU_KARYAWAN_PASSWORD`, `PANTAU_PPU_PN_PASSWORD`, `PANTAU_SECRET_KEY`. Ambil dari `server.env`, lalu `sudo systemctl restart pantau`.
 2. `nginx-admin.conf` terbaru terpasang. Tanpanya, upload/simpan file besar gagal 413 karena batas bawaan nginx 1 MB.
-3. Data PPU PN terisi: web admin, menu PPU PN, Upload Excel. Tabel versi lama dikosongkan otomatis saat aplikasi start.
+3. Data PPU PN terisi: web admin, menu PPU PN, Upload Excel.
 4. nginx domain utama: lihat bagian Keamanan di atas dan `nginx-main.conf`, dan pastikan port 8000 tidak terbuka ke internet.
 
 `./deploy.sh --with-data` juga menimpa `Data/` server dengan `Data/` lokal; database server dibackup dulu ke `~/pantau-backup/` di server.
@@ -67,22 +67,22 @@ Database disalin otomatis ke `backups/` (di luar `Data/`, tidak ikut `deploy.sh`
 - **Harian** pukul 01:15 lewat cron yang dipasang `deploy.sh`; 7 terakhir disimpan.
 - **Sebelum upload yang mengganti data**, satu kali per upload walau berisi banyak bulan, lewat admin atau terminal; 10 terakhir disimpan.
 
-Satu file sebesar database (±40 MB), jadi pastikan disk server menyisakan ±700 MB. Memulihkan: `sudo systemctl stop pantau`, salin file backup menjadi `Data/pantau.db`, `sudo systemctl start pantau`.
+Backup berupa `pg_dump` format custom (`*.dump`), jadi `pg_dump` (paket postgresql-client) wajib terpasang: tanpanya upload yang mengganti data ditolak. Memulihkan: `sudo systemctl stop pantau`, `pg_restore --clean --if-exists --no-owner --dbname="$PANTAU_DATABASE_URL" FILE.dump`, `sudo systemctl start pantau`.
 
 ## Pergantian tahun
 
-Database menyimpan nama bulan tanpa tahun, jadi satu `pantau.db` = satu tahun. Upload "Januari" tahun baru dengan opsi ganti akan menghapus Januari tahun lalu. Sebelum upload pertama tahun baru:
+Database menyimpan nama bulan tanpa tahun, jadi satu database = satu tahun. Upload "Januari" tahun baru dengan opsi ganti akan menghapus Januari tahun lalu. Sebelum upload pertama tahun baru:
 
-1. Di server, arsipkan database: `cp Data/pantau.db Data/pantau-2026.db`, lalu hapus `Data/pantau.db` (dibuat ulang kosong saat restart).
+1. Arsipkan database: `ALTER DATABASE pantau RENAME TO pantau_2026; CREATE DATABASE pantau;` (tabel dibuat ulang kosong saat restart).
 2. Tambahkan `PANTAU_YEAR=<tahun baru>` di `/etc/pantau.env`, lalu `sudo systemctl restart pantau`.
-3. Data lama tetap bisa dilihat dengan instance kedua: `PANTAU_DB=Data/pantau-2026.db PANTAU_YEAR=2026 PORT=8001 ./run.sh`.
+3. Data lama tetap bisa dilihat dengan instance kedua: `PANTAU_DATABASE_URL="... dbname=pantau_2026" PANTAU_YEAR=2026 PORT=8001 ./run.sh`.
 
 ## Struktur
 
 ```
 backend/                     FastAPI
   main.py                    app, static mount
-  config.py  db.py  auth.py  konfigurasi; skema, migrasi & catatan riwayat (WIB); token, kunci login & rute login/refresh/logout
+  config.py  db.py  auth.py  konfigurasi; koneksi, skema & catatan riwayat (WIB); token, kunci login & rute login/refresh/logout
   templating.py              penyusun HTML: <!-- @include file.html -->
   routers/monitoring.py      GET /, /api/data, /api/health
   routers/__init__.py        check_month (dipakai semua router)
@@ -127,9 +127,10 @@ web/admin/
   assets/css/                admin.css, spreadsheet.css (tema Tabulator)
   assets/js/                 core/, layout/, components/spreadsheet.js, pages/, main.js
 
-Data/                        pantau.db + file Excel sumber
-tests/                       .venv/bin/python -m tests.test_aturan  (dan tests.test_karyawan_tanggal, tests.test_ppu_pn)
-                             tests.test_http butuh: .venv/bin/pip install -r requirements-dev.txt
+Data/                        file Excel sumber
+tests/                       butuh PostgreSQL khusus test (isinya dihapus) di PANTAU_TEST_DATABASE_URL, lihat tests/pg.py:
+                             for t in test_aturan test_karyawan_tanggal test_ppu_pn test_http; do .venv/bin/python -m tests.$t; done
+                             (requirements-dev.txt; test_http juga butuh pg_dump dan pg_restore)
                              GitHub Actions menjalankan semuanya tiap push (.github/workflows/test.yml)
 ```
 
@@ -149,7 +150,7 @@ Semua sheet dalam satu upload disimpan sekaligus: bila satu bulan gagal, tidak a
 ## Data Karyawan
 
 Excel Karyawan berisi satu sheet per bulan tagih (header 2 baris: Kode BU .. Bulan Tagih, lalu Tanggal Bayar | Jumlah Bayar bulan itu).
-Di `pantau.db` disimpan sebagai:
+Di database disimpan sebagai:
 
 - `karyawan`: satu baris per peserta/keluarga per bulan tagih.
 - `karyawan_pembayaran`: riwayat pembayaran, satu baris per peserta/keluarga per bulan yang ada pembayarannya.
@@ -173,5 +174,3 @@ Disimpan di tabel `ppu_pn` (kolom di atas saja; nomor HP, email, dan alamat tida
 ```
 
 Bulan data diambil dari nama file, dan filter Bulan di ketiga menu hanya menampilkan bulan yang sudah diimport. Tahun tidak disimpan, sama dengan Daftar Karyawan.
-
-Tabel `ppu_pn` versi lama (tanpa `bulan`) otomatis dikosongkan saat aplikasi start, jadi setelah deploy data perlu diupload sekali.

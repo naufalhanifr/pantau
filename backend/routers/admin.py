@@ -1,5 +1,4 @@
 import logging
-from contextlib import closing
 from io import BytesIO
 from typing import Any, Callable, Literal
 
@@ -9,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import require_admin, session_routes
 from ..config import ADMIN_PASSWORD, MONTHS, TOKEN_TTL_SECONDS, WEB_DIR
-from ..db import connect, transaction
+from ..db import connect
 from ..services import karyawan, ppu_pn, records
 from ..services.backup import backup_db
 from ..services.excel import build_template, parse_workbook
@@ -77,7 +76,7 @@ def admin_page():
 
 @api.get("/summary")
 def summary():
-    with closing(connect()) as conn:
+    with connect() as conn:
         return {"months": MONTHS, "per_bulan": records.month_summary(conn)}
 
 
@@ -91,7 +90,7 @@ def upload_ppu_pn(file: UploadFile = File(...), bulan: str = "", simpan: bool = 
     if not simpan:
         return {"filename": file.filename, "rows": len(rows), "total": sum(row[6] for row in rows), "bulan_file": ppu_pn.month_from_filename(file.filename or "")}
     backup_db("sebelum-ganti")
-    with transaction() as conn:
+    with connect() as conn:
         return ppu_pn.import_rows(conn, rows, file.filename or "", bulan)
 
 
@@ -130,7 +129,7 @@ def import_data(body: ImportBody):
     # Divalidasi dulu: percobaan yang pasti ditolak tidak membuat backup yang menggeser backup lama.
     if body.replace:
         backup_db("sebelum-ganti")
-    with transaction() as conn:
+    with connect() as conn:
         return {"per_bulan": [{"bulan": sheet.bulan, **(
             karyawan.import_month(conn, sheet.bulan, rows, body.replace, sheet.source) if body.jenis == "karyawan"
             else records.import_rows(conn, body.jenis, sheet.bulan, rows, body.replace, sheet.source)
@@ -140,7 +139,7 @@ def import_data(body: ImportBody):
 @api.get("/records")
 def get_records(jenis: Jenis, bulan: str):
     check_month(bulan)
-    with closing(connect()) as conn:
+    with connect() as conn:
         rows = karyawan.month_rows(conn, bulan) if jenis == "karyawan" else records.month_rows(conn, jenis, bulan)
     return {"jenis": jenis, "bulan": bulan, "rows": rows}
 
@@ -148,7 +147,7 @@ def get_records(jenis: Jenis, bulan: str):
 @api.put("/records")
 def save_records(body: WorkspaceBody):
     rows = _clean(body.jenis, body.bulan, body.upserts)
-    with transaction() as conn:
+    with connect() as conn:
         if body.jenis == "karyawan":
             return karyawan.save_workspace(conn, body.bulan, rows, body.deletes)
         return records.save_workspace(conn, body.jenis, body.bulan, rows, body.deletes)
@@ -156,5 +155,5 @@ def save_records(body: WorkspaceBody):
 
 @api.get("/history")
 def history(jenis: JenisRiwayat):
-    with closing(connect()) as conn:
+    with connect() as conn:
         return {"rows": records.import_log(conn, jenis)}

@@ -57,9 +57,14 @@ def check_login(request: Request, scope: str, password: str, expected: str) -> N
 _revoked: dict[str, int] = {}
 
 
+def _parse(authorization: str) -> list[str]:
+    """Header "Bearer <token>" -> [peran, kedaluwarsa, nonce, tanda tangan]; ValueError bila bentuknya salah."""
+    return base64.urlsafe_b64decode(authorization.removeprefix("Bearer ").strip().encode()).decode().split(":")
+
+
 def revoke_token(authorization: str) -> None:
     """Token yang sudah ditandai keluar ditolak _verify walau belum kedaluwarsa. Pemanggil sudah memverifikasi tokennya."""
-    _, expires, _, signature = base64.urlsafe_b64decode(authorization.removeprefix("Bearer ").strip().encode()).decode().split(":")
+    _, expires, _, signature = _parse(authorization)
     now = time.time()
     with _login_lock:
         for old in [sig for sig, until in _revoked.items() if until < now]:
@@ -76,9 +81,8 @@ def issue_token(role: str = "admin", ttl: int = TOKEN_TTL_SECONDS) -> str:
 
 def _verify(authorization: str, role: str, label: str) -> None:
     """Token hanya berlaku untuk perannya: token karyawan tidak bisa membuka API admin, dan sebaliknya."""
-    token = authorization.removeprefix("Bearer ").strip()
     try:
-        token_role, expires, nonce, signature = base64.urlsafe_b64decode(token.encode()).decode().split(":")
+        token_role, expires, nonce, signature = _parse(authorization)
     except Exception:
         raise HTTPException(status_code=401, detail=f"Sesi {label} tidak valid. Silakan masuk kembali.")
     raw = f"{token_role}:{expires}:{nonce}"

@@ -2,11 +2,23 @@ name: test
 on: [push]
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: uji
+          POSTGRES_DB: pantau_test
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PANTAU_TEST_DATABASE_URL: host=127.0.0.1 port=5432 dbname=pantau_test user=postgres password=uji
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+      # pg_dump/pg_restore untuk test backup; versi 16 sama dengan server di atas.
+      - run: sudo apt-get update && sudo apt-get install -y postgresql-client-16
       - run: pip install -r requirements-dev.txt
       - run: for t in test_aturan test_karyawan_tanggal test_ppu_pn test_http; do python -m tests.$t; done

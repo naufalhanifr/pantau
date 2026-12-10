@@ -64,27 +64,28 @@ def month_from_filename(path: Any) -> str | None:
 
 
 def import_rows(conn: Any, rows: list[tuple], source: str, bulan: str) -> dict[str, int]:
-    deleted = conn.execute("DELETE FROM ppu_pn WHERE bulan = ?", (bulan,)).rowcount
-    conn.executemany(
-        "INSERT INTO ppu_pn (bulan, skpd, satker, nama_peserta, status, jenis, bulan_menunggak, saldo) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        [(bulan, *row) for row in rows],
-    )
+    deleted = conn.execute("DELETE FROM ppu_pn WHERE bulan = %s", (bulan,)).rowcount
+    with conn.cursor() as cur:
+        cur.executemany(
+            "INSERT INTO ppu_pn (bulan, skpd, satker, nama_peserta, status, jenis, bulan_menunggak, saldo) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+            [(bulan, *row) for row in rows],
+        )
     log_change(conn, "upload", source, "ppu_pn", bulan, len(rows), deleted)
     return {"written": len(rows), "deleted": deleted}
 
 
 def available_months(conn: Any) -> list[str]:
-    found = {row[0] for row in conn.execute("SELECT DISTINCT bulan FROM ppu_pn")}
+    found = {row["bulan"] for row in conn.execute("SELECT DISTINCT bulan FROM ppu_pn")}
     return [bulan for bulan in MONTHS if bulan in found]
 
 
 def satker_summary(conn: Any, bulan: str) -> list[dict[str, Any]]:
     """Peserta dan tunggakan per Satker beserta SKPD induknya; daftar SKPD dikelompokkan dari sini di browser."""
-    return [dict(row) for row in conn.execute(
-        "SELECT skpd, satker, COUNT(*) AS peserta, SUM(saldo) AS tunggakan FROM ppu_pn WHERE bulan = ? GROUP BY skpd, satker "
+    return conn.execute(
+        "SELECT skpd, satker, COUNT(*) AS peserta, SUM(saldo)::bigint AS tunggakan FROM ppu_pn WHERE bulan = %s GROUP BY skpd, satker "
         "ORDER BY LOWER(skpd), LOWER(satker)",
         (bulan,),
-    )]
+    ).fetchall()
 
 
 def _mask_small_groups(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -136,50 +137,50 @@ def public_detail(conn: Any, bulan: str, skpd: str, satker: str) -> dict[str, An
 
 def detail(conn: Any, bulan: str, skpd: str, satker: str) -> dict[str, Any] | None:
     """Rincian satu SKPD (satker kosong) atau satu Satker pada satu bulan. Hanya angka agregat, tanpa nama orang."""
-    clause = "WHERE bulan = ? AND skpd = ?" + (" AND satker = ?" if satker else "")
+    clause = "WHERE bulan = %s AND skpd = %s" + (" AND satker = %s" if satker else "")
     params = [bulan, skpd, satker] if satker else [bulan, skpd]
     total = conn.execute(
-        f"SELECT COUNT(*) AS peserta, COUNT(DISTINCT satker) AS jumlah_satker, SUM(saldo) AS tunggakan FROM ppu_pn {clause}",
+        f"SELECT COUNT(*) AS peserta, COUNT(DISTINCT satker) AS jumlah_satker, SUM(saldo)::bigint AS tunggakan FROM ppu_pn {clause}",
         params,
     ).fetchone()
     if not total["peserta"]:
         return None
-    per_jenis = [dict(row) for row in conn.execute(
-        f"SELECT jenis AS label, COUNT(*) AS peserta, SUM(saldo) AS tunggakan FROM ppu_pn {clause} "
+    per_jenis = conn.execute(
+        f"SELECT jenis AS label, COUNT(*) AS peserta, SUM(saldo)::bigint AS tunggakan FROM ppu_pn {clause} "
         "GROUP BY label ORDER BY peserta DESC, label",
         params,
-    )]
-    return {"skpd": skpd, "satker": satker, **dict(total), "per_jenis": per_jenis}
+    ).fetchall()
+    return {"skpd": skpd, "satker": satker, **total, "per_jenis": per_jenis}
 
 
 def peserta_page(
     conn: Any, bulan: str, skpd: str, satker: str, q: str, page: int, size: int, sort: str = "", desc: bool = False,
 ) -> dict[str, Any]:
-    where, params = ["bulan = ?"], [bulan]
+    where, params = ["bulan = %s"], [bulan]
     if skpd:
-        where.append("skpd = ?")
+        where.append("skpd = %s")
         params.append(skpd)
     if satker:
-        where.append("satker = ?")
+        where.append("satker = %s")
         params.append(satker)
     if q:
-        where.append("nama_peserta ILIKE ? ESCAPE '\\'")
+        where.append("nama_peserta ILIKE %s ESCAPE '\\'")
         params.append(like_pattern(q))
     clause = f"WHERE {' AND '.join(where)}"
-    total = conn.execute(f"SELECT COUNT(*) FROM ppu_pn {clause}", params).fetchone()[0]
+    total = conn.execute(f"SELECT COUNT(*) AS n FROM ppu_pn {clause}", params).fetchone()["n"]
     page = min(max(1, page), max(1, -(-total // size)))
     sort_by = f"LOWER({sort}) {'DESC' if desc else 'ASC'}, " if sort in SORT_COLUMNS else ""
     # Kolom urutan menjaga urutan asli file Excel di PostgreSQL.
     rows = conn.execute(
         f"SELECT bulan, skpd, satker, nama_peserta, status, jenis, bulan_menunggak, saldo FROM ppu_pn {clause} "
-        f"ORDER BY {sort_by}LOWER(skpd), LOWER(satker), urutan LIMIT ? OFFSET ?",
+        f"ORDER BY {sort_by}LOWER(skpd), LOWER(satker), urutan LIMIT %s OFFSET %s",
         [*params, size, (page - 1) * size],
     )
-    return {"total": total, "page": page, "rows": [dict(row) for row in rows]}
+    return {"total": total, "page": page, "rows": rows.fetchall()}
 
 
 if __name__ == "__main__":
-    from ..db import init_db, transaction
+    from ..db import connect, init_db
     from .backup import backup_db
 
     if len(sys.argv) != 2:
@@ -195,6 +196,6 @@ if __name__ == "__main__":
     if not parsed:
         sys.exit("Tidak ada baris peserta di file; data lama tidak diubah.")
     backup_db("sebelum-ganti")
-    with transaction() as conn:
+    with connect() as conn:
         result = import_rows(conn, parsed, sys.argv[1], bulan)
     print(f"{result['written']} peserta PPU PN bulan {bulan} disimpan; {result['deleted']} baris lama bulan itu diganti.")

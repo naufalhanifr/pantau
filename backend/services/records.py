@@ -6,41 +6,31 @@ from .normalize import amount_error, normalize_kode, normalize_name, parse_amoun
 
 JENIS_TABLE = {"tagihan": "tagihan", "pembayaran": "pembayaran"}
 
-MONTH_ROWS_SQL = """
+# Semua bulan sekaligus; BU yang hanya ada di tagihan atau hanya di pembayaran tetap muncul.
+MONITORING_SQL = """
 WITH keys AS (
-    SELECT kode_bu, bulan FROM tagihan WHERE bulan = :bulan
+    SELECT kode_bu, bulan FROM tagihan
     UNION
-    SELECT kode_bu, bulan FROM pembayaran WHERE bulan = :bulan
+    SELECT kode_bu, bulan FROM pembayaran
 )
 SELECT k.kode_bu,
        COALESCE(t.nama_bu, b.nama_bu, p.nama_bu, '') AS nama_bu,
+       array_position(%(months)s::text[], k.bulan) AS month,
        k.bulan,
-       COALESCE(t.peserta, 0) AS peserta_tagihan,
        COALESCE(t.nominal, 0) AS tagihan,
-       COALESCE(b.peserta, 0) AS peserta_bayar,
        COALESCE(b.nominal, 0) AS bayar
 FROM keys k
 LEFT JOIN perusahaan p ON p.kode_bu = k.kode_bu
 LEFT JOIN tagihan t ON t.kode_bu = k.kode_bu AND t.bulan = k.bulan
 LEFT JOIN pembayaran b ON b.kode_bu = k.kode_bu AND b.bulan = k.bulan
-ORDER BY tagihan DESC, k.kode_bu
+WHERE k.bulan = ANY(%(months)s)
+ORDER BY month, tagihan DESC, k.kode_bu
 """
 
 
 def monitoring_rows(conn: Any) -> list[dict[str, Any]]:
     """Baris per BU per bulan untuk web monitoring (format yang dipakai dashboard)."""
-    rows = []
-    for index, bulan in enumerate(MONTHS, start=1):
-        for row in conn.execute(MONTH_ROWS_SQL, {"bulan": bulan}):
-            rows.append({
-                "kode_bu": row["kode_bu"],
-                "nama_bu": row["nama_bu"],
-                "month": index,
-                "bulan": bulan,
-                "tagihan": row["tagihan"],
-                "bayar": row["bayar"],
-            })
-    return rows
+    return conn.execute(MONITORING_SQL, {"months": MONTHS}).fetchall()
 
 
 def month_rows(conn: Any, jenis: str, bulan: str) -> list[dict[str, Any]]:
@@ -49,59 +39,28 @@ def month_rows(conn: Any, jenis: str, bulan: str) -> list[dict[str, Any]]:
     sql = (
         "SELECT t.kode_bu, COALESCE(t.nama_bu, p.nama_bu, '') AS nama_bu, t.peserta, t.nominal "
         f"FROM {table} t LEFT JOIN perusahaan p ON p.kode_bu = t.kode_bu "
-        "WHERE t.bulan = ? ORDER BY t.nominal DESC, t.kode_bu"
+        "WHERE t.bulan = %s ORDER BY t.nominal DESC, t.kode_bu"
     )
-    return [dict(row) for row in conn.execute(sql, (bulan,))]
+    return conn.execute(sql, (bulan,)).fetchall()
+
+
+# Ringkasan per bulan di halaman Upload admin: awalan kunci hasil -> (tabel, kolom nominal).
+SUMMARY_SOURCES = {
+    "karyawan": ("karyawan", "nominal_tagihan"), "tagihan": ("tagihan", "nominal"),
+    "bayar": ("pembayaran", "nominal"), "ppu": ("ppu_pn", "saldo"),
+}
 
 
 def month_summary(conn: Any) -> list[dict[str, Any]]:
-    summary = []
-    for bulan in MONTHS:
-        tagihan = conn.execute(
-            "SELECT COUNT(*) AS n, COALESCE(SUM(nominal), 0) AS total FROM tagihan WHERE bulan = ?", (bulan,)
-        ).fetchone()
-        bayar = conn.execute(
-            "SELECT COUNT(*) AS n, COALESCE(SUM(nominal), 0) AS total FROM pembayaran WHERE bulan = ?", (bulan,)
-        ).fetchone()
-        karyawan = conn.execute(
-            "SELECT COUNT(*) AS n, COALESCE(SUM(nominal_tagihan), 0) AS total FROM karyawan WHERE bulan = ?", (bulan,)
-        ).fetchone()
-        ppu = conn.execute(
-            "SELECT COUNT(*) AS n, COALESCE(SUM(saldo), 0) AS total FROM ppu_pn WHERE bulan = ?", (bulan,)
-        ).fetchone()
-        summary.append({
-            "bulan": bulan,
-            "karyawan_rows": karyawan["n"],
-            "karyawan_total": karyawan["total"],
-            "tagihan_rows": tagihan["n"],
-            "tagihan_total": tagihan["total"],
-            "bayar_rows": bayar["n"],
-            "bayar_total": bayar["total"],
-            "ppu_rows": ppu["n"],
-            "ppu_total": ppu["total"],
-        })
-    return summary
-
-
-def _upsert_company(conn: Any, kode: str, nama: str) -> None:
-    if nama:
-        conn.execute(
-            "INSERT INTO perusahaan (kode_bu, nama_bu) VALUES (?, ?) "
-            "ON CONFLICT(kode_bu) DO UPDATE SET nama_bu = excluded.nama_bu",
-            (kode, nama),
-        )
-    else:
-        conn.execute("INSERT INTO perusahaan (kode_bu, nama_bu) VALUES (?, ?) ON CONFLICT (kode_bu) DO NOTHING", (kode, kode))
-
-
-def _upsert_amount(conn: Any, table: str, kode: str, nama: str, bulan: str, peserta: int, nominal: int) -> None:
-    # Nama ikut disimpan per bulan: BU yang berganti nama tidak mengubah tampilan bulan-bulan sebelumnya.
-    conn.execute(
-        f"INSERT INTO {table} (kode_bu, bulan, periode, peserta, nominal, nama_bu) VALUES (?, ?, ?, ?, ?, ?) "
-        "ON CONFLICT(kode_bu, bulan) DO UPDATE SET peserta = excluded.peserta, nominal = excluded.nominal, "
-        "nama_bu = COALESCE(excluded.nama_bu, nama_bu)",
-        (kode, bulan, bulan, peserta, nominal, nama or None),
-    )
+    summary = {bulan: {"bulan": bulan} for bulan in MONTHS}
+    for key, (table, column) in SUMMARY_SOURCES.items():   # konstanta, bukan input
+        found = {row["bulan"]: row for row in conn.execute(
+            f"SELECT bulan, COUNT(*) AS n, SUM({column})::bigint AS total FROM {table} GROUP BY bulan"
+        )}
+        for bulan, item in summary.items():
+            row = found.get(bulan)
+            item[f"{key}_rows"], item[f"{key}_total"] = (row["n"], row["total"]) if row else (0, 0)
+    return list(summary.values())
 
 
 def clean_rows(rows: Iterable[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[str]]:
@@ -132,15 +91,32 @@ def clean_rows(rows: Iterable[dict[str, Any]]) -> tuple[list[dict[str, Any]], li
 
 
 def _save(conn: Any, table: str, bulan: str, cleaned: list[dict[str, Any]]) -> None:
-    for row in cleaned:
-        _upsert_company(conn, row["kode_bu"], row["nama_bu"])
-        _upsert_amount(conn, table, row["kode_bu"], row["nama_bu"], bulan, row["peserta"], row["nominal"])
+    """Baris dari clean_rows (KODE BU unik). Perusahaan dulu: tabel jumlah merujuk ke sana."""
+    with conn.cursor() as cur:
+        cur.executemany(
+            "INSERT INTO perusahaan (kode_bu, nama_bu) VALUES (%(kode_bu)s, %(nama_bu)s) "
+            "ON CONFLICT (kode_bu) DO UPDATE SET nama_bu = excluded.nama_bu",
+            [row for row in cleaned if row["nama_bu"]],
+        )
+        # Tanpa nama: KODE BU dipakai sebagai nama, dan nama yang sudah ada tidak ditimpa.
+        cur.executemany(
+            "INSERT INTO perusahaan (kode_bu, nama_bu) VALUES (%(kode_bu)s, %(kode_bu)s) ON CONFLICT (kode_bu) DO NOTHING",
+            [row for row in cleaned if not row["nama_bu"]],
+        )
+        # Nama ikut disimpan per bulan: BU yang berganti nama tidak mengubah tampilan bulan-bulan sebelumnya.
+        cur.executemany(
+            f"INSERT INTO {table} (kode_bu, bulan, periode, peserta, nominal, nama_bu) "
+            "VALUES (%(kode_bu)s, %(bulan)s, %(bulan)s, %(peserta)s, %(nominal)s, NULLIF(%(nama_bu)s, '')) "
+            "ON CONFLICT (kode_bu, bulan) DO UPDATE SET peserta = excluded.peserta, nominal = excluded.nominal, "
+            f"nama_bu = COALESCE(excluded.nama_bu, {table}.nama_bu)",
+            [{**row, "bulan": bulan} for row in cleaned],
+        )
 
 
 def import_rows(conn: Any, jenis: str, bulan: str, cleaned: list[dict[str, Any]], replace: bool, source: str) -> dict[str, int]:
     """Simpan hasil upload satu jenis (tagihan | pembayaran) pada satu bulan; baris dari clean_rows."""
     table = JENIS_TABLE[jenis]
-    deleted = conn.execute(f"DELETE FROM {table} WHERE bulan = ?", (bulan,)).rowcount if replace else 0
+    deleted = conn.execute(f"DELETE FROM {table} WHERE bulan = %s", (bulan,)).rowcount if replace else 0
     _save(conn, table, bulan, cleaned)
     log_change(conn, "upload", source, jenis, bulan, len(cleaned), deleted)
     return {"written": len(cleaned), "deleted": deleted}
@@ -149,10 +125,8 @@ def import_rows(conn: Any, jenis: str, bulan: str, cleaned: list[dict[str, Any]]
 def save_workspace(conn: Any, jenis: str, bulan: str, cleaned: list[dict[str, Any]], deletes: list[str]) -> dict[str, int]:
     """Simpan perubahan dari workspace spreadsheet satu jenis: baris diubah/ditambah (dari clean_rows) dan baris dihapus."""
     table = JENIS_TABLE[jenis]
-    deleted = sum(
-        conn.execute(f"DELETE FROM {table} WHERE kode_bu = ? AND bulan = ?", (kode, bulan)).rowcount
-        for kode in {normalize_kode(k) for k in deletes if k}
-    )
+    kodes = [normalize_kode(k) for k in deletes if k]
+    deleted = conn.execute(f"DELETE FROM {table} WHERE bulan = %s AND kode_bu = ANY(%s)", (bulan, kodes)).rowcount
     _save(conn, table, bulan, cleaned)
     log_change(conn, "workspace", "Workspace admin", jenis, bulan, len(cleaned), deleted)
     return {"written": len(cleaned), "deleted": deleted}
@@ -161,5 +135,5 @@ def save_workspace(conn: Any, jenis: str, bulan: str, cleaned: list[dict[str, An
 def import_log(conn: Any, jenis: str, limit: int = 100) -> list[dict[str, Any]]:
     """Riwayat satu jenis, termasuk upload rekap yang mengubah tagihan dan pembayaran sekaligus."""
     rekap = "rekap" if jenis in JENIS_TABLE else jenis
-    sql = "SELECT * FROM import_log WHERE jenis IN (?, ?) ORDER BY id DESC LIMIT ?"
-    return [dict(row) for row in conn.execute(sql, (jenis, rekap, limit))]
+    sql = "SELECT * FROM import_log WHERE jenis IN (%s, %s) ORDER BY id DESC LIMIT %s"
+    return conn.execute(sql, (jenis, rekap, limit)).fetchall()

@@ -1,4 +1,3 @@
-from contextlib import closing
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -35,7 +34,7 @@ class SearchBody(BaseModel):
 @api.get("/meta")
 def meta(bulan: str = ""):
     """Bulan tagih yang tersedia dan daftar badan usaha pada bulan terpilih (default: bulan terakhir)."""
-    with closing(connect()) as conn:
+    with connect() as conn:
         months = karyawan.available_months(conn)
         if bulan not in {m["bulan"] for m in months}:
             bulan = months[-1]["bulan"] if months else ""
@@ -46,7 +45,7 @@ def meta(bulan: str = ""):
 @api.post("/riwayat")
 def history(body: HistoryBody):
     check_month(body.bulan)
-    with closing(connect()) as conn:
+    with connect() as conn:
         return {"rows": karyawan.payment_history(conn, body.noka.strip(), body.bulan)}
 
 
@@ -55,7 +54,7 @@ def employees(body: SearchBody):
     check_month(body.bulan)
     if body.sort and body.sort not in karyawan.SORT_COLUMNS:
         raise HTTPException(status_code=422, detail=f"Kolom urutan tidak dikenal: {body.sort}")
-    with closing(connect()) as conn:
+    with connect() as conn:
         return karyawan.employee_page(
             conn, body.bulan, body.q.strip(), body.status.strip(), body.bu.strip(), body.page, body.size, body.bayar, body.sort, body.dir == "desc"
         )

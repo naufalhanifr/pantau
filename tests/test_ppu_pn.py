@@ -1,10 +1,11 @@
 """PPU PN: baca sheet Gabungan, ringkasan Satker, filter peserta. Jalankan: .venv/bin/python -m tests.test_ppu_pn"""
-import sqlite3
+from tests import pg  # noqa: F401  (database uji, sebelum backend)
+
 from io import BytesIO
 
 from openpyxl import Workbook
 
-from backend.db import SCHEMA, _migrate_ppu_pn
+from backend.db import connect, init_db
 from backend.services.ppu_pn import available_months, detail, import_rows, month_from_filename, peserta_page, read_workbook, satker_summary
 
 workbook = Workbook()
@@ -26,9 +27,8 @@ assert rows == [
     ("DINAS A", "SATKER A2", "ANDI", "Anak", "PNS DAERAH", 2, 200), ("DINAS B", "SATKER B1", "RINA", "X", "PPPK", 0, 0),
 ], rows
 
-conn = sqlite3.connect(":memory:")
-conn.row_factory = sqlite3.Row
-conn.executescript(SCHEMA)
+init_db()
+conn = connect()
 assert month_from_filename("Data/PPU PN sd Oktober 2026.xlsx") == "Oktober"
 assert month_from_filename("PPU_PN_Januari_sd_MARET.xlsx") == "Maret"
 assert month_from_filename("Data Oktober/PPU PN.xlsx") is None   # hanya nama file, bukan foldernya
@@ -64,16 +64,6 @@ assert names(q="ri") == ["RINA"]
 assert names(sort="nama_peserta") == ["ANDI", "BUDI", "RINA", "SITI"]
 assert names(sort="status", desc=True) == ["RINA", "BUDI", "SITI", "ANDI"]
 assert names(sort="saldo; DROP TABLE ppu_pn") == ["BUDI", "SITI", "ANDI", "RINA"]   # di luar SORT_COLUMNS: tidak masuk SQL
-# Migrasi: tabel versi lama tanpa bulan dibuat ulang, versi baru tidak disentuh.
-old = sqlite3.connect(":memory:")
-old.execute("CREATE TABLE ppu_pn (skpd TEXT NOT NULL, satker TEXT NOT NULL, nama_peserta TEXT NOT NULL, status TEXT NOT NULL)")
-old.execute("INSERT INTO ppu_pn VALUES ('A', 'B', 'C', 'D')")
-_migrate_ppu_pn(old)
-old.executescript(SCHEMA)
-assert old.execute("SELECT COUNT(*) FROM ppu_pn").fetchone()[0] == 0
-assert "bulan" in {row[1] for row in old.execute("PRAGMA table_info(ppu_pn)")}
-_migrate_ppu_pn(conn)
-assert conn.execute("SELECT COUNT(*) FROM ppu_pn").fetchone()[0] == 5
 # Halaman di luar jangkauan dikembalikan ke halaman terakhir.
 assert peserta_page(conn, "Oktober", "", "", "", 9, 3) == {"total": 4, "page": 2, "rows": [dict(bulan="Oktober", skpd="DINAS B", satker="SATKER B1", nama_peserta="RINA", status="X", jenis="PPPK", bulan_menunggak=0, saldo=0)]}
 print("ok")

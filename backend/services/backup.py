@@ -5,19 +5,19 @@ Pulihkan custom dump dengan: pg_restore --clean --if-exists --no-owner --dbname=
 import os
 import shutil
 import subprocess
-
-from psycopg.conninfo import conninfo_to_dict, make_conninfo
 import sys
 from datetime import datetime
 from pathlib import Path
+
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 from ..config import BACKUP_DIR, DATABASE_URL
 
 KEEP = {"harian": 7, "sebelum-ganti": 10}
 
 
-def backup_db(kind: str) -> Path | None:
-    """Buat custom-format pg_dump dengan izin file privat; None bila pg_dump tidak tersedia."""
+def backup_db(kind: str) -> Path:
+    """Buat custom-format pg_dump dengan izin file privat. Gagal (termasuk pg_dump tidak ada) = error, jadi data tidak diganti tanpa backup."""
     executable = shutil.which("pg_dump")
     if not executable:
         raise RuntimeError("pg_dump tidak ditemukan. Pasang postgresql-client di lingkungan PANTAU.")

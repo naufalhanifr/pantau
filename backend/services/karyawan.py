@@ -161,21 +161,22 @@ def _insert(conn: Any, rows: list[tuple]) -> None:
     Pembayaran ada jika ada Tanggal Bayar atau Jumlah Bayar > 0 (grid admin mengubah sel kosong jadi 0)."""
     # ON CONFLICT DO UPDATE mempertahankan kolom urutan, sehingga baris edit tidak pindah posisi.
     updates = ", ".join(f"{field} = excluded.{field}" for field in KARYAWAN_FIELDS if field not in ("bulan", "noka_keluarga"))
-    conn.executemany(
-        f"INSERT INTO karyawan ({', '.join(KARYAWAN_FIELDS)}) VALUES ({', '.join('?' * len(KARYAWAN_FIELDS))}) "
-        f"ON CONFLICT(bulan, noka_keluarga) DO UPDATE SET {updates}",
-        [row[:11] for row in rows],
-    )
-    conn.executemany("DELETE FROM karyawan_pembayaran WHERE bulan = ? AND noka_keluarga = ?", [(row[0], row[6]) for row in rows])
-    conn.executemany(
-        "INSERT INTO karyawan_pembayaran (bulan, noka_keluarga, tanggal_bayar, jumlah_bayar) VALUES (?, ?, ?, ?)",
-        [(row[0], row[6], row[11], row[12] or 0) for row in rows if row[11] or row[12]],
-    )
+    with conn.cursor() as cur:
+        cur.executemany(
+            f"INSERT INTO karyawan ({', '.join(KARYAWAN_FIELDS)}) VALUES ({', '.join(['%s'] * len(KARYAWAN_FIELDS))}) "
+            f"ON CONFLICT (bulan, noka_keluarga) DO UPDATE SET {updates}",
+            [row[:11] for row in rows],
+        )
+        cur.executemany("DELETE FROM karyawan_pembayaran WHERE bulan = %s AND noka_keluarga = %s", [(row[0], row[6]) for row in rows])
+        cur.executemany(
+            "INSERT INTO karyawan_pembayaran (bulan, noka_keluarga, tanggal_bayar, jumlah_bayar) VALUES (%s, %s, %s, %s)",
+            [(row[0], row[6], row[11], row[12] or 0) for row in rows if row[11] or row[12]],
+        )
 
 
 def _delete_month(conn: Any, bulan: str) -> int:
-    conn.execute("DELETE FROM karyawan_pembayaran WHERE bulan = ?", (bulan,))
-    return conn.execute("DELETE FROM karyawan WHERE bulan = ?", (bulan,)).rowcount
+    conn.execute("DELETE FROM karyawan_pembayaran WHERE bulan = %s", (bulan,))
+    return conn.execute("DELETE FROM karyawan WHERE bulan = %s", (bulan,)).rowcount
 
 
 def import_rows(conn: Any, rows: list[tuple], source: str) -> dict[str, Any]:
@@ -253,17 +254,15 @@ def month_rows(conn: Any, bulan: str) -> list[dict[str, Any]]:
     sql = (
         f"SELECT {', '.join('k.' + field for field in KARYAWAN_FIELDS[1:])}, p.tanggal_bayar, p.jumlah_bayar "
         "FROM karyawan k LEFT JOIN karyawan_pembayaran p ON p.bulan = k.bulan AND p.noka_keluarga = k.noka_keluarga "
-        "WHERE k.bulan = ? ORDER BY k.urutan"
+        "WHERE k.bulan = %s ORDER BY k.urutan"
     )
-    return [{**row, "tanggal_bayar": _display(row["tanggal_bayar"])} for row in map(dict, conn.execute(sql, (bulan,)))]
+    return [{**row, "tanggal_bayar": _display(row["tanggal_bayar"])} for row in conn.execute(sql, (bulan,))]
 
 
 def save_workspace(conn: Any, bulan: str, cleaned: list[tuple], deletes: list[str]) -> dict[str, int]:
-    nokas = {_noka(k) for k in deletes if k}
-    conn.executemany("DELETE FROM karyawan_pembayaran WHERE bulan = ? AND noka_keluarga = ?", [(bulan, noka) for noka in nokas])
-    deleted = sum(
-        conn.execute("DELETE FROM karyawan WHERE bulan = ? AND noka_keluarga = ?", (bulan, noka)).rowcount for noka in nokas
-    )
+    nokas = [_noka(k) for k in deletes if k]
+    conn.execute("DELETE FROM karyawan_pembayaran WHERE bulan = %s AND noka_keluarga = ANY(%s)", (bulan, nokas))
+    deleted = conn.execute("DELETE FROM karyawan WHERE bulan = %s AND noka_keluarga = ANY(%s)", (bulan, nokas)).rowcount
     _insert(conn, cleaned)
     log_change(conn, "workspace", "Workspace admin", "karyawan", bulan, len(cleaned), deleted)
     return {"written": len(cleaned), "deleted": deleted}
@@ -295,23 +294,15 @@ def build_template() -> bytes:
 
 
 def available_months(conn: Any) -> list[dict[str, Any]]:
-    found = {row["bulan"]: dict(row) for row in conn.execute(
+    found = {row["bulan"]: row for row in conn.execute(
         "SELECT bulan, MIN(periode) AS periode, COUNT(*) AS total FROM karyawan GROUP BY bulan"
     )}
     return [found[bulan] for bulan in MONTHS if bulan in found]
 
 
 def business_names(conn: Any, bulan: str) -> list[str]:
-    sql = """
-        SELECT nama_bu
-        FROM (
-            SELECT DISTINCT nama_bu
-            FROM karyawan
-            WHERE bulan = ? AND nama_bu != ''
-        ) AS businesses
-        ORDER BY LOWER(nama_bu)
-    """
-    return [row[0] for row in conn.execute(sql, (bulan,))]
+    sql = "SELECT DISTINCT nama_bu, LOWER(nama_bu) FROM karyawan WHERE bulan = %s AND nama_bu != '' ORDER BY LOWER(nama_bu)"
+    return [row["nama_bu"] for row in conn.execute(sql, (bulan,))]
 
 
 # Kolom yang bisa diurutkan di Daftar Karyawan: kunci API -> (kolom SQL, teks?). l = pembayaran terakhir.
@@ -331,12 +322,10 @@ JOIN_BAYAR_BULAN = "LEFT JOIN karyawan_pembayaran b ON b.bulan = k.bulan AND b.n
 
 def pay_summary(conn: Any, bulan: str) -> dict[str, int]:
     """Jumlah baris per status bayar pada bulan tagih, tanpa filter lain (kartu ringkasan Daftar Karyawan)."""
-    rows = conn.execute(
-        f"SELECT {STATUS_BAYAR_SQL}, COUNT(*) FROM karyawan k {JOIN_BAYAR_BULAN} WHERE k.bulan = ? GROUP BY 1",
-        [bulan],
-    ).fetchall()
-
-    counts = {int(row[0]): int(row[1]) for row in rows}
+    counts = {row["status"]: row["n"] for row in conn.execute(
+        f"SELECT {STATUS_BAYAR_SQL} AS status, COUNT(*) AS n FROM karyawan k {JOIN_BAYAR_BULAN} WHERE k.bulan = %s GROUP BY 1",
+        (bulan,),
+    )}
     return {name: counts.get(index, 0) for index, name in enumerate(STATUS_BAYAR)}
 
 
@@ -345,20 +334,20 @@ def employee_page(
     bayar: str = "", sort: str = "", desc: bool = False,
 ) -> dict[str, Any]:
     """bayar: salah satu STATUS_BAYAR. sort: kunci SORT_COLUMNS."""
-    where, params = ["k.bulan = ?"], [bulan]
+    where, params = ["k.bulan = %s"], [bulan]
     if q:
-        where.append("(" + " OR ".join(f"k.{column} ILIKE ? ESCAPE '\\'" for column in SEARCH_COLUMNS) + ")")
+        where.append("(" + " OR ".join(f"k.{column} ILIKE %s ESCAPE '\\'" for column in SEARCH_COLUMNS) + ")")
         params += [like_pattern(q)] * len(SEARCH_COLUMNS)
     if status:
-        where.append("LOWER(k.status) = LOWER(?)")
+        where.append("LOWER(k.status) = LOWER(%s)")
         params.append(status)
     if bu:
-        where.append("LOWER(k.nama_bu) = LOWER(?)")
+        where.append("LOWER(k.nama_bu) = LOWER(%s)")
         params.append(bu)
     if bayar:
         where.append(f"{STATUS_BAYAR_SQL} = {STATUS_BAYAR.index(bayar)}")
     clause = " AND ".join(where)
-    total = conn.execute(f"SELECT COUNT(*) FROM karyawan k {JOIN_BAYAR_BULAN} WHERE {clause}", params).fetchone()[0]
+    total = conn.execute(f"SELECT COUNT(*) AS n FROM karyawan k {JOIN_BAYAR_BULAN} WHERE {clause}", params).fetchone()["n"]
     page = min(max(1, page), max(1, -(-total // size)))
     order = "k.urutan"
     if sort:
@@ -366,37 +355,33 @@ def employee_page(
         # Baris tanpa pembayaran selalu di bawah, baik urut naik maupun turun.
         order = f"{column} IS NULL, {f'LOWER({column})' if text else column} {'DESC' if desc else 'ASC'}, k.urutan"
     # Pembayaran terakhir: bulan tagih terbaru (s.d. bulan terpilih), lalu tanggal; pembayaran tanpa tanggal ikut dihitung.
-    months = MONTHS[:MONTHS.index(bulan) + 1]
-    month_order = " ".join(f"WHEN '{month}' THEN {index}" for index, month in enumerate(MONTHS))  # konstanta, bukan input
     rows = conn.execute(
         "WITH l AS (SELECT noka_keluarga, tanggal_bayar, jumlah_bayar, "
-        f"ROW_NUMBER() OVER (PARTITION BY noka_keluarga ORDER BY CASE bulan {month_order} END DESC, tanggal_bayar DESC) AS urutan "
-        f"FROM karyawan_pembayaran WHERE bulan IN ({', '.join('?' * len(months))})) "
+        "ROW_NUMBER() OVER (PARTITION BY noka_keluarga ORDER BY array_position(%s::text[], bulan) DESC, tanggal_bayar DESC) AS urutan "
+        "FROM karyawan_pembayaran WHERE bulan = ANY(%s)) "
         f"SELECT {', '.join('k.' + field for field in KARYAWAN_FIELDS)}, l.tanggal_bayar, l.jumlah_bayar, "
         f"{STATUS_BAYAR_SQL} AS status_bayar_urutan "
         f"FROM karyawan k LEFT JOIN l ON l.noka_keluarga = k.noka_keluarga AND l.urutan = 1 {JOIN_BAYAR_BULAN} "
-        f"WHERE {clause} ORDER BY {order} LIMIT ? OFFSET ?",
-        [*months, *params, size, (page - 1) * size],
+        f"WHERE {clause} ORDER BY {order} LIMIT %s OFFSET %s",
+        [MONTHS, MONTHS[:MONTHS.index(bulan) + 1], *params, size, (page - 1) * size],
     )
     return {"total": total, "page": page, "rows": [
-        {**row, "status_bayar": STATUS_BAYAR[row.pop("status_bayar_urutan")]} for row in map(dict, rows)
+        {**row, "status_bayar": STATUS_BAYAR[row.pop("status_bayar_urutan")]} for row in rows
     ]}
 
 
 def payment_history(conn: Any, noka_keluarga: str, bulan: str) -> list[dict[str, Any]]:
     """Riwayat satu peserta/keluarga dari Januari s.d. bulan tagih terpilih: tagihan dan pembayaran tiap bulan."""
-    months = MONTHS[:MONTHS.index(bulan) + 1]
-    rows = conn.execute(
+    return conn.execute(
         "SELECT k.bulan, k.bulan_menunggak, k.nominal_tagihan, p.tanggal_bayar, p.jumlah_bayar FROM karyawan k "
         "LEFT JOIN karyawan_pembayaran p ON p.bulan = k.bulan AND p.noka_keluarga = k.noka_keluarga "
-        f"WHERE k.noka_keluarga = ? AND k.bulan IN ({', '.join('?' * len(months))})",
-        [noka_keluarga, *months],
-    )
-    return sorted((dict(row) for row in rows), key=lambda row: MONTHS.index(row["bulan"]))
+        "WHERE k.noka_keluarga = %s AND k.bulan = ANY(%s) ORDER BY array_position(%s::text[], k.bulan)",
+        (noka_keluarga, MONTHS[:MONTHS.index(bulan) + 1], MONTHS),
+    ).fetchall()
 
 
 if __name__ == "__main__":
-    from ..db import init_db, transaction
+    from ..db import connect, init_db
     from .backup import backup_db
 
     if len(sys.argv) != 2:
@@ -407,6 +392,6 @@ if __name__ == "__main__":
     if problems:
         sys.exit("Data lama tidak diubah. Perbaiki dulu:\n" + "\n".join(problems[:50]))
     backup_db("sebelum-ganti")
-    with transaction() as conn:
+    with connect() as conn:
         result = import_rows(conn, parsed, sys.argv[1])
     print(f"{result['written']} baris karyawan disimpan ({', '.join(result['months'])}); {result['deleted']} baris lama diganti.")
