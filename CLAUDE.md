@@ -4,5 +4,5 @@
 
 ## Docs (Obsidian vault)
 - Requirements live in the vault: `/Users/admin/Work/Evora Studio/Knowledge/Projects/Pantau/`. Read `00. Pantau.md` first, then only the relevant sections of `01`–`05`. If a requirement is not there, ask; do not guess.
-- When behavior, API, schema, UI or architecture changes, edit the affected section of `01`–`05` in place (current state only) and add one row on top of `07. Revisi.md` (Tanggal | Dokumen | Bagian | Perubahan | Sumber). `00`–`05` have no `## Revisi` section.
+- When behavior, API, schema, UI or architecture changes, edit the affected section of `01`–`05` in place (current state only) and add one row on top of `06. Revisi.md` (Tanggal | Dokumen | Bagian | Perubahan | Sumber). `00`–`05` have no `## Revisi` section.
 - Never edit `Knowledge/Global Standards/` or other projects.
