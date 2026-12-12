@@ -29,6 +29,9 @@ _PART = re.compile(r"word/(document|header\d*|footer\d*)\.xml")
 # Tautan ke sumber luar (gambar, file, templat) dan field yang menarik isi dari luar dibuat LibreOffice saat mengubah ke PDF:
 # template yang memuatnya ditolak, supaya PDF tidak bisa dipakai membaca file server atau alamat jaringan internal.
 _EXTERNAL = re.compile(rb"<Relationship\b[^>]*TargetMode=[\"']External[\"'][^>]*>")
+# Templat lampiran Word (attachedTemplate, mis. Normal.dotm atau templat kop kantor) ada di hampir semua surat dari templat:
+# boleh diupload, tapi tautannya dibuang sebelum diberikan ke LibreOffice.
+_ATTACHED = re.compile(rb"<Relationship\b[^>]*/attachedTemplate[\"'][^>]*>|<w:attachedTemplate\b[^>]*/>")
 _FIELD = re.compile(rb"(?:<w:instrText[^>]*>|w:instr=\")[^<\"]*\b(?:INCLUDETEXT|INCLUDEPICTURE|LINK|DDE|DDEAUTO|IMPORT|AUTOTEXT)\b")
 
 
@@ -95,7 +98,7 @@ def _parts(content: bytes) -> zipfile.ZipFile:
     except (zipfile.BadZipFile, KeyError):
         raise SuratError("File harus .docx Word yang tidak rusak.")
     for name in book.namelist():
-        if name.endswith(".rels") and any(b"/hyperlink" not in link[0] for link in _EXTERNAL.finditer(book.read(name))):
+        if name.endswith(".rels") and any(b"/hyperlink" not in link[0] and b"/attachedTemplate" not in link[0] for link in _EXTERNAL.finditer(book.read(name))):
             raise SuratError("Template memuat tautan ke gambar atau berkas di luar dokumen. Hapus tautannya (sisipkan gambar langsung), lalu unggah lagi.")
         if _PART.fullmatch(name) and _FIELD.search(book.read(name)):
             raise SuratError("Template memakai field INCLUDETEXT, INCLUDEPICTURE, atau LINK yang menarik isi dari luar. Hapus field itu, lalu unggah lagi.")
@@ -111,6 +114,8 @@ def fill(content: bytes, data: dict[str, str]) -> bytes:
             if _PART.fullmatch(info.filename):
                 # Dipotong per akhir paragraf: isian tidak pernah menyeberang paragraf.
                 raw = "</w:p>".join(_fill_paragraph(chunk, data) for chunk in raw.decode("utf-8").split("</w:p>")).encode("utf-8")
+            elif info.filename in ("word/settings.xml", "word/_rels/settings.xml.rels"):
+                raw = _ATTACHED.sub(b"", raw)
             target.writestr(info, raw)
     return buffer.getvalue()
 

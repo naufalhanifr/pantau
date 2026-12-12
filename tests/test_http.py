@@ -191,9 +191,9 @@ with TestClient(app) as client:
     assert client.put(f"/api/admin/users/{kuat}", headers=lim_h, json={"aktif": False}).status_code == 403
     assert client.post(f"/api/admin/users/{anak['user']['id']}/reset", headers=lim_h).status_code == 200   # di dalam batas
     assert client.get("/api/auth/me", headers=anak_h).status_code == 401   # reset mematikan token lama
-    # Ganti kata sandi: akun admin minimal 12 karakter, token lama mati, token baru langsung dipakai, refresh berjalan.
-    assert client.post("/api/auth/password", headers=lim_h, json={"old": "sandi-baru-123", "new": "sebelas-11x"}).status_code == 422
-    ganti = client.post("/api/auth/password", headers=lim_h, json={"old": "sandi-baru-123", "new": "sandi-ketiga-45"})
+    # Ganti kata sandi: minimal 8 karakter untuk semua akun (akun admin juga), token lama mati, token baru langsung dipakai, refresh berjalan.
+    assert client.post("/api/auth/password", headers=lim_h, json={"old": "sandi-baru-123", "new": "tujuh-7"}).status_code == 422
+    ganti = client.post("/api/auth/password", headers=lim_h, json={"old": "sandi-baru-123", "new": "delapan8"})
     baru = {"Authorization": f"Bearer {ganti.json()['token']}"}
     assert client.get("/api/auth/me", headers=lim_h).status_code == 401 and client.get("/api/auth/me", headers=baru).status_code == 200
     refreshed = client.post("/api/auth/refresh", headers=baru).json()["token"]

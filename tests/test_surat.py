@@ -77,6 +77,11 @@ def rejected(content: bytes) -> bool:
 external = with_part(template, "word/_rels/document.xml.rels", rels("image", "file:///etc/hostname"))
 included = docx('<w:p><w:r><w:instrText xml:space="preserve"> INCLUDETEXT "file:///etc/hostname" </w:instrText></w:r></w:p>')
 assert rejected(external) and rejected(included) and not rejected(with_part(template, "word/_rels/document.xml.rels", rels("hyperlink", "https://contoh.id")))
+# Surat dari templat kantor (attachedTemplate) boleh diupload; tautannya dibuang sebelum ke LibreOffice.
+attached = with_part(with_part(template, "word/_rels/settings.xml.rels", rels("attachedTemplate", "file:///C:/Templates/Kop.dotm")),
+                     "word/settings.xml", '<w:settings xmlns:w="x"><w:attachedTemplate r:id="r9"/></w:settings>')
+assert not rejected(attached) and "attachedTemplate" not in text(surat.fill(attached, values), "word/_rels/settings.xml.rels")
+assert "attachedTemplate" not in text(surat.fill(attached, values), "word/settings.xml")
 assert surat.scan(template) == {"isian": ["nomor", "tanggal_surat", "kode_bu", "nama_bu", "waktu"], "tidak_dikenal": ["salah"]}
 assert surat.file_name({**row, "nama_bu": 'PT "X"/Y'}) == "12. Panggilan Pemeriksaan Kantor_PT  X  Y.pdf"
 

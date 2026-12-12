@@ -82,7 +82,7 @@ def me(user: dict = Depends(session_user)):
 def change_password(body: PasswordBody, user: dict = Depends(session_user)):
     if not verify_password(body.old, user["password_hash"]):
         raise HTTPException(status_code=422, detail="Kata sandi lama tidak sesuai.")
-    if problem := password_problem(body.new, admin=can_admin(user)):
+    if problem := password_problem(body.new):
         raise HTTPException(status_code=422, detail=problem)
     if body.new == body.old:
         raise HTTPException(status_code=422, detail="Kata sandi baru harus berbeda dari yang lama.")
