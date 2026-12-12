@@ -40,7 +40,7 @@ Kata sandi tidak pernah diterima lewat argumen, env, atau berkas. Akun lain dibu
 - Nama dan No. JKN dikirim lewat body POST, bukan URL, supaya tidak tercatat di log nginx. Respons `/api/*` memakai `Cache-Control: no-store`; semua respons memakai header `Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`. Pustaka (Chart.js, Tabulator, Font Awesome) di-host sendiri di `web/shared/vendor/`.
 - No. JKN peserta PPU PN (`nokapst`) disimpan hanya sebagai kunci riwayat dan tidak pernah dikirim ke browser.
 - Jalankan di balik HTTPS. Hitungan gagal login dan token yang dicabut disimpan di memori satu proses: jalankan uvicorn satu worker (seperti `run.sh` dan `pantau.service`).
-- `nginx-admin.conf`, `nginx-main.conf`, dan `pantau.service` tidak ikut `deploy.sh`. Dua yang terakhir adalah contoh yang belum pernah dibandingkan dengan server: bandingkan dulu dengan yang terpasang. Setelah mengubah nginx, salin ke `/etc/nginx/sites-available/` lalu `sudo nginx -t && sudo systemctl reload nginx`.
+- `nginx-admin.conf`, `nginx-main.conf`, dan `pantau.service` tidak ikut `deploy.sh` dan TIDAK sama dengan yang terpasang di produksi (domain `*.evora-studio.com`, TLS dikelola certbot): jangan disalin utuh, ubah berkas di server seperlunya. Setelah mengubah nginx, salin ke `/etc/nginx/sites-available/` lalu `sudo nginx -t && sudo systemctl reload nginx`.
 - nginx domain utama wajib meneruskan IP pengunjung: `proxy_set_header Host $host;` dan `proxy_set_header X-Forwarded-For $remote_addr;`. Tanpa itu semua pengunjung terhitung satu IP dan satu orang salah ketik bisa mengunci semua orang.
 
 ### Pesan error
@@ -61,7 +61,7 @@ Produksi: `evorastudio@103.196.152.16` (Ubuntu 24.04), app di `/var/www/pantau`,
 2. Pasang paket Python dari `requirements.txt`.
 3. Backup `pg_dump` ke `backups/pantau-sebelum-deploy-*.dump` (10 terakhir disimpan), karena start pertama versi baru menjalankan migrasi skema.
 4. Kirim kode: hanya `backend/`, `web/`, `requirements.txt`, `run.sh`. Folder alat bantu/agent AI, test, dan dokumentasi tidak ikut, dan sisa kiriman lama di server dihapus.
-5. Restart service, cek `/api/health`, pasang backup harian (`/etc/cron.d/pantau-backup`), dan tulis `PERINGATAN` bila belum ada superadmin, `nginx-admin.conf` lama, atau `server.env` masih ada di server.
+5. Restart service, cek `/api/health`, pasang backup harian (`/etc/cron.d/pantau-backup`), set `client_max_body_size 0` di nginx admin (dengan `nginx -t`, dikembalikan bila gagal), dan tulis `PERINGATAN` bila belum ada superadmin atau `server.env` masih ada di server.
 
 Perintah di server yang butuh env service memakai `sudo systemd-run --uid=evorastudio --gid=evorastudio -p EnvironmentFile=/etc/pantau.env ...`, karena `/etc/pantau.env` hanya bisa dibaca root. Waktu di Riwayat Perubahan selalu WIB, apa pun zona waktu server.
 
@@ -80,7 +80,7 @@ Kembali ke versi lama: `Data/pantau.db` tidak diubah oleh langkah di atas, jadi 
 
 Checklist lain:
 
-- `nginx-admin.conf` terbaru terpasang. Tanpanya, upload/simpan file besar gagal 413 karena batas bawaan nginx 1 MB.
+- Sampai deploy berikutnya, backup harian produksi masih SQLite (`/etc/cron.d/pantau-backup` ke `/home/evorastudio/backup-sqlite/`, 14 hari); `deploy.sh` menimpa berkas cron itu dengan backup `pg_dump`.
 - nginx domain utama: lihat bagian Keamanan di atas dan `nginx-main.conf`, dan pastikan port 8000 tidak terbuka ke internet.
 
 ## Backup
