@@ -26,8 +26,8 @@ function formatDateTime(value) {
     const d = new Date(naive ? text.replace(" ", "T") + "+07:00" : text);
     return isNaN(d) ? text : d.toLocaleString("id-ID", {day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta"}).replace(/\./g, ".") + " WIB";
 }
-// Alamat dua web: produksi beda subdomain, dev (localhost/IP) satu host dengan admin di /admin.
-const APP_URL = location.hostname.endsWith(".evora-studio.com")
+// Alamat dua web: hanya produksi beda subdomain; host lain (staging, dev) satu host dengan admin di /admin.
+const APP_URL = ["pantau.evora-studio.com", "admin-pantau.evora-studio.com"].includes(location.hostname)
     ? {pantau: "https://pantau.evora-studio.com/", admin: "https://admin-pantau.evora-studio.com/"}
     : {pantau: "/", admin: "/admin"};
 function icon(name, cls = "") { return raw(`<svg class="p-icon ${cls}" aria-hidden="true" focusable="false"><use href="/shared/icons.svg#i-${name}"></use></svg>`); }
