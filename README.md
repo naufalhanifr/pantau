@@ -53,24 +53,42 @@ Semua error memakai pesan berbahasa Indonesia yang menyebut langkah berikutnya, 
 
 ## Deploy
 
-`./deploy.sh` hanya mengirim yang dipakai aplikasi: `backend/`, `web/`, `requirements.txt`, `run.sh`. Folder alat bantu/agent AI (`.claude`, `.cursor`, dan sejenisnya), test, dan file dokumentasi tidak ikut, dan sisa kiriman lama di server dihapus. Setelah restart, skrip mengatur izin `Data/`, memasang backup harian, dan memberi peringatan bila ada yang belum siap.
+Produksi: `evorastudio@103.196.152.16` (Ubuntu 24.04), app di `/var/www/pantau`, service `pantau` berjalan sebagai `evorastudio`, PostgreSQL 16 lokal di server.
 
-Catatan: `deploy.sh` masih untuk VPS lama berbasis SQLite dan sengaja dinonaktifkan selama migrasi PostgreSQL (lihat `POSTGRESQL-MIGRATION.md`). Waktu di Riwayat Perubahan selalu WIB, apa pun zona waktu server.
+`./deploy.sh` berjalan berurutan dan berhenti di langkah pertama yang gagal (server tetap di versi lama sampai kode dikirim):
 
-Checklist deploy pertama versi ini (skrip memeriksa nomor 1 dan 2 dan menulis `PERINGATAN` bila belum):
+1. Periksa server: `/etc/pantau.env` berisi `PANTAU_DATABASE_URL`, `PANTAU_SECRET_KEY`, `PANTAU_YEAR`; `pg_dump` dan `soffice` terpasang; database bisa dibuka dan sudah berisi data PANTAU.
+2. Pasang paket Python dari `requirements.txt`.
+3. Backup `pg_dump` ke `backups/pantau-sebelum-deploy-*.dump` (10 terakhir disimpan), karena start pertama versi baru menjalankan migrasi skema.
+4. Kirim kode: hanya `backend/`, `web/`, `requirements.txt`, `run.sh`. Folder alat bantu/agent AI, test, dan dokumentasi tidak ikut, dan sisa kiriman lama di server dihapus.
+5. Restart service, cek `/api/health`, pasang backup harian (`/etc/cron.d/pantau-backup`), dan tulis `PERINGATAN` bila belum ada superadmin, `nginx-admin.conf` lama, atau `server.env` masih ada di server.
 
-1. `/etc/pantau.env` berisi `PANTAU_SECRET_KEY` (ambil dari `server.env`), lalu `sudo systemctl restart pantau`. Superadmin pertama dibuat dengan `backend.users` (lihat Akun).
-2. `nginx-admin.conf` terbaru terpasang. Tanpanya, upload/simpan file besar gagal 413 karena batas bawaan nginx 1 MB.
-3. Data PPU PN terisi: web admin, menu PPU PN, Upload Excel.
-4. nginx domain utama: lihat bagian Keamanan di atas dan `nginx-main.conf`, dan pastikan port 8000 tidak terbuka ke internet.
+Perintah di server yang butuh env service memakai `sudo systemd-run --uid=evorastudio --gid=evorastudio -p EnvironmentFile=/etc/pantau.env ...`, karena `/etc/pantau.env` hanya bisa dibaca root. Waktu di Riwayat Perubahan selalu WIB, apa pun zona waktu server.
 
-`./deploy.sh --with-data` juga menimpa `Data/` server dengan `Data/` lokal; database server dibackup dulu ke `~/pantau-backup/` di server.
+### Pindah dari SQLite (sekali, sebelum deploy pertama versi PostgreSQL)
+
+Produksi lama menyimpan data di `Data/pantau.db` (SQLite). `deploy/sqlite_ke_postgres.py` memindahkan semua tabel ke database PostgreSQL kosong dalam satu transaksi, lalu membandingkan jumlah baris dan total nominal per tabel; bila beda, dibatalkan. Kolom tahun diisi oleh migrasi saat start (`PANTAU_YEAR`).
+
+1. `sudo systemctl stop pantau` (supaya tidak ada upload saat disalin).
+2. `sqlite3 Data/pantau.db ".backup /var/www/pantau/backups/pantau-sqlite-terakhir.db"`.
+3. `sudo -u postgres createuser evorastudio` (bila belum ada) dan `sudo -u postgres createdb -O evorastudio pantau`.
+4. `.venv/bin/pip install "psycopg[binary]==3.3.3"` lalu `.venv/bin/python deploy/sqlite_ke_postgres.py backups/pantau-sqlite-terakhir.db "dbname=pantau"` (skrip disalin manual, tidak ikut `deploy.sh`).
+5. Tambah ke `/etc/pantau.env`: `PANTAU_DATABASE_URL=dbname=pantau` (peer auth, tanpa kata sandi) dan `PANTAU_YEAR=2026`.
+6. Jalankan `./deploy.sh` dari komputer lokal, lalu pemilik membuat superadmin (perintah ada di `PERINGATAN` deploy).
+
+Kembali ke versi lama: `Data/pantau.db` tidak diubah oleh langkah di atas, jadi cukup pasang lagi kode lama dan hapus `PANTAU_DATABASE_URL` dari `/etc/pantau.env`; data yang masuk setelah pindah tidak ikut kembali.
+
+Checklist lain:
+
+- `nginx-admin.conf` terbaru terpasang. Tanpanya, upload/simpan file besar gagal 413 karena batas bawaan nginx 1 MB.
+- nginx domain utama: lihat bagian Keamanan di atas dan `nginx-main.conf`, dan pastikan port 8000 tidak terbuka ke internet.
 
 ## Backup
 
-Database disalin otomatis ke `backups/` (di luar `Data/`, tidak ikut `deploy.sh`), dengan izin hanya pemilik:
+Database disalin otomatis ke `backups/` (tidak ikut `deploy.sh`), dengan izin hanya pemilik:
 
-- **Harian** pukul 01:15 lewat cron yang dipasang `deploy.sh`; 7 terakhir disimpan.
+- **Harian** pukul 01:15 lewat `/etc/cron.d/pantau-backup` yang dipasang `deploy.sh`; 7 terakhir disimpan.
+- **Sebelum deploy**, oleh `deploy.sh`; 10 terakhir disimpan.
 - **Sebelum upload yang mengganti data**, satu kali per upload walau berisi banyak bulan, lewat admin atau terminal; 10 terakhir disimpan.
 
 Backup berupa `pg_dump` format custom (`*.dump`), jadi `pg_dump` (paket postgresql-client) wajib terpasang: tanpanya upload yang mengganti data ditolak. Memulihkan: `sudo systemctl stop pantau`, `pg_restore --clean --if-exists --no-owner --dbname="$PANTAU_DATABASE_URL" FILE.dump`, `sudo systemctl start pantau`.

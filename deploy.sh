@@ -1,60 +1,89 @@
 #!/usr/bin/env bash
-# Deploy PANTAU ke production: kode aplikasi di server disamakan persis dengan folder ini.
-# Data/ server tidak disentuh, kecuali pakai --with-data (menimpa Data/ server dengan Data/ lokal; database server dibackup dulu).
+# Deploy PANTAU ke produksi: kode aplikasi di server disamakan persis dengan folder ini.
+# Database PostgreSQL dibackup dulu, karena start pertama versi baru menjalankan migrasi skema (backend/db.py init_db).
+# Data dari SQLite lama dipindah sekali, terpisah, dengan deploy/sqlite_ke_postgres.py (lihat README "Deploy").
 set -euo pipefail
 cd "$(dirname "$0")"
 
-echo "Deploy remote Biznet dinonaktifkan selama migrasi server lokal. Gunakan run.sh dari WSL setelah .env PostgreSQL disiapkan." >&2
-exit 2
-
-# Konfigurasi deploy VPS lama sengaja dipertahankan di bawah ini sebagai referensi, bukan untuk dijalankan.
-HOST=pantau@103.93.135.213
+HOST=evorastudio@103.196.152.16
 APP=/var/www/pantau
-SSH="ssh -i $HOME/.ssh/NAUFAL -o IdentitiesOnly=yes"
+RSH="ssh -i $HOME/.ssh/NAUFAL -o IdentitiesOnly=yes"
 
-# Daftar putih: hanya yang dibutuhkan aplikasi saat jalan. Folder alat bantu/agent AI (.claude, .cursor, ...),
-# test, dan konfigurasi nginx tidak pernah ikut, termasuk folder baru yang muncul nanti.
-INCLUDES=(--include "/backend/***" --include "/web/***" --include /requirements.txt --include /run.sh)
-if [ "${1:-}" = "--with-data" ]; then
-  INCLUDES+=(--include "/Data/***")
-  # Backup di luar Data/: rsync --delete menghapus file Data/ server yang tidak ada di lokal.
-  $SSH "$HOST" "mkdir -p ~/pantau-backup && [ ! -f $APP/Data/pantau.db ] || cp -p $APP/Data/pantau.db ~/pantau-backup/pantau-\$(date +%Y%m%d-%H%M%S).db; chmod 700 ~/pantau-backup"
+# Bagian di server memakai heredoc berkutip: variabel di dalamnya milik server, bukan lokal. Argumen pertamanya $APP.
+remote() { $RSH "$HOST" bash -s -- "$APP"; }
+
+# 1. Periksa server sebelum mengubah apa pun: bila gagal, server tetap di versi lama.
+remote <<'REMOTE'
+set -euo pipefail
+APP=$1; cd "$APP"
+missing=()
+for v in PANTAU_DATABASE_URL PANTAU_SECRET_KEY PANTAU_YEAR; do sudo -n grep -q "^$v=" /etc/pantau.env || missing+=("$v"); done
+[ ${#missing[@]} -eq 0 ] || { echo "GAGAL: /etc/pantau.env belum berisi ${missing[*]}; deploy dibatalkan." >&2; exit 1; }
+for bin in pg_dump soffice; do command -v "$bin" >/dev/null || { echo "GAGAL: $bin belum terpasang (README Backup / Surat)." >&2; exit 1; }; done
+user=$(systemctl show -p User --value pantau)
+# Perintah dengan user dan env yang sama dengan pantau.service (/etc/pantau.env hanya bisa dibaca root).
+as_service() { sudo -n systemd-run --uid="$user" --gid="$user" -p EnvironmentFile=/etc/pantau.env -p WorkingDirectory="$APP" --pipe --wait --quiet "$@"; }
+tables=$(as_service /bin/sh -c 'psql "$PANTAU_DATABASE_URL" -Atc "SELECT COUNT(*) FROM information_schema.tables WHERE table_name = '"'"'tagihan'"'"'"')
+if [ "$tables" != 1 ]; then
+  echo "GAGAL: database di PANTAU_DATABASE_URL tidak bisa dibuka atau belum berisi data PANTAU." >&2
+  [ -f Data/pantau.db ] && echo "Data masih di SQLite (Data/pantau.db): pindahkan dulu dengan deploy/sqlite_ke_postgres.py (README Deploy)." >&2
+  exit 1
 fi
+REMOTE
 
-# Paket dipasang dan versi dicek sebelum kode dikirim: bila gagal, server tetap utuh di versi lama
-# (bukan backend lama yang melayani halaman baru). DROP COLUMN di migrasi db.py butuh SQLite 3.35+.
-rsync -az -e "$SSH" requirements.txt "$HOST:$APP/requirements.txt"
-$SSH "$HOST" "set -e; cd $APP
+# 2. Paket Python dipasang sebelum kode dikirim.
+rsync -az -e "$RSH" requirements.txt "$HOST:$APP/requirements.txt"
+remote <<'REMOTE'
+set -euo pipefail
+cd "$1"
 [ -d .venv ] || python3 -m venv .venv
-.venv/bin/python -c 'import sqlite3, sys; sys.exit(0 if sqlite3.sqlite_version_info >= (3, 35) else \"SQLite \" + sqlite3.sqlite_version + \" terlalu lama, butuh 3.35 atau lebih baru.\")'
-.venv/bin/pip install -q -r requirements.txt"
+.venv/bin/pip install -q -r requirements.txt
+REMOTE
 
-rsync -az --delete --exclude __pycache__ --exclude .DS_Store "${INCLUDES[@]}" --exclude "*" -e "$SSH" ./ "$HOST:$APP/"
+# 3. Backup database sebelum kode baru (dan migrasinya) jalan. Gagal = deploy berhenti di sini, kode lama tetap terpasang.
+remote <<'REMOTE'
+set -euo pipefail
+APP=$1; cd "$APP"
+user=$(systemctl show -p User --value pantau)
+# PANTAU_DATABASE_URL produksi memakai peer auth (tanpa kata sandi), jadi aman dipakai sebagai argumen pg_dump.
+sudo -n systemd-run --uid="$user" --gid="$user" -p EnvironmentFile=/etc/pantau.env -p WorkingDirectory="$APP" --pipe --wait --quiet /bin/sh -c '
+  set -e
+  dir=${PANTAU_BACKUP_DIR:-backups}; mkdir -p -m 700 "$dir"
+  file="$dir/pantau-sebelum-deploy-$(date +%Y%m%d-%H%M%S).dump"
+  pg_dump --format=custom --no-owner --no-acl --dbname="$PANTAU_DATABASE_URL" --file="$file"
+  chmod 600 "$file"; pg_restore --list "$file" >/dev/null
+  ls -t "$dir"/pantau-sebelum-deploy-*.dump | tail -n +11 | xargs -r rm --
+  echo "Backup: $APP/$file"'
+REMOTE
 
-# Sisa kiriman versi lama yang sekarang di luar daftar putih (tidak dihapus rsync karena dikecualikan).
-OLD_EXTRAS=".agents .augment .claude .cline .codebuddy .codewhale .codex .continue .cursor .factory .gemini .github .hermes .kilocode .kiro .opencode .qoder .roo .trae .warp .windsurf AGENTS.md CLAUDE.md DESIGN.md README.md deploy.sh tailwind.config.js tests _backup"
+# 4. Kirim kode. Daftar putih: hanya yang dibutuhkan aplikasi saat jalan; folder alat bantu/agent AI, test, dan dokumentasi tidak ikut.
+INCLUDES=(--include "/backend/***" --include "/web/***" --include /requirements.txt --include /run.sh)
+rsync -az --delete --exclude __pycache__ --exclude .DS_Store "${INCLUDES[@]}" --exclude "*" -e "$RSH" ./ "$HOST:$APP/"
 
-$SSH -t "$HOST" "set -e; cd $APP
-rm -rf $OLD_EXTRAS
-sudo systemctl restart pantau
-sleep 3
+# 5. Restart (migrasi jalan saat start), cek, dan pasang backup harian.
+remote <<'REMOTE'
+set -euo pipefail
+APP=$1; cd "$APP"
+# Sisa kiriman versi lama di luar daftar putih (tidak dihapus rsync karena dikecualikan).
+rm -rf .agents .augment .claude .cline .codebuddy .codewhale .codex .continue .cursor .factory .gemini .github .hermes .kilocode \
+  .kiro .opencode .qoder .roo .trae .warp .windsurf AGENTS.md CLAUDE.md DESIGN.md README.md deploy.sh tailwind.config.js tests _backup \
+  nginx-admin.conf nginx-main.conf pantau.service requirements-dev.txt
+sudo -n systemctl restart pantau
+for _ in $(seq 1 60); do curl -fsS -o /dev/null http://127.0.0.1:8000/api/health && break; sleep 1; done
 systemctl is-active pantau
 curl -fsS -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:8000/
 curl -fsS -o /dev/null http://127.0.0.1:8000/api/health
-# Izin file data: hanya pemilik, bila service berjalan sebagai pemilik itu (kalau tidak, service tidak bisa membacanya).
-if [ -f Data/pantau.db ] && [ \"\$(systemctl show -p User --value pantau)\" = \"\$(stat -c %U Data/pantau.db)\" ]; then
-  chmod 700 Data; find Data -maxdepth 1 -type f -exec chmod 600 {} +
-else
-  echo 'PERINGATAN: izin Data/ tidak diubah karena service tidak berjalan sebagai pemilik pantau.db; pastikan file itu tidak bisa dibaca semua pengguna.'
-fi
-# Backup harian 01:15; baris lama diganti, jadi deploy berulang tidak menggandakan jadwal.
-if command -v crontab >/dev/null; then
-  { crontab -l 2>/dev/null | grep -v pantau-backup || true; echo '15 1 * * * cd $APP && .venv/bin/python -m backend.services.backup harian >/dev/null # pantau-backup'; } | crontab -
-else
-  echo 'PERINGATAN: crontab tidak ada, backup harian belum terpasang (lihat README).'
-fi
+user=$(systemctl show -p User --value pantau)
+# Backup harian 01:15 sebagai user service dengan env-nya; berkas cron.d ditimpa, jadi deploy berulang tidak menggandakan jadwal.
+echo "15 1 * * * root systemd-run --uid=$user --gid=$user -p EnvironmentFile=/etc/pantau.env -p WorkingDirectory=$APP --wait --quiet $APP/.venv/bin/python -m backend.services.backup harian" \
+  | sudo -n tee /etc/cron.d/pantau-backup >/dev/null
+superadmin=$(sudo -n systemd-run --uid="$user" --gid="$user" -p EnvironmentFile=/etc/pantau.env --pipe --wait --quiet /bin/sh -c \
+  'psql "$PANTAU_DATABASE_URL" -Atc "SELECT COUNT(*) FROM users WHERE jenis = '"'"'superadmin'"'"' AND aktif"')
+[ "$superadmin" != 0 ] || echo "PERINGATAN: belum ada superadmin. Pemilik menjalankan di server: cd $APP && sudo systemd-run --uid=$user --gid=$user -p EnvironmentFile=/etc/pantau.env -p WorkingDirectory=$APP --pty .venv/bin/python -m backend.users superadmin <username> --prompt"
 grep -qs 'client_max_body_size 0;' /etc/nginx/sites-available/pantau-admin || echo 'PERINGATAN: nginx-admin.conf versi terbaru belum terpasang; upload/simpan file besar bisa gagal 413 (lihat README).'
-pid=\$(systemctl show -p MainPID --value pantau)
-for v in PANTAU_SECRET_KEY; do
-  sudo grep -qz \"^\$v=\" /proc/\$pid/environ || echo \"PERINGATAN: \$v belum di-set di service pantau; semua sesi berakhir tiap restart (lihat README).\"
-done"
+for v in PANTAU_ADMIN_PASSWORD PANTAU_KARYAWAN_PASSWORD PANTAU_PPU_PN_PASSWORD PANTAU_TOKEN_TTL; do
+  sudo -n grep -q "^$v=" /etc/pantau.env && echo "Catatan: $v di /etc/pantau.env tidak dipakai lagi dan boleh dihapus."
+done
+[ ! -f server.env ] || echo "PERINGATAN: $APP/server.env (berisi rahasia) masih ada di server; hapus bila isinya sudah ada di /etc/pantau.env."
+true
+REMOTE

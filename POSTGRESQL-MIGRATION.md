@@ -53,7 +53,7 @@ Jika menggunakan konfigurasi `POSTGRES_*` alih-alih `PANTAU_DATABASE_URL`, jalan
 
 ## Penting sebelum cutover
 
-- Jangan menjalankan `deploy.sh`: deploy remote lama sengaja dinonaktifkan karena masih menunjuk VPS Biznet yang sudah tidak menjadi target kerja lokal.
+- Produksi (103.196.152.16) masih SQLite: pindahkan datanya dulu dengan `deploy/sqlite_ke_postgres.py` sebelum `deploy.sh` pertama (README "Deploy").
 - Jangan menghapus volume Docker Desktop lama sebelum yakin tidak ada data yang dibutuhkan.
 - Jangan menganggap database lokal sudah berisi data produksi. Data produksi masih perlu sumber backup yang valid.
 - Frontend dan semua alur upload perlu diuji melalui browser setelah backend dipasang.
