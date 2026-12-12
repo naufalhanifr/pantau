@@ -89,7 +89,7 @@ Checklist lain:
 
 - **Aplikasi**: user sistem `pantau-staging`, folder `/var/www/pantau-staging`, port 8020, unit `pantau-staging` (`deploy/pantau-staging.service`).
   - Batas: CPU 150%, RAM 2 GB tanpa swap, 256 task, prioritas CPU/IO setengah dari produksi.
-  - Folder lain di `/var/www`, `/srv`, `/opt` dan `/home` tidak terlihat dari staging. Kodenya hanya-baca, dan aplikasi tidak bisa keluar ke internet (hanya loopback).
+  - Folder lain di `/var/www`, `/srv`, `/opt` dan `/home` tidak terlihat dari staging. Kodenya hanya-baca, dan aplikasi tidak bisa keluar ke internet (hanya loopback). Satu-satunya folder yang bisa ditulis adalah backup sebelum upload, di `/var/lib/pantau-staging/backups` (`PANTAU_BACKUP_DIR`, 700).
 - **Database**: PostgreSQL 16 di container Docker `pantau-staging-pg` (`127.0.0.1:5433`, volume `pantau-staging-pgdata`), dibatasi 1 CPU, 1 GB RAM dan 200 proses. Database produksi tidak bisa dibuka dari staging (peer auth tanpa role staging, TCP butuh kata sandi produksi).
 - **Env**: `/etc/pantau-staging.env` (root 600) berisi `PANTAU_STAGING=1` dan `PANTAU_SECRET_KEY` sendiri.
 - **nginx**: `deploy/nginx-staging.conf`, dengan log `/var/log/nginx/pantau-staging.*` dan `X-Robots-Tag: noindex`.

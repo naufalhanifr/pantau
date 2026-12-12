@@ -133,7 +133,7 @@ sudo -n systemctl disable --now -q $SVC || true
 sudo -n rm -f /etc/systemd/system/$SVC.service && sudo -n systemctl daemon-reload
 sudo -n docker rm -f $DB >/dev/null 2>&1 || true
 sudo -n docker volume rm $VOL >/dev/null 2>&1 || true
-sudo -n rm -rf $APP $ENVF /etc/pantau-staging.db.env ~/pantau-staging-akun.txt /var/log/nginx/pantau-staging.*
+sudo -n rm -rf $APP /var/lib/pantau-staging $ENVF /etc/pantau-staging.db.env ~/pantau-staging-akun.txt /var/log/nginx/pantau-staging.*
 sudo -n userdel $SVC 2>/dev/null || true
 echo "staging dibongkar"
 REMOTE

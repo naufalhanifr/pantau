@@ -13,6 +13,10 @@ EnvironmentFile=/etc/pantau-staging.env
 Environment=HOME=/tmp
 # soffice lewat wrapper tanpa jaringan sama sekali (deploy/soffice-nonet).
 Environment=PATH=/usr/local/lib/pantau/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# Backup sebelum upload (backup.py, pg_dump ke 127.0.0.1:5433): satu-satunya folder yang bisa ditulis, dibuat systemd (pemilik pantau-staging, 700).
+Environment=PANTAU_BACKUP_DIR=/var/lib/pantau-staging/backups
+StateDirectory=pantau-staging
+StateDirectoryMode=0700
 ExecStart=/var/www/pantau-staging/.venv/bin/uvicorn backend.main:app --host 127.0.0.1 --port 8020 --no-server-header
 Restart=on-failure
 RestartSec=5
