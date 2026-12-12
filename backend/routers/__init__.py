@@ -1,10 +1,17 @@
 import zipfile
 from io import BytesIO
+from typing import Annotated
 
-from fastapi import HTTPException, UploadFile
+from fastapi import HTTPException, Query, UploadFile
+from pydantic import Field
 
 from ..config import MAX_UNZIPPED_BYTES, MAX_UPLOAD_BYTES, MONTHS
 from ..db import this_year
+
+# Teks cari/filter dari pengguna: panjang dibatasi (422) supaya ILIKE tidak dipakai membebani database.
+TEXT_MAX = 100
+Text = Annotated[str, Field(max_length=TEXT_MAX)]
+QText = Annotated[str, Query(max_length=TEXT_MAX)]
 
 
 def check_month(bulan: str) -> None:

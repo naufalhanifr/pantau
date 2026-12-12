@@ -4,6 +4,7 @@ from tests import pg  # noqa: F401  (database uji, sebelum backend)
 import base64
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
 import psycopg
@@ -28,6 +29,8 @@ def status(call) -> int | None:
 init_db()
 conn = connect()
 conn.autocommit = True
+# Query liar dihentikan server: batas per statement dari config (default 30 dtk).
+assert conn.execute("SHOW statement_timeout").fetchone()["statement_timeout"] == f"{config.STATEMENT_TIMEOUT_SECONDS}s"
 
 
 def make_user(username, jenis="pegawai", hak=(), password="rahasia-uji", **extra):
@@ -118,6 +121,23 @@ del os.environ["PANTAU_LOGIN_MAX_FAILURES"], os.environ["PANTAU_LOGIN_LOCK_SECON
 auth._failed_logins[("ip", "10.0.0.9")] = [time.time() - LOGIN_LOCK_SECONDS - 1]
 login_user(other_ip, "pegawai@contoh.id", "rahasia-uji")
 assert ("ip", "10.0.0.9") not in auth._failed_logins
+
+# Login salah serentak: slot dipesan sebelum scrypt, jadi dari 30 percobaan paralel hanya 10 yang sampai ke 401, sisanya 429.
+# Login benar melepas slotnya (tidak dihitung gagal).
+auth._failed_logins.clear()
+burst = SimpleNamespace(client=SimpleNamespace(host="10.2.0.1"))
+with ThreadPoolExecutor(30) as pool:
+    codes = list(pool.map(lambda _: status(lambda: login_user(burst, "pegawai@contoh.id", "salah")), range(30)))
+assert (codes.count(401), codes.count(429)) == (10, 20), codes
+auth._failed_logins.clear()
+for _ in range(12):
+    login_user(burst, "pegawai@contoh.id", "rahasia-uji")
+assert auth._failed_logins.get(("ip", "10.2.0.1"), []) == []
+# Token yang sama dicabut serentak (refresh paralel): hanya satu pemanggil yang berhasil mencabut.
+token = f"Bearer {issue_token(pegawai)}"
+with ThreadPoolExecutor(10) as pool:
+    assert sorted(pool.map(lambda _: auth.revoke_token(token), range(10))) == [False] * 9 + [True]
+auth._failed_logins.clear()
 
 # Pemisah yang muncul terakhir adalah desimal.
 assert parse_amount("Rp 1.234.567") == parse_amount("1,234,567") == 1234567

@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from ..auth import allow
 from ..db import connect, this_year
 from ..services import karyawan
-from . import check_month, year
+from . import Text, check_month, year
 
 api = APIRouter(prefix="/api/karyawan")
 
@@ -26,9 +26,9 @@ class HistoryBody(BaseModel):
 class SearchBody(BaseModel):
     tahun: int = Field(default_factory=this_year)
     bulan: str
-    q: str = ""
-    status: str = ""
-    bu: str = ""
+    q: Text = ""
+    status: Text = ""
+    bu: Text = ""
     bayar: Literal["", "lunas", "nyicil", "belum"] = ""
     sort: str = ""
     dir: Literal["asc", "desc"] = "asc"

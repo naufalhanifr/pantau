@@ -87,38 +87,47 @@ def _failures(key: tuple[str, str], now: float) -> list[float]:
 _DUMMY_HASH = hash_password("tidak-dipakai")
 
 
-def check_lock(request: Request, name: str) -> tuple[str, str]:
-    """429 bila IP ini sudah LOGIN_MAX_FAILURES kali salah kata sandi (login atau ganti kata sandi) dalam LOGIN_LOCK_SECONDS."""
+def check_lock(request: Request, name: str) -> tuple[tuple[str, str], float]:
+    """Pesan satu slot percobaan untuk IP ini sebelum kata sandi diperiksa (scrypt lambat): percobaan serentak tidak bisa melewati
+    batas. 429 bila sudah LOGIN_MAX_FAILURES slot dalam LOGIN_LOCK_SECONDS. Slot dilepas release() bila kata sandinya benar."""
     key = ("ip", request.client.host if request.client else "")
     now = time.time()
     with _login_lock:
         # IP yang berhenti mencoba tidak menumpuk di memori.
-        for stale in [k for k, times in _failed_logins.items() if now - times[-1] >= LOGIN_LOCK_SECONDS]:
+        for stale in [k for k, times in _failed_logins.items() if not times or now - times[-1] >= LOGIN_LOCK_SECONDS]:
             del _failed_logins[stale]
         if len(_failures(key, now)) >= LOGIN_MAX_FAILURES:
             log.warning("kata sandi ditolak (terkunci) user=%r ip=%s", name, key[1])
             raise HTTPException(status_code=429, detail="Terlalu banyak percobaan. Coba lagi dalam 15 menit.")
-    return key
-
-
-def record_failure(key: tuple[str, str], name: str) -> None:
-    now = time.time()
-    with _login_lock:
         _failed_logins[key] = [*_failures(key, now), now]
-    log.warning("kata sandi salah user=%r ip=%s", name, key[1])
+    return key, now
+
+
+def release(slot: tuple[tuple[str, str], float]) -> None:
+    """Kata sandi benar: slot percobaan tidak dihitung sebagai gagal."""
+    key, stamp = slot
+    with _login_lock:
+        if stamp in _failed_logins.get(key, []):
+            _failed_logins[key].remove(stamp)
+
+
+def record_failure(slot: tuple[tuple[str, str], float], name: str) -> None:
+    """Kata sandi salah: slot yang dipesan check_lock tetap terhitung."""
+    log.warning("kata sandi salah user=%r ip=%s", name, slot[0][1])
 
 
 def login_user(request: Request, username: str, password: str) -> dict:
     name = username.strip().lower()
-    key = check_lock(request, name)
+    slot = check_lock(request, name)
     with connect() as conn:
         user = conn.execute("SELECT * FROM users WHERE LOWER(username) = %s", (name,)).fetchone()
     if not verify_password(password, user["password_hash"] if user else _DUMMY_HASH) or not user:
-        record_failure(key, name)
+        record_failure(slot, name)
         raise HTTPException(status_code=401, detail="Username atau kata sandi tidak sesuai.")
+    release(slot)
     if not user["aktif"]:
         raise HTTPException(status_code=403, detail="Akun dinonaktifkan. Hubungi admin PANTAU.")
-    log.info("login berhasil user=%r ip=%s", user["username"], key[1])
+    log.info("login berhasil user=%r ip=%s", user["username"], slot[0][1])
     return user
 
 
@@ -143,14 +152,18 @@ def _parse(authorization: str) -> list[str]:
     return parts
 
 
-def revoke_token(authorization: str) -> None:
-    """Token yang sudah ditandai keluar ditolak walau belum kedaluwarsa. Pemanggil sudah memverifikasi tokennya."""
+def revoke_token(authorization: str) -> bool:
+    """Token yang sudah ditandai keluar ditolak walau belum kedaluwarsa. Pemanggil sudah memverifikasi tokennya.
+    False = token ini sudah dicabut sebelumnya (dicek dan dicabut di bawah satu kunci: hanya satu pemanggil yang mendapat True)."""
     _, expires, _, _, _, signature = _parse(authorization)
     now = time.time()
     with _login_lock:
         for old in [sig for sig, until in _revoked.items() if until < now]:
             del _revoked[old]
+        if signature in _revoked:
+            return False
         _revoked[signature] = int(expires)
+        return True
 
 
 def issue_token(user: dict, ttl: int = SESSION_IDLE_SECONDS, born: int | None = None) -> str:

@@ -6,10 +6,10 @@ from pydantic import BaseModel, Field
 
 from ..auth import (
     can_admin, current_user, hak_codes, hak_dict, issue_token, login_user, need, new_password, revoke_token, rights, session_user,
-    allow_admin, check_lock, hash_password, record_failure, refresh_token, verify_password,
+    allow_admin, check_lock, hash_password, record_failure, refresh_token, release, verify_password,
 )
 from ..db import connect, this_year
-from . import year
+from . import QText, year
 from ..services.normalize import normalize_kode, normalize_name
 from ..users import password_problem, username_problem
 
@@ -63,9 +63,10 @@ def login(body: LoginBody, request: Request):
 
 @auth.post("/refresh")
 def refresh(user: dict = Depends(current_user), authorization: str = Header(default="")):
-    token = refresh_token(user, authorization)
-    revoke_token(authorization)   # token lama tidak bisa dipakai lagi setelah diperpanjang
-    return {"token": token}
+    # Token lama dicabut sebelum token baru dibuat: dari refresh serentak dengan token yang sama hanya satu yang berhasil.
+    if not revoke_token(authorization):
+        raise HTTPException(status_code=401, detail="Sesi berakhir. Silakan masuk kembali.")
+    return {"token": refresh_token(user, authorization)}
 
 
 @auth.post("/logout")
@@ -83,10 +84,11 @@ def me(user: dict = Depends(session_user)):
 @auth.post("/password")
 def change_password(body: PasswordBody, request: Request, user: dict = Depends(session_user)):
     # Salah kata sandi lama ikut kuota dan kunci login per IP: token curian tidak bisa dipakai menebak kata sandi.
-    key = check_lock(request, user["username"])
+    slot = check_lock(request, user["username"])
     if not verify_password(body.old, user["password_hash"]):
-        record_failure(key, user["username"])
+        record_failure(slot, user["username"])
         raise HTTPException(status_code=422, detail="Kata sandi lama tidak sesuai.")
+    release(slot)
     if problem := password_problem(body.new):
         raise HTTPException(status_code=422, detail=problem)
     if body.new == body.old:
@@ -153,7 +155,7 @@ def _insert(conn, rows: list[dict]) -> None:
 
 
 @users.get("")
-def list_users(jenis: str = "", q: str = ""):
+def list_users(jenis: QText = "", q: QText = ""):
     with connect() as conn:
         rows = conn.execute(
             f"SELECT {USER_COLUMNS} FROM users WHERE (%(jenis)s = '' OR jenis = %(jenis)s) "

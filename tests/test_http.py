@@ -262,6 +262,7 @@ with TestClient(app) as client:
     assert oct(backups()[-1].stat().st_mode)[-3:] == "600"
 
     # Nama BU berganti di bulan baru: bulan lama tetap memakai nama lamanya.
+    assert "Maret" not in {r["bulan"] for r in client.get("/api/data", headers=pegawai).json()["data"]}   # isi cache /api/data; impor berikut harus membatalkannya
     assert upload_status([bu(nominal=3000, nama="PT BARU")], bulan="Maret").status_code == 200
     data = client.get("/api/data", headers=pegawai).json()
     names = {row["bulan"]: row["nama_bu"] for row in data["data"]}
@@ -338,9 +339,21 @@ with TestClient(app) as client:
     stamp = datetime.strptime(client.get("/api/admin/history?jenis=tagihan", headers=admin).json()["rows"][0]["created_at"], "%Y-%m-%d %H:%M:%S")
     assert abs(stamp - datetime.now(timezone(timedelta(hours=7))).replace(tzinfo=None)) < timedelta(minutes=2), stamp
 
+    # Teks cari/filter maksimal 100 karakter; byte NUL ditolak 422 di satu tempat (bukan 500).
+    assert client.post("/api/karyawan/search", headers=pegawai, json={"bulan": "Januari", "q": "a" * 101}).status_code == 422
+    assert client.post("/api/karyawan/search", headers=pegawai, json={"bulan": "Januari", "q": "a" * 100}).status_code == 200
+    assert client.post("/api/ppu-pn/peserta", headers=ppu, json={"bulan": "Oktober", "satker": "x" * 101}).status_code == 422
+    assert client.get("/api/admin/users", headers=root, params={"q": "a" * 101}).status_code == 422
+    for method, path, kwargs in (("GET", "/api/admin/users", {"params": {"q": "a\x00b"}}), ("GET", "/api/admin/users%00", {}),
+                                 ("POST", "/api/karyawan/search", {"json": {"bulan": "Januari", "q": "a\x00b"}}),
+                                 ("POST", "/api/ppu-pn/peserta", {"json": {"bulan": "Oktober", "skpd": "\x00"}})):
+        response = client.request(method, path, headers=pegawai if "karyawan" in path else ppu if "ppu" in path else root, **kwargs)
+        assert response.status_code == 422 and "NUL" in response.json()["detail"], (path, response.text)
+
     # Perpanjang sesi: token baru untuk akun yang sama.
     fresh = client.post("/api/auth/refresh", headers=pegawai).json()["token"]
     assert client.get("/api/karyawan/meta", headers=pegawai).status_code == 401   # token lama dicabut
+    assert client.post("/api/auth/refresh", headers=pegawai).status_code == 401   # token lama tidak bisa di-refresh lagi
     pegawai = {"Authorization": f"Bearer {fresh}"}
     assert client.get("/api/karyawan/meta", headers=pegawai).status_code == 200
 

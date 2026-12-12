@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from ..auth import allow
 from ..db import connect, this_year
 from ..services import ppu_pn
-from . import year
+from . import QText, Text, year
 
 api = APIRouter(prefix="/api/ppu-pn")
 
@@ -22,10 +22,10 @@ def scope(user: dict) -> dict:
 class PesertaBody(BaseModel):
     tahun: int = Field(default_factory=this_year)
     bulan: str = ""
-    skpd: str = ""
-    satker: str = ""
-    status: str = ""
-    q: str = ""
+    skpd: Text = ""
+    satker: Text = ""
+    status: Text = ""
+    q: Text = ""
     sort: str = ""
     dir: Literal["asc", "desc"] = "asc"
     page: int = Field(1, ge=1)
@@ -48,7 +48,7 @@ def satker(bulan: str = "", tahun: int = Depends(year), user: dict = Depends(all
 
 
 @api.get("/detail")
-def detail(bulan: str = Query(min_length=1), skpd: str = Query(min_length=1), satker: str = "", tahun: int = Depends(year),
+def detail(bulan: str = Query(min_length=1), skpd: str = Query(min_length=1, max_length=100), satker: QText = "", tahun: int = Depends(year),
            user: dict = Depends(allow("ppu_pn"))):
     with connect() as conn:
         result = ppu_pn.detail(conn, tahun, bulan, skpd.strip(), satker.strip(), scope(user))
@@ -58,7 +58,7 @@ def detail(bulan: str = Query(min_length=1), skpd: str = Query(min_length=1), sa
 
 
 @api.get("/sebaran")
-def spread(bulan: str = Query(min_length=1), skpd: str = "", satker: str = "", tahun: int = Depends(year), user: dict = Depends(allow("ppu_pn"))):
+def spread(bulan: str = Query(min_length=1), skpd: QText = "", satker: QText = "", tahun: int = Depends(year), user: dict = Depends(allow("ppu_pn"))):
     with connect() as conn:
         return ppu_pn.spread(conn, tahun, bulan, skpd.strip(), satker.strip(), scope(user))
 

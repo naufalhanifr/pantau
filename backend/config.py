@@ -45,6 +45,8 @@ def positive_int(name: str, default: int) -> int:
 
 LOGIN_MAX_FAILURES = positive_int("PANTAU_LOGIN_MAX_FAILURES", 10)
 LOGIN_LOCK_SECONDS = positive_int("PANTAU_LOGIN_LOCK_SECONDS", 15 * 60)
+# Per statement: impor terbesar (karyawan setahun, 195 rb baris) total 6-7 dtk, statement terlamanya jauh di bawah ini.
+STATEMENT_TIMEOUT_SECONDS = positive_int("PANTAU_STATEMENT_TIMEOUT_SECONDS", 30)
 
 MONTHS = [
     "Januari", "Februari", "Maret", "April", "Mei", "Juni",

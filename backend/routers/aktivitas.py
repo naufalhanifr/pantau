@@ -10,7 +10,7 @@ from ..db import audit, connect
 from ..services import aktivitas
 from ..services.normalize import normalize_kode
 from ..services.surat import NOMOR_SQL
-from . import check_month, year
+from . import QText, check_month, year
 
 api = APIRouter(prefix="/api/aktivitas")
 Jenis = Literal["lapangan", "kantor", "skk", "lapse"]
@@ -46,7 +46,7 @@ def _log_data(values: dict) -> dict:
 
 
 @api.get("")
-def month_list(jenis: Jenis, bulan: str, tahun: int = Depends(year), q: str = "", sort: str = "tanggal", dir: Literal["asc", "desc"] = "desc",
+def month_list(jenis: Jenis, bulan: str, tahun: int = Depends(year), q: QText = "", sort: str = "tanggal", dir: Literal["asc", "desc"] = "desc",
                page: int = Query(1, ge=1), size: int = Query(10, ge=1, le=100), kategori: Literal["", "L2", "L3", "Lainnya"] = "",
                _: dict = Depends(allow("aktivitas"))):
     check_month(bulan)
@@ -63,13 +63,13 @@ def detail(jenis: Jenis, kode_bu: str, tahun: int = Depends(year), _: dict = Dep
 
 
 @api.get("/bu")
-def bu_options(tahun: int = Depends(year), q: str = "", _: dict = Depends(allow("aktivitas"))):
+def bu_options(tahun: int = Depends(year), q: QText = "", _: dict = Depends(allow("aktivitas"))):
     with connect() as conn:
         return {"rows": aktivitas.bu_options(conn, tahun, q.strip())}
 
 
 @api.get("/log")
-def audit_log(kode_bu: str = "", user: dict = Depends(current_user)):
+def audit_log(kode_bu: QText = "", user: dict = Depends(current_user)):
     if user["jenis"] != "superadmin":
         raise HTTPException(status_code=403, detail="Catatan perubahan hanya untuk superadmin.")
     with connect() as conn:

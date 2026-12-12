@@ -8,7 +8,7 @@ from ..config import MONTHS
 from ..db import audit, connect
 from ..services import aktivitas, bu
 from ..services.normalize import normalize_name
-from . import year
+from . import QText, year
 
 api = APIRouter(prefix="/api/bu")
 
@@ -41,7 +41,7 @@ def check_jenis(jenis: str) -> None:
 
 
 @api.get("/l2")
-def list_l2(tahun: int = Depends(year), dari: str = "", sampai: str = "", q: str = "", jenis: str = "", status: str = "",
+def list_l2(tahun: int = Depends(year), dari: str = "", sampai: str = "", q: QText = "", jenis: str = "", status: str = "",
             _: dict = Depends(allow("bu_l2"))):
     check_jenis(jenis)
     if status and status not in bu.STATUS_L2:
@@ -53,7 +53,7 @@ def list_l2(tahun: int = Depends(year), dari: str = "", sampai: str = "", q: str
 
 
 @api.get("/l3")
-def list_l3(tahun: int = Depends(year), dari: str = "", sampai: str = "", q: str = "", jenis: str = "", _: dict = Depends(allow("bu_l3"))):
+def list_l3(tahun: int = Depends(year), dari: str = "", sampai: str = "", q: QText = "", jenis: str = "", _: dict = Depends(allow("bu_l3"))):
     check_jenis(jenis)
     with connect() as conn:
         months, params = period(conn, tahun, dari, sampai)

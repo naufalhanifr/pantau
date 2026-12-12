@@ -48,6 +48,20 @@ app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 
 @app.middleware("http")
+async def reject_nul(request: Request, call_next):
+    """Byte NUL tidak bisa disimpan PostgreSQL (psycopg melempar galat = 500): ditolak 422 di satu tempat untuk path, query,
+    dan body selain multipart (berkas Excel/.docx memang berisi byte 0)."""
+    nul = "\x00" in request.scope["path"] or b"%00" in request.scope["query_string"].lower() or b"\x00" in request.scope["query_string"]
+    content_type = request.headers.get("content-type", "")
+    if not nul and request.method in ("POST", "PUT", "PATCH") and not content_type.startswith("multipart/"):
+        body = await request.body()
+        nul = b"\x00" in body or b"\\u0000" in body or (content_type.startswith("application/x-www-form-urlencoded") and b"%00" in body.lower())
+    if nul:
+        return error_response(request, 422, "Teks berisi karakter NUL yang tidak diizinkan.")
+    return await call_next(request)
+
+
+@app.middleware("http")
 async def security_headers(request: Request, call_next):
     # Subdomain admin membuka frontend admin, bukan monitoring.
     if (

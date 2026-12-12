@@ -5,7 +5,7 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from .config import DATABASE_URL, PANTAU_YEAR
+from .config import DATABASE_URL, PANTAU_YEAR, STATEMENT_TIMEOUT_SECONDS
 
 
 SCHEMA = """
@@ -244,7 +244,7 @@ END $$;
 def connect() -> psycopg.Connection:
     """Pakai sebagai `with connect() as conn:` = satu transaksi: commit bila selesai, rollback bila error, lalu ditutup.
     Baris hasil query berupa dict; placeholder %s / %(nama)s."""
-    return psycopg.connect(DATABASE_URL, row_factory=dict_row)
+    return psycopg.connect(DATABASE_URL, row_factory=dict_row, options=f"-c statement_timeout={STATEMENT_TIMEOUT_SECONDS}s")
 
 
 def init_db() -> None:
