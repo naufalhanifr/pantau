@@ -60,7 +60,12 @@ REMOTE
 INCLUDES=(--include "/backend/***" --include "/web/***" --include /requirements.txt --include /run.sh)
 rsync -az --delete --exclude __pycache__ --exclude .DS_Store "${INCLUDES[@]}" --exclude "*" -e "$RSH" ./ "$HOST:$APP/"
 
-# 5. Restart (migrasi jalan saat start), cek, dan pasang backup harian.
+# Config nginx dikirim ke ~/pantau-nginx (dipasang di langkah 5). Tanpa \r: berkas repo memakai CRLF.
+$RSH "$HOST" 'mkdir -p -m 700 ~/pantau-nginx'
+tr -d '\r' < nginx-main.conf | $RSH "$HOST" 'cat > ~/pantau-nginx/pantau'
+tr -d '\r' < nginx-admin.conf | $RSH "$HOST" 'cat > ~/pantau-nginx/pantau-admin'
+
+# 5. Restart (migrasi jalan saat start), cek, pasang backup harian, perbarui nginx.
 remote <<'REMOTE'
 set -euo pipefail
 APP=$1; cd "$APP"
@@ -80,14 +85,21 @@ echo "15 1 * * * root systemd-run --uid=$user --gid=$user -p EnvironmentFile=/et
 superadmin=$(sudo -n systemd-run --uid="$user" --gid="$user" -p EnvironmentFile=/etc/pantau.env --pipe --wait --quiet /bin/sh -c \
   'psql "$PANTAU_DATABASE_URL" -Atc "SELECT COUNT(*) FROM users WHERE jenis = '"'"'superadmin'"'"' AND aktif"')
 [ "$superadmin" != 0 ] || echo "PERINGATAN: belum ada superadmin. Pemilik menjalankan di server: cd $APP && sudo systemd-run --uid=$user --gid=$user -p EnvironmentFile=/etc/pantau.env -p WorkingDirectory=$APP --pty .venv/bin/python -m backend.users superadmin <username> --prompt"
-# Upload admin tanpa batas ukuran (nginx-admin.conf di repo sudah begitu). Hanya baris ini yang diubah, karena bagian TLS
-# config server dikelola certbot. nginx -t gagal = config lama dipulihkan.
-conf=/etc/nginx/sites-available/pantau-admin
-if [ -f "$conf" ] && ! grep -q 'client_max_body_size 0;' "$conf"; then
-  sudo -n cp -p "$conf" "$HOME/pantau-admin.nginx.sebelum-deploy"
-  sudo -n sed -i 's/client_max_body_size [^;]*;/client_max_body_size 0;/' "$conf"
-  if sudo -n nginx -t 2>/dev/null; then sudo -n systemctl reload nginx && echo 'nginx admin: client_max_body_size 0'
-  else sudo -n cp -p "$HOME/pantau-admin.nginx.sebelum-deploy" "$conf"; echo 'PERINGATAN: nginx -t gagal; config admin dikembalikan, upload besar bisa gagal 413.'; fi
+# nginx dari repo (nginx-main.conf, nginx-admin.conf = config produksi + perubahan): hanya berkas yang beda, diff dicetak.
+# nginx -t gagal = semua berkas yang diganti dipulihkan.
+new=(); for name in pantau pantau-admin; do
+  sudo -n cmp -s "$HOME/pantau-nginx/$name" "/etc/nginx/sites-available/$name" && continue
+  diff -u "/etc/nginx/sites-available/$name" "$HOME/pantau-nginx/$name" || true
+  sudo -n cp -p "/etc/nginx/sites-available/$name" "$HOME/pantau-nginx/$name.sebelum-deploy"
+  sudo -n install -m 644 -o root -g root "$HOME/pantau-nginx/$name" "/etc/nginx/sites-available/$name"
+  new+=("$name")
+done
+if [ ${#new[@]} -gt 0 ]; then
+  if sudo -n nginx -t 2>/dev/null; then sudo -n systemctl reload nginx && echo "nginx diperbarui: ${new[*]}"
+  else
+    for name in "${new[@]}"; do sudo -n install -m 644 -o root -g root "$HOME/pantau-nginx/$name.sebelum-deploy" "/etc/nginx/sites-available/$name"; done
+    echo "PERINGATAN: nginx -t gagal; config ${new[*]} dikembalikan (upload besar bisa 413, login tanpa rate limit nginx)."
+  fi
 fi
 for v in PANTAU_ADMIN_PASSWORD PANTAU_KARYAWAN_PASSWORD PANTAU_PPU_PN_PASSWORD PANTAU_TOKEN_TTL; do
   sudo -n grep -q "^$v=" /etc/pantau.env && echo "Catatan: $v di /etc/pantau.env tidak dipakai lagi dan boleh dihapus."

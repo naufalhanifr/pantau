@@ -61,7 +61,7 @@ Produksi: `evorastudio@103.196.152.16` (Ubuntu 24.04), app di `/var/www/pantau`,
 2. Pasang paket Python dari `requirements.txt`.
 3. Backup `pg_dump` ke `backups/pantau-sebelum-deploy-*.dump` (10 terakhir disimpan), karena start pertama versi baru menjalankan migrasi skema.
 4. Kirim kode: hanya `backend/`, `web/`, `requirements.txt`, `run.sh`. Folder alat bantu/agent AI, test, dan dokumentasi tidak ikut, dan sisa kiriman lama di server dihapus.
-5. Restart service, cek `/api/health`, pasang backup harian (`/etc/cron.d/pantau-backup`), set `client_max_body_size 0` di nginx admin (dengan `nginx -t`, dikembalikan bila gagal), dan tulis `PERINGATAN` bila belum ada superadmin atau `server.env` masih ada di server.
+5. Restart service, cek `/api/health`, pasang backup harian (`/etc/cron.d/pantau-backup`), pasang `nginx-main.conf`/`nginx-admin.conf` bila beda dengan server (diff dicetak, `nginx -t`, dikembalikan bila gagal), dan tulis `PERINGATAN` bila belum ada superadmin atau `server.env` masih ada di server.
 
 Perintah di server yang butuh env service memakai `sudo systemd-run --uid=evorastudio --gid=evorastudio -p EnvironmentFile=/etc/pantau.env ...`, karena `/etc/pantau.env` hanya bisa dibaca root. Waktu di Riwayat Perubahan selalu WIB, apa pun zona waktu server.
 
