@@ -82,6 +82,36 @@ attached = with_part(with_part(template, "word/_rels/settings.xml.rels", rels("a
                      "word/settings.xml", '<w:settings xmlns:w="x"><w:attachedTemplate r:id="r9"/></w:settings>')
 assert not rejected(attached) and "attachedTemplate" not in text(surat.fill(attached, values), "word/_rels/settings.xml.rels")
 assert "attachedTemplate" not in text(surat.fill(attached, values), "word/settings.xml")
+# SSRF (temuan SE): tiap jalan pintas ke sumber luar ditolak saat upload (scan) maupun saat membuat surat (fill).
+R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+rel_doc = lambda *items: with_part(template, "word/_rels/document.xml.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                                   + "".join(f"<Relationship {item}/>" for item in items) + "</Relationships>")
+part = lambda name, body: with_part(template, name, f"<w:root {W}>{body}</w:root>")
+bypass = {
+    "hyperlink di target": rel_doc(f'Id="r1" Type="{R}/image" Target="http://127.0.0.1:8020/api/health?x=/hyperlink" TargetMode="External"'),
+    "attachedTemplate di atribut lain": rel_doc(f'Id="x/attachedTemplate" Type="{R}/image" Target="http://127.0.0.1/a" TargetMode="External"'),
+    "TargetMode huruf kecil": rel_doc(f'Id="r1" Type="{R}/image" Target="http://127.0.0.1/a" TargetMode="external"'),
+    "target internal berskema": rel_doc(f'Id="r1" Type="{R}/image" Target="file:///etc/hostname"'),
+    "includetext huruf kecil": docx('<w:p><w:r><w:instrText> includetext "file:///etc/hostname" </w:instrText></w:r></w:p>'),
+    "INCLUDETEXT terpecah": docx('<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> INCLUDE</w:instrText></w:r>'
+                                '<w:r><w:instrText>TEXT "http://127.0.0.1/" </w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>'),
+    "fldSimple kutip tunggal": docx("<w:p><w:fldSimple w:instr=' INCLUDEPICTURE \"http://127.0.0.1/a.png\" '/></w:p>"),
+    "field di footnotes.xml": part("word/footnotes.xml", '<w:p><w:r><w:instrText> INCLUDETEXT "file:///etc/hostname" </w:instrText></w:r></w:p>'),
+    "link huruf kecil": docx('<w:p><w:r><w:instrText> link Excel.Sheet "C:\\a.xlsx" </w:instrText></w:r></w:p>'),
+    "DOCTYPE/XXE": with_part(template, "word/document.xml", f'<!DOCTYPE d [<!ENTITY x SYSTEM "file:///etc/hostname">]><w:document {W}><w:body><w:p><w:r><w:t>&x;</w:t></w:r></w:p></w:body></w:document>'),
+}
+for case, content in bypass.items():
+    assert rejected(content), case
+    try:
+        surat.fill(content, values)
+        raise AssertionError(case)
+    except surat.SuratError:
+        pass
+# Word normal tetap lolos: hyperlink, gambar tersemat, header/footer dengan field PAGE, HYPERLINK sebagai field.
+normal = with_part(rel_doc(f'Id="r1" Type="{R}/hyperlink" Target="https://bpjs-kesehatan.go.id" TargetMode="External"',
+                           f'Id="r2" Type="{R}/image" Target="media/image1.png"', f'Id="r3" Type="{R}/footer" Target="footer1.xml"'),
+                   "word/footer1.xml", f'<w:ftr {W}><w:p><w:fldSimple w:instr=" PAGE "/><w:r><w:instrText> HYPERLINK "https://a" </w:instrText></w:r></w:p></w:ftr>')
+assert not rejected(normal) and surat.fill(normal, values)
 assert surat.scan(template) == {"isian": ["nomor", "tanggal_surat", "kode_bu", "nama_bu", "waktu"], "tidak_dikenal": ["salah"]}
 assert surat.file_name({**row, "nama_bu": 'PT "X"/Y'}) == "12. Panggilan Pemeriksaan Kantor_PT  X  Y.pdf"
 

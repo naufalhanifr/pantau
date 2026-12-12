@@ -9,7 +9,11 @@ from html import unescape
 from io import BytesIO
 from pathlib import Path
 from typing import Any
+from xml.etree.ElementTree import ParseError
 from xml.sax.saxutils import escape
+
+from defusedxml import DefusedXmlException
+from defusedxml.ElementTree import fromstring
 
 from ..config import MONTHS
 
@@ -26,13 +30,14 @@ _TEXT = re.compile(r"(<w:t(?:\s[^>]*)?>)([^<]*)</w:t>")
 _PLACEHOLDER = re.compile(r"\{(" + "|".join(ISIAN) + r")\}")
 _ANY = re.compile(r"\{([^{}\s]{1,40})\}")
 _PART = re.compile(r"word/(document|header\d*|footer\d*)\.xml")
-# Tautan ke sumber luar (gambar, file, templat) dan field yang menarik isi dari luar dibuat LibreOffice saat mengubah ke PDF:
-# template yang memuatnya ditolak, supaya PDF tidak bisa dipakai membaca file server atau alamat jaringan internal.
-_EXTERNAL = re.compile(rb"<Relationship\b[^>]*TargetMode=[\"']External[\"'][^>]*>")
-# Templat lampiran Word (attachedTemplate, mis. Normal.dotm atau templat kop kantor) ada di hampir semua surat dari templat:
-# boleh diupload, tapi tautannya dibuang sebelum diberikan ke LibreOffice.
-_ATTACHED = re.compile(rb"<Relationship\b[^>]*/attachedTemplate[\"'][^>]*>|<w:attachedTemplate\b[^>]*/>")
-_FIELD = re.compile(rb"(?:<w:instrText[^>]*>|w:instr=\")[^<\"]*\b(?:INCLUDETEXT|INCLUDEPICTURE|LINK|DDE|DDEAUTO|IMPORT|AUTOTEXT)\b")
+# LibreOffice mengambil sumber luar (gambar/berkas tertaut, field penarik isi) saat membuat PDF: template yang memuatnya ditolak,
+# supaya PDF tidak bisa dipakai membaca file server atau alamat jaringan internal (SSRF). Diperiksa dari XML yang di-parse.
+_FIELD = re.compile(r"\b(?:INCLUDETEXT|INCLUDEPICTURE|LINK|DDE|DDEAUTO|IMPORT|AUTOTEXT)\b", re.I)
+# Templat lampiran Word (attachedTemplate, mis. Normal.dotm atau templat kop kantor) ada di banyak surat: boleh diupload, tapi
+# relasi dan elemennya dibuang sebelum diperiksa dan sebelum diberikan ke LibreOffice. Tag yang tidak terbuang tetap ditolak pemeriksa.
+_ATTR = rb"(?:[^>\"']|\"[^\"]*\"|'[^']*')*"
+_RELATIONSHIP = re.compile(rb"<Relationship\b" + _ATTR + rb">")
+_ATTACHED_TAG = re.compile(rb"<w:attachedTemplate\b" + _ATTR + rb">")
 
 
 class SuratError(Exception):
@@ -91,18 +96,61 @@ def _fill_paragraph(xml: str, data: dict[str, str]) -> str:
     return "".join(pieces) + xml[last:]
 
 
-def _parts(content: bytes) -> zipfile.ZipFile:
+def _local(name: str) -> str:
+    return name.rsplit("}", 1)[-1]
+
+
+def _detach(name: str, raw: bytes) -> bytes:
+    """Buang relasi attachedTemplate (semua .rels) dan elemen w:attachedTemplate (settings.xml)."""
+    if name.endswith(".rels"):
+        return _RELATIONSHIP.sub(lambda m: b"" if re.search(rb"""\bType\s*=\s*["'][^"']*/attachedTemplate["']""", m[0]) else m[0], raw)
+    return _ATTACHED_TAG.sub(b"", raw) if name == "word/settings.xml" else raw
+
+
+def _check(name: str, raw: bytes) -> None:
+    """Satu part XML: tanpa DTD/entitas, relasi luar hanya hyperlink, tanpa field penarik isi (kapital apa pun, terpecah di beberapa run)."""
     try:
-        book = zipfile.ZipFile(BytesIO(content))
-        book.getinfo("word/document.xml")
+        root = fromstring(raw, forbid_dtd=True)
+    except (DefusedXmlException, ParseError, ValueError):
+        raise SuratError(f"Template memuat XML yang tidak diizinkan atau rusak ({name}). Simpan ulang dari Word sebagai .docx, lalu unggah lagi.")
+    if name.endswith(".rels"):
+        for rel in root.iter():
+            if _local(rel.tag) != "Relationship":
+                continue
+            target, kind = rel.get("Target", ""), rel.get("Type", "")
+            external = rel.get("TargetMode", "Internal") != "Internal" or re.match(r"[a-z][a-z0-9+.-]*:", target, re.I)
+            if external and not kind.endswith("/hyperlink"):
+                raise SuratError("Template memuat tautan ke gambar atau berkas di luar dokumen. Hapus tautannya (sisipkan gambar langsung), lalu unggah lagi.")
+        return
+    # Teks instruksi field digabung per part (w:instrText terpecah) dengan pemisah di awal tiap field, plus semua atribut w:instr.
+    instructions = []
+    for element in root.iter():
+        tag = _local(element.tag)
+        if tag == "fldChar":
+            instructions.append(" ")
+        elif tag in ("instrText", "delInstrText"):
+            instructions.append(element.text or "")
+        instructions += [f" {value} " for key, value in element.attrib.items() if _local(key) == "instr"]
+    if _FIELD.search("".join(instructions)):
+        raise SuratError("Template memakai field INCLUDETEXT, INCLUDEPICTURE, atau LINK yang menarik isi dari luar. Hapus field itu, lalu unggah lagi.")
+
+
+def _parts(content: bytes) -> zipfile.ZipFile:
+    """Template .docx yang sudah dibersihkan (attachedTemplate) dan diperiksa: dipakai saat upload dan setiap kali surat dibuat,
+    jadi template lama di database juga diperiksa sebelum sampai ke LibreOffice."""
+    try:
+        source = zipfile.ZipFile(BytesIO(content))
+        source.getinfo("word/document.xml")
     except (zipfile.BadZipFile, KeyError):
         raise SuratError("File harus .docx Word yang tidak rusak.")
-    for name in book.namelist():
-        if name.endswith(".rels") and any(b"/hyperlink" not in link[0] and b"/attachedTemplate" not in link[0] for link in _EXTERNAL.finditer(book.read(name))):
-            raise SuratError("Template memuat tautan ke gambar atau berkas di luar dokumen. Hapus tautannya (sisipkan gambar langsung), lalu unggah lagi.")
-        if _PART.fullmatch(name) and _FIELD.search(book.read(name)):
-            raise SuratError("Template memakai field INCLUDETEXT, INCLUDEPICTURE, atau LINK yang menarik isi dari luar. Hapus field itu, lalu unggah lagi.")
-    return book
+    buffer = BytesIO()
+    with source, zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as target:
+        for info in source.infolist():
+            raw = _detach(info.filename, source.read(info))
+            if info.filename.endswith((".xml", ".rels")):
+                _check(info.filename, raw)
+            target.writestr(info, raw)
+    return zipfile.ZipFile(buffer)
 
 
 def fill(content: bytes, data: dict[str, str]) -> bytes:
@@ -114,8 +162,6 @@ def fill(content: bytes, data: dict[str, str]) -> bytes:
             if _PART.fullmatch(info.filename):
                 # Dipotong per akhir paragraf: isian tidak pernah menyeberang paragraf.
                 raw = "</w:p>".join(_fill_paragraph(chunk, data) for chunk in raw.decode("utf-8").split("</w:p>")).encode("utf-8")
-            elif info.filename in ("word/settings.xml", "word/_rels/settings.xml.rels"):
-                raw = _ATTACHED.sub(b"", raw)
             target.writestr(info, raw)
     return buffer.getvalue()
 

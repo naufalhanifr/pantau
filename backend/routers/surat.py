@@ -60,8 +60,12 @@ def _template(conn, jenis: str) -> bytes:
 def _pdfs(conn, rows: list[dict]) -> list[tuple[str, bytes]]:
     """PDF tiap surat dari template jenisnya; LibreOffice tidak ada = 503."""
     templates = {jenis: _template(conn, jenis) for jenis in {row["jenis"] for row in rows}}
+    try:   # template tersimpan diperiksa lagi di fill (tautan luar, field, DTD) sebelum sampai ke LibreOffice
+        documents = [surat.fill(templates[row["jenis"]], surat.values(row)) for row in rows]
+    except SuratError as error:
+        raise HTTPException(status_code=422, detail=f"Template {surat.NAMA[rows[0]['jenis']]} ditolak: {error}")
     try:
-        pdfs = surat.to_pdf([surat.fill(templates[row["jenis"]], surat.values(row)) for row in rows])
+        pdfs = surat.to_pdf(documents)
     except SuratError as error:
         raise HTTPException(status_code=503 if not surat.soffice() else 422, detail=str(error))
     return [(surat.file_name(row), pdf) for row, pdf in zip(rows, pdfs)]
