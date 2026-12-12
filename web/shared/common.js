@@ -176,11 +176,11 @@ function confirmDialog({title, message, confirmText = "Lanjutkan", tone = "prima
 
 // Menu dropdown di bawah/atas pemicu. items: [{label, onClick, danger, selected}] atau node kustom.
 let openMenuEl = null;
-function closeMenu() { openMenuEl?.remove(); openMenuEl?._trigger?.setAttribute("aria-expanded", "false"); openMenuEl = null; }
+function closeMenu() { openMenuEl?._onClose?.(); openMenuEl?.remove(); openMenuEl?._trigger?.setAttribute("aria-expanded", "false"); openMenuEl = null; }
 function placeMenu(menu, trigger, matchWidth) {
     const r = trigger.getBoundingClientRect();
     if (matchWidth) menu.style.minWidth = r.width + "px";
-    document.body.append(menu);
+    (trigger.closest("dialog[open]") || document.body).append(menu); // di luar modal dialog semuanya inert
     const h = menu.offsetHeight, w = menu.offsetWidth;
     const below = innerHeight - r.bottom - 8 >= h || r.top < h;
     menu.style.top = (below ? r.bottom + 4 : r.top - h - 4) + "px";
@@ -241,7 +241,7 @@ function combobox({label, options = [], value = "", placeholder = "Semua", allLa
             const q = input.value.trim().toLowerCase();
             const all = [{value: "", label: allLabel}, ...opts].filter(o => o.value === "" ? allLabel !== null && !q : o.label.toLowerCase().includes(q));
             const shown = all.slice(0, 200);
-            list.innerHTML = shown.length ? shown.map(o => html`<button type="button" class="p-menu-item" role="option" aria-selected="${String(String(o.value) === String(current))}" data-v="${o.value}">${o.label}</button>`).join("") : '<p class="p-menu-empty">Tidak ada yang cocok</p>';
+            list.innerHTML = shown.length ? shown.map(o => html`<button type="button" class="p-menu-item" role="option" aria-selected="${String(String(o.value) === String(current))}" data-v="${o.value}"><span>${o.label}</span>${String(o.value) === String(current) ? icon("check", "p-menu-check") : ""}</button>`).join("") : '<p class="p-menu-empty">Tidak ada yang cocok</p>';
             if (all.length > shown.length) list.insertAdjacentHTML("beforeend", `<p class="p-menu-empty">${all.length - shown.length} lainnya, ketik untuk mempersempit.</p>`);
         };
         list.addEventListener("click", e => {
@@ -261,14 +261,166 @@ function combobox({label, options = [], value = "", placeholder = "Semua", allLa
     return field;
 }
 
-// Select native bergaya DS.
+// Select DS (pola APG select-only combobox). <select> asli tetap sumber nilai (value, option, disabled, event change)
+// tapi disembunyikan; yang terlihat tombol role=combobox + listbox Dropdown menu. Fokus tetap di tombol (aria-activedescendant).
+const SELECT_VALUE = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+function enhanceSelect(sel) {
+    if (sel._ds) return sel;
+    sel._ds = true;
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "p-select-trigger";
+    btn.setAttribute("role", "combobox"); btn.setAttribute("aria-haspopup", "listbox"); btn.setAttribute("aria-expanded", "false");
+    if (sel.id) { btn.id = sel.id; sel.id += "-native"; } else btn.id = "sel" + Math.random().toString(36).slice(2, 8);
+    if (sel.hasAttribute("aria-label")) btn.setAttribute("aria-label", sel.getAttribute("aria-label"));
+    btn.innerHTML = html`<span class="p-combo-value"></span>${icon("chevron-down")}`;
+    sel.hidden = true; sel.tabIndex = -1;
+    sel.after(btn);
+    const out = btn.firstElementChild, opts = () => [...sel.options];
+    const sync = () => {
+        const o = sel.options[sel.selectedIndex];
+        out.textContent = o ? o.text : "";
+        out.classList.toggle("is-placeholder", "placeholder" in sel.dataset && sel.value === "");
+        btn.disabled = sel.disabled;
+    };
+    const commit = v => { if (v === sel.value) return; SELECT_VALUE.set.call(sel, v); sync(); sel.dispatchEvent(new Event("change", {bubbles: true})); };
+    Object.defineProperty(sel, "value", {get() { return SELECT_VALUE.get.call(this); }, set(v) { SELECT_VALUE.set.call(this, v); sync(); }});
+    new MutationObserver(sync).observe(sel, {childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"]});
+    sel.addEventListener("change", sync);
+    let list = null, active = -1, typed = "", typedAt = 0;
+    const isOpen = () => !!list && openMenuEl === list;
+    const setActive = i => {
+        const items = $$(".p-menu-item", list);
+        if (!items.length) return;
+        active = Math.max(0, Math.min(items.length - 1, i));
+        items.forEach((el, j) => el.classList.toggle("is-active", j === active));
+        btn.setAttribute("aria-activedescendant", items[active].id);
+        items[active].scrollIntoView({block: "nearest"});
+    };
+    const choose = i => { const o = opts()[i]; if (o && !o.disabled) commit(o.value); closeMenu(); btn.focus(); };
+    const open = () => {
+        closeMenu();
+        list = document.createElement("div");
+        list.className = "p-menu"; list.id = btn.id + "-list"; list._trigger = btn;
+        list.setAttribute("role", "listbox");
+        list.setAttribute("aria-label", sel.closest(".p-field")?.querySelector(".p-label")?.textContent || btn.getAttribute("aria-label") || "");
+        list.innerHTML = opts().map((o, i) => html`<div class="p-menu-item" role="option" id="${list.id}-${i}" data-i="${i}" aria-selected="${String(o.selected)}"${o.disabled ? raw(' aria-disabled="true"') : ""}><span>${o.text}</span>${o.selected ? icon("check", "p-menu-check") : ""}</div>`).join("");
+        list.addEventListener("mousedown", e => e.preventDefault()); // fokus tetap di tombol
+        list.addEventListener("click", e => { const it = e.target.closest("[data-i]"); if (it) choose(+it.dataset.i); });
+        list._onClose = () => btn.removeAttribute("aria-activedescendant");
+        btn.setAttribute("aria-controls", list.id);
+        placeMenu(list, btn.closest(".p-control") || btn, true);
+        btn.setAttribute("aria-expanded", "true"); openMenuEl = list;
+        setActive(Math.max(0, sel.selectedIndex));
+    };
+    btn.addEventListener("click", () => isOpen() ? closeMenu() : open());
+    btn.addEventListener("keydown", e => {
+        const k = e.key, n = opts().length;
+        if (!isOpen()) {
+            if (["ArrowDown", "ArrowUp", "Enter", " "].includes(k)) { e.preventDefault(); open(); return; }
+        } else if (k === "ArrowDown" || k === "ArrowUp") { e.preventDefault(); setActive(active + (k === "ArrowDown" ? 1 : -1)); }
+        else if (k === "Home" || k === "End") { e.preventDefault(); setActive(k === "Home" ? 0 : n - 1); }
+        else if (k === "PageDown" || k === "PageUp") { e.preventDefault(); setActive(active + (k === "PageDown" ? 10 : -10)); }
+        else if (k === "Enter" || k === " ") { e.preventDefault(); choose(active); return; }
+        else if (k === "Escape") { e.preventDefault(); e.stopPropagation(); closeMenu(); return; }
+        else if (k === "Tab") { closeMenu(); return; }
+        if (k.length === 1 && k !== " " && !e.ctrlKey && !e.metaKey && !e.altKey && n) { // ketik untuk lompat
+            typed = (Date.now() - typedAt > 700 ? "" : typed) + k.toLowerCase(); typedAt = Date.now();
+            const os = opts(), start = isOpen() ? active : sel.selectedIndex;
+            for (let d = typed.length > 1 ? 0 : 1; d <= n; d++) {
+                const i = (start + d + n) % n;
+                if (os[i].text.toLowerCase().startsWith(typed)) { if (isOpen()) setActive(i); else commit(os[i].value); break; }
+            }
+        }
+        if (isOpen()) e.stopPropagation(); // handler menu global tidak boleh memindah fokus
+    });
+    sync();
+    return sel;
+}
+
+// Date picker DS: <input type="date"> asli tetap sumber nilai (ISO, event input/change) tapi disembunyikan; tombol menampilkan
+// "10 Des 2026" dan membuka Calendar (dialog). Keyboard: panah ±1 hari/minggu, PageUp/PageDown ±bulan, Home/End awal/akhir minggu, Enter, Esc.
+const INPUT_VALUE = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+const isoOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const dateOf = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ""); return m ? new Date(+m[1], m[2] - 1, +m[3]) : null; };
+const todayIsoWib = () => new Intl.DateTimeFormat("en-CA", {timeZone: "Asia/Jakarta"}).format(new Date());
+function enhanceDate(input) {
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "p-select-trigger"; btn.id = input.id; input.id += "-native";
+    btn.setAttribute("aria-haspopup", "dialog"); btn.setAttribute("aria-expanded", "false");
+    btn.innerHTML = html`<span class="p-combo-value"></span>${icon("calendar")}`;
+    input.hidden = true; input.tabIndex = -1;
+    input.after(btn);
+    const out = btn.firstElementChild;
+    const sync = () => {
+        const d = dateOf(input.value);
+        out.textContent = d ? `${d.getDate()} ${MONTHS_SHORT[d.getMonth()]} ${d.getFullYear()}` : "Pilih tanggal";
+        out.classList.toggle("is-placeholder", !d); btn.disabled = input.disabled;
+    };
+    Object.defineProperty(input, "value", {get() { return INPUT_VALUE.get.call(this); }, set(v) { INPUT_VALUE.set.call(this, v); sync(); }});
+    let pop = null, focusDay;
+    const pick = iso => {
+        if (iso !== input.value) { INPUT_VALUE.set.call(input, iso); sync(); input.dispatchEvent(new Event("input", {bubbles: true})); input.dispatchEvent(new Event("change", {bubbles: true})); }
+        closeMenu(); btn.focus();
+    };
+    const draw = keepFocus => {
+        const y = focusDay.getFullYear(), m = focusDay.getMonth(), sel = input.value, today = todayIsoWib(), fIso = isoOf(focusDay);
+        const first = new Date(y, m, 1), start = new Date(y, m, 1 - (first.getDay() + 6) % 7); // minggu mulai Senin
+        const weeks = [];
+        for (let w = 0; w < 6; w++) weeks.push(html`<tr>${[0, 1, 2, 3, 4, 5, 6].map(d => {
+            const dt = new Date(start.getFullYear(), start.getMonth(), start.getDate() + w * 7 + d), iso = isoOf(dt);
+            return html`<td><button type="button" class="p-cal-day${dt.getMonth() !== m ? " is-outside" : ""}${iso === today ? " is-today" : ""}" data-iso="${iso}" tabindex="${iso === fIso ? "0" : "-1"}" aria-pressed="${String(iso === sel)}" aria-label="${dt.getDate()} ${MONTHS[dt.getMonth()]} ${dt.getFullYear()}"${iso === today ? raw(' aria-current="date"') : ""}>${dt.getDate()}</button></td>`;
+        })}</tr>`);
+        pop.innerHTML = html`<div class="p-cal-head"><button type="button" class="p-icon-btn" data-nav="-1" aria-label="Bulan sebelumnya">${icon("chevron-left")}</button><p class="p-cal-title" aria-live="polite">${MONTHS[m]} ${y}</p><button type="button" class="p-icon-btn" data-nav="1" aria-label="Bulan berikutnya">${icon("chevron-right")}</button></div><table class="p-cal-grid"><thead><tr>${["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"].map(h => html`<th scope="col">${h}</th>`)}</tr></thead><tbody>${weeks}</tbody></table><div class="p-cal-foot"><button type="button" class="p-btn p-btn-tertiary p-btn-sm" data-today>Hari ini</button></div>`;
+        if (keepFocus) $(keepFocus, pop)?.focus();
+    };
+    const move = d => { focusDay = d; draw(`[data-iso="${isoOf(d)}"]`); };
+    const open = () => {
+        closeMenu();
+        focusDay = dateOf(input.value) || dateOf(todayIsoWib());
+        pop = document.createElement("div");
+        pop.className = "p-menu p-cal"; pop._trigger = btn;
+        pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "Pilih tanggal");
+        pop.addEventListener("click", e => {
+            const t = e.target.closest("button"); if (!t) return;
+            if (t.dataset.iso) pick(t.dataset.iso);
+            else if ("today" in t.dataset) pick(todayIsoWib());
+            else if (t.dataset.nav) { focusDay = new Date(focusDay.getFullYear(), focusDay.getMonth() + +t.dataset.nav, Math.min(focusDay.getDate(), 28)); draw(`[data-nav="${t.dataset.nav}"]`); }
+        });
+        pop.addEventListener("keydown", e => {
+            const k = e.key;
+            if (k === "Escape") { e.preventDefault(); e.stopPropagation(); closeMenu(); btn.focus(); return; }
+            e.stopPropagation(); // handler menu global tidak ikut
+            if (!e.target.dataset.iso) return;
+            const f = focusDay, Y = f.getFullYear(), M = f.getMonth(), D = f.getDate(), wd = (f.getDay() + 6) % 7;
+            const step = {ArrowLeft: [0, 0, -1], ArrowRight: [0, 0, 1], ArrowUp: [0, 0, -7], ArrowDown: [0, 0, 7], PageUp: [e.shiftKey ? -1 : 0, e.shiftKey ? 0 : -1, 0], PageDown: [e.shiftKey ? 1 : 0, e.shiftKey ? 0 : 1, 0], Home: [0, 0, -wd], End: [0, 0, 6 - wd]}[k];
+            if (!step) return;
+            e.preventDefault();
+            const nd = k.startsWith("Page") ? new Date(Y + step[0], M + step[1], 1) : new Date(Y, M, D + step[2]);
+            if (k.startsWith("Page")) nd.setDate(Math.min(D, new Date(nd.getFullYear(), nd.getMonth() + 1, 0).getDate()));
+            move(nd);
+        });
+        pop.addEventListener("focusout", e => { if (pop && !pop.contains(e.relatedTarget) && e.relatedTarget !== btn && e.relatedTarget) closeMenu(); });
+        draw();
+        placeMenu(pop, btn.closest(".p-control") || btn, true); // rata kiri dengan kolom
+        pop.style.minWidth = "";
+        btn.setAttribute("aria-expanded", "true"); openMenuEl = pop;
+        $(`[data-iso="${isoOf(focusDay)}"]`, pop).focus();
+    };
+    btn.addEventListener("click", () => openMenuEl === pop && pop ? closeMenu() : open());
+    btn.addEventListener("keydown", e => { if (e.key === "ArrowDown") { e.preventDefault(); open(); } });
+    sync();
+    return input;
+}
+
 function selectField({label, options, value = "", id, onChange, placeholder}) {
     const sid = id || "sel" + Math.random().toString(36).slice(2, 8);
     const field = document.createElement("div");
     field.className = "p-field";
     field.innerHTML = html`<label class="p-label" for="${sid}">${label}</label><div class="p-control p-select"><select id="${sid}">${placeholder !== undefined ? html`<option value="">${placeholder}</option>` : ""}${options.map(o => { const v = typeof o === "object" ? o.value : o, l = typeof o === "object" ? o.label : o; return html`<option value="${v}">${l}</option>`; })}</select></div>`;
     const sel = $("select", field); sel.value = value;
+    if (placeholder !== undefined) sel.dataset.placeholder = "";
     if (onChange) sel.addEventListener("change", () => onChange(sel.value));
+    enhanceSelect(sel);
     return field;
 }
 function searchField({label = "Cari", placeholder, value = "", onInput, id}) {
@@ -289,6 +441,7 @@ function textField(label, value = "", {id, disabled, placeholder, autocomplete =
     f.innerHTML = html`<label class="p-label" for="${fid}">${label}</label><div class="p-control"><input id="${fid}" type="${type}" autocomplete="${autocomplete}" spellcheck="false" placeholder="${placeholder || ""}"${disabled ? raw(" disabled") : ""}></div><p class="p-hint" role="alert" hidden></p>`;
     $("input", f).value = value ?? "";
     f.input = $("input", f);
+    if (type === "date") enhanceDate(f.input);
     f.error = msg => { f.classList.toggle("p-field-error", !!msg); const h = $(".p-hint", f); h.hidden = !msg; h.textContent = msg || ""; };
     return f;
 }
@@ -366,7 +519,10 @@ function dataTable({columns, pageSize = 10, sizes = [10, 20, 50, 100], fetch: fe
         const from = state.total ? (state.page - 1) * state.size + 1 : 0, to = Math.min(state.total, state.page * state.size);
         const nums = [];
         for (let p = 1; p <= pages; p++) if (p === 1 || p === pages || Math.abs(p - state.page) <= 1) nums.push(p); else if (nums.at(-1) !== "…") nums.push("…");
+        const sizeFocused = !!document.activeElement?.closest?.(".p-pagination-size") && pag.contains(document.activeElement);
         pag.innerHTML = html`<div class="p-pagination-info">${sizes.length > 1 ? html`<div class="p-control p-select p-pagination-size"><select aria-label="Jumlah per halaman">${sizes.map(s => html`<option${s === state.size ? raw(" selected") : ""}>${s}</option>`)}</select></div>` : ""}<span>Menampilkan ${from}–${to} dari ${formatNumber(state.total)} data</span></div><div class="p-pages"><button type="button" class="p-page-nav" data-p="${state.page - 1}" aria-label="Halaman sebelumnya"${state.page <= 1 ? raw(" disabled") : ""}>${icon("chevron-left")}</button>${nums.map(p => p === "…" ? raw('<span class="p-page" aria-hidden="true">…</span>') : html`<button type="button" class="p-page" data-p="${p}"${p === state.page ? raw(' aria-current="page"') : ""}>${p}</button>`)}<button type="button" class="p-page-nav" data-p="${state.page + 1}" aria-label="Halaman berikutnya"${state.page >= pages ? raw(" disabled") : ""}>${icon("chevron-right")}</button></div>`;
+        const sizeSel = $(".p-pagination-size select", pag);
+        if (sizeSel) { enhanceSelect(sizeSel); if (sizeFocused) $(".p-pagination-size .p-select-trigger", pag).focus(); }
     }
     async function load() {
         if (!fetcher) return draw();
@@ -572,7 +728,7 @@ const App = {
             return items ? html`${sec.label ? html`<p class="p-nav-section">${sec.label}</p>` : ""}${raw(items)}` : "";
         }).join("");
         document.body.innerHTML = html`<a class="p-sr" href="#pContent">Lewati ke konten</a><div class="p-app"><aside class="p-sidebar" id="pSidebar" aria-label="Menu utama"><div class="p-sidebar-brand"><img class="p-brand-full" src="/shared/brand/logo-full.svg" alt="Pantau${this.web === "admin" ? " Admin" : ""}" width="86" height="40"><img class="p-brand-mark" src="/shared/brand/logo-mark.svg" alt="Pantau${this.web === "admin" ? " Admin" : ""}" width="40" height="40"></div><nav>${raw(navHtml)}</nav></aside><div class="p-main"><header class="p-topbar"><button type="button" class="p-btn p-btn-tertiary p-topbar-toggle" aria-controls="pSidebar" aria-expanded="true">${icon("sidebar")}<span>Menu</span></button><p class="p-topbar-clock" data-clock></p><div class="p-control p-select p-topbar-year"><select aria-label="Tahun data">${(u.years?.length ? u.years : [this.year]).map(y => html`<option value="${y}">Tahun ${y}</option>`)}</select></div><span class="p-topbar-divider" aria-hidden="true"></span><button type="button" class="p-user" aria-haspopup="menu" aria-expanded="false"><span class="p-avatar" aria-hidden="true">${initials(u.nama || u.username)}</span><span class="p-user-text"><span class="p-user-name">${u.nama || u.username}</span><span class="p-user-role">${role}</span></span>${icon("chevron-down")}</button></header><main class="p-content" id="pContent" tabindex="-1"></main></div></div>`;
-        const yearSel = $(".p-topbar-year select");
+        const yearSel = enhanceSelect($(".p-topbar-year select"));
         yearSel.value = this.year;
         yearSel.addEventListener("change", () => this.setYear(yearSel.value));
         // Tombol Menu: desktop = sidebar ciut 68px/lebar (disimpan), layar sempit = laci.

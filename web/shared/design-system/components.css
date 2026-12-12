@@ -48,11 +48,13 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .p-control:has(:disabled) input, .p-control:has(:disabled) select { color: var(--pantau-text-disabled); cursor: not-allowed; }
 .p-control-textarea { height: auto; padding: 10px 12px; }
 .p-control-textarea textarea { min-height: 80px; resize: vertical; line-height: var(--pantau-line-height-text-sm); }
-/* Select native bergaya Field: chevron ikon DS */
-.p-select { position: relative; }
-.p-select select { appearance: none; -webkit-appearance: none; padding-right: 28px; cursor: pointer; }
-.p-select::after { content: ""; position: absolute; right: 12px; top: 50%; width: 20px; height: 20px; margin-top: -10px; pointer-events: none; background: var(--pantau-fg-secondary); -webkit-mask: url("/shared/icons/chevron-down.svg") center / 20px no-repeat; mask: url("/shared/icons/chevron-down.svg") center / 20px no-repeat; }
-.p-select select:invalid, .p-select select.is-placeholder { color: var(--pantau-text-tertiary); }
+/* Select dan Date picker: tombol pemicu di dalam .p-control (select/input asli disembunyikan, lihat enhanceSelect/enhanceDate) */
+.p-select-trigger { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 8px; margin: 0 -12px; padding: 0 12px; border: 0; background: none; color: var(--pantau-text-primary); text-align: left; cursor: pointer; box-shadow: none !important; }
+.p-select-trigger > .p-icon { flex: none; width: 20px; height: 20px; color: var(--pantau-fg-secondary); transition: transform .15s; }
+.p-select-trigger[role="combobox"][aria-expanded="true"] > .p-icon { transform: rotate(180deg); }
+.p-select-trigger:disabled { color: var(--pantau-text-disabled); cursor: not-allowed; }
+.p-select-trigger:disabled > .p-icon { color: var(--pantau-text-disabled); }
+.p-control:hover:not(:has(:disabled)):not(:focus-within):has(.p-select-trigger) { border-color: var(--pantau-border-strong); }
 .p-search-clear { display: inline-flex; border: 0; padding: 0; background: none; color: var(--pantau-fg-primary); }
 
 /* Combobox (Select yang bisa dicari) dan Dropdown menu */
@@ -60,17 +62,47 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .p-combo .p-control { cursor: pointer; }
 .p-combo-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .p-combo-value.is-placeholder { color: var(--pantau-text-tertiary); }
-.p-menu { position: fixed; z-index: 60; min-width: 160px; max-height: 320px; overflow: auto; padding: 4px; background: var(--pantau-bg-primary); border: 1px solid var(--pantau-border-default); border-radius: var(--pantau-radius-md); box-shadow: var(--pantau-shadow-lg); scrollbar-gutter: stable; }
+.p-menu { position: fixed; z-index: 60; min-width: 160px; max-height: 320px; overflow: auto; padding: 4px; background: var(--pantau-bg-primary); border: 1px solid var(--pantau-border-default); border-radius: var(--pantau-radius-md); box-shadow: var(--pantau-shadow-md); scrollbar-gutter: stable; display: flex; flex-direction: column; gap: 2px; }
 .p-menu-search { position: sticky; top: -4px; margin: -4px -4px 4px; padding: 8px; background: var(--pantau-bg-primary); border-bottom: 1px solid var(--pantau-border-default); }
-.p-menu-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 8px 12px; border: 0; border-radius: var(--pantau-radius-sm); background: none; color: var(--pantau-text-secondary); font-weight: 500; text-align: left; white-space: nowrap; }
+.p-menu-item { flex: none; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 8px 12px; cursor: pointer; border: 0; border-radius: var(--pantau-radius-sm); background: none; color: var(--pantau-text-secondary); font-weight: 500; text-align: left; white-space: nowrap; }
 .p-menu-item:hover, .p-menu-item.is-active { background: var(--pantau-bg-hover); }
-.p-menu-item[aria-selected="true"] { color: var(--pantau-text-brand); font-weight: 600; }
+.p-menu-item[aria-selected="true"] { background: var(--pantau-bg-brand-soft); color: var(--pantau-text-brand); }
+.p-menu-item[aria-selected="true"]:hover, .p-menu-item[aria-selected="true"].is-active { background: var(--pantau-bg-brand-soft-hover); }
+.p-menu-item[aria-disabled="true"] { color: var(--pantau-text-disabled); cursor: not-allowed; background: none; }
+.p-menu-item.is-active { outline: 2px solid var(--pantau-border-focus); outline-offset: -2px; }
+.p-menu-item > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.p-menu-check { flex: none; width: 20px; height: 20px; color: var(--pantau-fg-brand); }
+
+/* Calendar (popover Date picker) */
+.p-cal { max-height: none; width: 304px; padding: 12px; gap: 8px; border-radius: var(--pantau-radius-lg); box-shadow: var(--pantau-shadow-lg); }
+.p-cal-head { display: flex; align-items: center; }
+.p-cal-title { flex: 1; margin: 0; text-align: center; font-weight: 600; color: var(--pantau-text-primary); }
+.p-cal-grid { border-collapse: collapse; }
+.p-cal-grid th { width: 40px; height: 32px; padding: 0; font-size: var(--pantau-font-size-text-xs); line-height: var(--pantau-line-height-text-xs); font-weight: 500; color: var(--pantau-text-secondary); }
+.p-cal-grid td { padding: 0; }
+.p-cal-day { width: 40px; height: 40px; padding: 0; border: 1px solid transparent; border-radius: var(--pantau-radius-md); background: none; color: var(--pantau-text-primary); cursor: pointer; }
+.p-cal-day:hover { background: var(--pantau-bg-hover); }
+.p-cal-day.is-outside { color: var(--pantau-text-disabled); }
+.p-cal-day.is-today { border-color: var(--pantau-border-brand); color: var(--pantau-text-brand); font-weight: 600; }
+.p-cal-day[aria-pressed="true"] { background: var(--pantau-bg-brand); border-color: var(--pantau-bg-brand); color: var(--pantau-text-on-brand); font-weight: 500; }
+.p-cal-foot { display: flex; }
 .p-menu-item.is-danger { color: var(--pantau-text-error); }
 .p-menu-empty { padding: 12px; color: var(--pantau-text-tertiary); }
 
 /* Checkbox */
 .p-check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
-.p-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--pantau-bg-brand); cursor: pointer; }
+/* Checkbox dan Radio DS: kontrol asli (keyboard, form) dengan tampilan DS */
+.p-check input, .p-check-input { appearance: none; -webkit-appearance: none; flex: none; width: 16px; height: 16px; margin: 0; border: 1px solid var(--pantau-border-input); border-radius: var(--pantau-radius-sm); background: var(--pantau-bg-primary) center / 12px no-repeat; cursor: pointer; vertical-align: middle; }
+.p-check input[type="radio"] { border-radius: 50%; }
+.p-check input:hover:not(:disabled), .p-check-input:hover:not(:disabled) { border-color: var(--pantau-border-strong); }
+.p-check input[type="checkbox"]:checked, .p-check-input:checked { background-color: var(--pantau-bg-brand); border-color: var(--pantau-bg-brand); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E"); }
+.p-check input[type="checkbox"]:indeterminate, .p-check-input:indeterminate { background-color: var(--pantau-bg-brand); border-color: var(--pantau-bg-brand); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M5 12h14'/%3E%3C/svg%3E"); }
+.p-check input[type="checkbox"]:checked:hover:not(:disabled), .p-check-input:checked:hover:not(:disabled), .p-check input:indeterminate:hover:not(:disabled), .p-check-input:indeterminate:hover:not(:disabled) { background-color: var(--pantau-bg-brand-hover); border-color: var(--pantau-bg-brand-hover); }
+.p-check input[type="radio"]:checked { border-color: var(--pantau-bg-brand); background: radial-gradient(circle, var(--pantau-bg-brand) 0 3.5px, var(--pantau-bg-primary) 4px); }
+.p-check input:disabled, .p-check-input:disabled { background-color: var(--pantau-bg-disabled); border-color: var(--pantau-border-default); cursor: not-allowed; }
+.p-check input[type="checkbox"]:disabled:checked, .p-check-input:disabled:checked { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238793a6' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E"); }
+.p-check input[type="radio"]:disabled:checked { background: radial-gradient(circle, var(--pantau-text-disabled) 0 3.5px, var(--pantau-bg-disabled) 4px); }
+.p-check:has(:disabled) { color: var(--pantau-text-disabled); cursor: not-allowed; }
 
 /* ---------- Badge ---------- */
 .p-badge { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: var(--pantau-radius-full); background: var(--pantau-bg-tertiary); color: var(--pantau-text-secondary); font-size: var(--pantau-font-size-text-xs); line-height: var(--pantau-line-height-text-xs); font-weight: 500; white-space: nowrap; }
@@ -189,7 +221,6 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .p-link { color: var(--pantau-text-link); font-weight: 500; text-decoration: none; }
 .p-link:hover { text-decoration: underline; }
 .p-pre { white-space: pre-line; }
-.p-check-input { width: 16px; height: 16px; margin: 0; accent-color: var(--pantau-bg-brand); cursor: pointer; }
 .p-truncate { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .p-toast-host .p-alert { white-space: pre-line; }
 /* Form: grid 2 kolom, radio sebaris, badge berderet */

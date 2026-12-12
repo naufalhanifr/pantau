@@ -124,7 +124,7 @@ function renderUpload(content, jenis) {
     function closeReview() { review.hidden = true; sheets = []; grid?.destroy(); grid = null; }
     function drawTabs() {
         const host = $(".a-sheets", rv);
-        host.innerHTML = sheets.map((s, i) => html`<span class="a-sheet${i === active ? " is-active" : ""}"><input type="checkbox" data-i="${i}" aria-label="Simpan sheet ${s.name}"${s.include ? raw(" checked") : ""}><button type="button" data-open="${i}"${i === active ? raw(' aria-current="true"') : ""}>${s.name} <small>${s.bulan && s.bulan !== s.name ? `${s.bulan} · ` : s.bulan ? "" : "bulan? · "}${formatNumber(s.data.length)} baris</small></button></span>`).join("");
+        host.innerHTML = sheets.map((s, i) => html`<span class="a-sheet${i === active ? " is-active" : ""}"><input type="checkbox" class="p-check-input" data-i="${i}" aria-label="Simpan sheet ${s.name}"${s.include ? raw(" checked") : ""}><button type="button" data-open="${i}"${i === active ? raw(' aria-current="true"') : ""}>${s.name} <small>${s.bulan && s.bulan !== s.name ? `${s.bulan} · ` : s.bulan ? "" : "bulan? · "}${formatNumber(s.data.length)} baris</small></button></span>`).join("");
         const chosen = sheets.filter(s => s.include);
         $("[data-summary]", rv).textContent = `${chosen.length} sheet dipilih · ${formatNumber(chosen.reduce((n, s) => n + s.data.length, 0))} baris`;
     }
