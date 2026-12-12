@@ -316,6 +316,10 @@ SORT_COLUMNS = {
 # Sisa Tagihan Aktif di Excel adalah sisa sebelum pembayaran bulan itu. Nilainya urutan sort: lunas, nyicil, belum.
 STATUS_BAYAR = ("lunas", "nyicil", "belum")
 STATUS_BAYAR_SQL = "CASE WHEN b.noka_keluarga IS NULL THEN 2 WHEN b.jumlah_bayar >= k.nominal_tagihan THEN 0 ELSE 1 END"
+# Filter status bayar sebagai predikat biasa (bukan CASE = n): perkiraan baris planner tetap benar. CASE membuat planner
+# menebak ~90 baris dan memilih nested loop (4 detik untuk 17 ribu baris).
+STATUS_BAYAR_WHERE = ("b.noka_keluarga IS NOT NULL AND b.jumlah_bayar >= k.nominal_tagihan",
+                      "b.noka_keluarga IS NOT NULL AND b.jumlah_bayar < k.nominal_tagihan", "b.noka_keluarga IS NULL")
 JOIN_BAYAR_BULAN = "LEFT JOIN karyawan_pembayaran b ON b.tahun = k.tahun AND b.bulan = k.bulan AND b.noka_keluarga = k.noka_keluarga"
 
 
@@ -348,7 +352,7 @@ def employee_page(
         where.append("LOWER(k.nama_bu) = LOWER(%s)")
         params.append(bu)
     if bayar:
-        where.append(f"{STATUS_BAYAR_SQL} = {STATUS_BAYAR.index(bayar)}")
+        where.append(STATUS_BAYAR_WHERE[STATUS_BAYAR.index(bayar)])
     clause = " AND ".join(where)
     total = conn.execute(f"SELECT COUNT(*) AS n FROM karyawan k {JOIN_BAYAR_BULAN} WHERE {clause}", params).fetchone()["n"]
     page = min(max(1, page), max(1, -(-total // size)))
@@ -359,14 +363,13 @@ def employee_page(
         order = f"{column} IS NULL, {f'LOWER({column})' if text else column} {'DESC' if desc else 'ASC'}, k.urutan"
     # Pembayaran terakhir: bulan tagih terbaru (s.d. bulan terpilih), lalu tanggal; pembayaran tanpa tanggal ikut dihitung.
     rows = conn.execute(
-        "WITH l AS (SELECT noka_keluarga, tanggal_bayar, jumlah_bayar, "
-        "ROW_NUMBER() OVER (PARTITION BY noka_keluarga ORDER BY array_position(%s::text[], bulan) DESC, tanggal_bayar DESC) AS urutan "
-        "FROM karyawan_pembayaran WHERE tahun = %s AND bulan = ANY(%s)) "
+        "WITH l AS (SELECT DISTINCT ON (noka_keluarga) noka_keluarga, tanggal_bayar, jumlah_bayar FROM karyawan_pembayaran "
+        "WHERE tahun = %s AND bulan = ANY(%s) ORDER BY noka_keluarga, array_position(%s::text[], bulan) DESC, tanggal_bayar DESC) "
         f"SELECT {', '.join('k.' + field for field in KARYAWAN_FIELDS)}, l.tanggal_bayar, l.jumlah_bayar, "
         f"{STATUS_BAYAR_SQL} AS status_bayar_urutan "
-        f"FROM karyawan k LEFT JOIN l ON l.noka_keluarga = k.noka_keluarga AND l.urutan = 1 {JOIN_BAYAR_BULAN} "
+        f"FROM karyawan k LEFT JOIN l ON l.noka_keluarga = k.noka_keluarga {JOIN_BAYAR_BULAN} "
         f"WHERE {clause} ORDER BY {order} LIMIT %s OFFSET %s",
-        [MONTHS, tahun, MONTHS[:MONTHS.index(bulan) + 1], *params, size, (page - 1) * size],
+        [tahun, MONTHS[:MONTHS.index(bulan) + 1], MONTHS, *params, size, (page - 1) * size],
     )
     return {"total": total, "page": page, "rows": [
         {**row, "status_bayar": STATUS_BAYAR[row.pop("status_bayar_urutan")]} for row in rows
