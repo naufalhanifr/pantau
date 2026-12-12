@@ -137,18 +137,13 @@ async function monitoringPn(head, body) {
                 {key: "peserta", label: "Peserta", num: true, width: 200, render: r => formatNumber(r.peserta)},
                 {key: "tunggakan", label: "Total Tagihan", num: true, width: 220, render: r => formatRupiah(r.tunggakan)},
             ]});
-            const m = metricCards([{icon: "user-alert", label: "Peserta Menunggak"}, {icon: "calendar", tone: "brand", label: "Rata-rata Bulan Menunggak"}, {icon: "wallet", label: "Total Tagihan", value: formatRupiah(total), note: `Tunggakan, ${pos}`}]);
+            const m = metricCards([{icon: "user-alert", label: "Peserta Menunggak"}, {icon: "calendar", tone: "brand", label: "Rata-rata Bulan Menunggak"}, {icon: "wallet", label: "Total Tagihan"}]);
             holder.append(m, card({title: "Sebaran lama menunggak", desc: "Peserta menurut lama menunggak di Satker ini.", body: t}));
             t.setLoading();
             try {
-                const all = await pnAllPeserta(to);
-                const n = all.length, avg = n ? all.reduce((s, r) => s + (Number(r.bulan_menunggak) || 0), 0) / n : 0;
-                const buckets = [{urut: 1, label: "1 bulan"}, {urut: 2, label: "2 bulan"}, {urut: 3, label: "3 bulan atau lebih"}].map(b => {
-                    const list = all.filter(r => b.urut === 3 ? Number(r.bulan_menunggak) >= 3 : Number(r.bulan_menunggak) === b.urut);
-                    return {...b, peserta: list.length, tunggakan: list.reduce((s, r) => s + (Number(r.saldo) || 0), 0)};
-                });
-                m.replaceWith(metricCards([{icon: "user-alert", label: "Peserta Menunggak", value: formatNumber(n), note: "Peserta dan keluarga"}, {icon: "calendar", tone: "brand", label: "Rata-rata Bulan Menunggak", value: avg.toLocaleString("id-ID", {maximumFractionDigits: 1}), note: "Bulan per peserta"}, {icon: "wallet", label: "Total Tagihan", value: formatRupiah(total), note: `Tunggakan, ${pos}`}]));
-                t.setRows(buckets);
+                const r = await api("/api/ppu-pn/sebaran", {query: {tahun: App.year, bulan: to}});
+                m.replaceWith(metricCards([{icon: "user-alert", label: "Peserta Menunggak", value: formatNumber(r.peserta), note: "Peserta dan keluarga"}, {icon: "calendar", tone: "brand", label: "Rata-rata Bulan Menunggak", value: Number(r.rata_rata_bulan || 0).toLocaleString("id-ID", {maximumFractionDigits: 1}), note: "Bulan per peserta"}, {icon: "wallet", label: "Total Tagihan", value: formatRupiah(r.tunggakan), note: `Tunggakan, ${pos}`}]));
+                t.setRows(r.rows || []);
             } catch (e) { t.setError(e); }
             return;
         }
@@ -188,15 +183,4 @@ async function monitoringPn(head, body) {
     };
     setHeadActions(head, periodFilter({months, from, to, onChange: (a, b) => { from = a; to = b; draw(); }}));
     draw();
-}
-
-// shortcut: sebaran lama menunggak akun Satker dihitung dari semua halaman /api/ppu-pn/peserta (100 per permintaan); pindah ke endpoint ringkasan bila Satker berisi ribuan peserta.
-async function pnAllPeserta(bulan) {
-    const out = [];
-    for (let page = 1; page <= 50; page++) {
-        const r = await api("/api/ppu-pn/peserta", {method: "POST", body: {tahun: App.year, bulan, skpd: "", satker: "", status: "", q: "", sort: "", dir: "asc", page, size: 100}});
-        out.push(...r.rows);
-        if (out.length >= r.total || !r.rows.length) break;
-    }
-    return out;
 }

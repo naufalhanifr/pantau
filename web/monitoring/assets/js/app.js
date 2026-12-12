@@ -8,6 +8,12 @@ App.init({
             {label: "PPU BU", icon: "building", children: [{route: "ppu-bu/badan-usaha", label: "Badan Usaha"}, {route: "ppu-bu/karyawan", label: "Karyawan"}]},
             {label: "PPU PN", icon: "users", children: [{route: "ppu-pn/skpd", label: "SKPD"}, {route: "ppu-pn/satker", label: "Satker"}, {route: "ppu-pn/karyawan", label: "Karyawan"}]},
         ]},
+        {label: "Badan Usaha", items: [
+            {route: "bu/monitoring", label: "Monitoring", icon: "chart"},
+            {route: "bu/l2", label: "BU L2", icon: "building-l2"},
+            {route: "bu/l3", label: "BU L3", icon: "building-l3"},
+            {label: "Aktivitas", icon: "clipboard", children: Object.entries(AKT).map(([j, a]) => ({route: "aktivitas/" + j, label: a.title}))},
+        ]},
     ],
     routes: {
         "monitoring": {title: "Monitoring", visible: () => Session.can("ppu_bu") || Session.can("ppu_pn"), render: renderMonitoring},
@@ -16,6 +22,10 @@ App.init({
         "ppu-pn/skpd": {title: "SKPD", visible: () => internal() && Session.can("ppu_pn"), render: renderSkpd},
         "ppu-pn/satker": {title: "Satker", visible: () => internal() && Session.can("ppu_pn"), render: renderSatker},
         "ppu-pn/karyawan": {title: "Karyawan PPU PN", visible: () => Session.can("ppu_pn"), render: renderKaryawanPn},
+        "bu/monitoring": {title: "Monitoring BU", visible: () => internal() && (Session.can("bu_l2") || Session.can("bu_l3")), render: renderBuMonitoring},
+        "bu/l2": {title: "BU L2", visible: () => internal() && Session.can("bu_l2"), render: renderBuList("l2")},
+        "bu/l3": {title: "BU L3", visible: () => internal() && Session.can("bu_l3"), render: renderBuList("l3")},
+        ...Object.fromEntries(Object.entries(AKT).map(([j, a]) => ["aktivitas/" + j, {title: a.title, visible: () => internal() && Session.can("aktivitas"), render: renderAktivitas(j)}])),
     },
-    home: () => ["monitoring", "ppu-bu/karyawan", "ppu-pn/karyawan"].find(r => App.allowed(r)),
+    home: () => ["monitoring", "ppu-bu/karyawan", "ppu-pn/karyawan", "bu/monitoring", "bu/l2", "bu/l3", "aktivitas/lapangan"].find(r => App.allowed(r)),
 });

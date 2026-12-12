@@ -28,16 +28,6 @@ function hakMatrix(value, limit, label) {
     Object.defineProperty(wrap, "value", {get: () => Object.fromEntries(HAK_MENUS.map(([m]) => [m, Object.fromEntries(HAK_AKSI.map(([a]) => [a, $(`[data-m="${m}"][data-a="${a}"]`, wrap).checked]))]))});
     return wrap;
 }
-function textField(label, value = "", {id, disabled, placeholder, autocomplete = "off", type = "text"} = {}) {
-    const fid = id || "f" + Math.random().toString(36).slice(2, 8);
-    const f = document.createElement("div");
-    f.className = "p-field";
-    f.innerHTML = html`<label class="p-label" for="${fid}">${label}</label><div class="p-control"><input id="${fid}" type="${type}" autocomplete="${autocomplete}" spellcheck="false" placeholder="${placeholder || ""}"${disabled ? raw(" disabled") : ""}></div><p class="p-hint" role="alert" hidden></p>`;
-    $("input", f).value = value ?? "";
-    f.input = $("input", f);
-    f.error = msg => { f.classList.toggle("p-field-error", !!msg); const h = $(".p-hint", f); h.hidden = !msg; h.textContent = msg || ""; };
-    return f;
-}
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 
 // Kata sandi tampil sekali: salin, lalu kirim hanya ke WhatsApp PIC terdaftar.
@@ -108,7 +98,7 @@ function renderUsers(content) {
     function internalModal() {
         const nama = textField("Nama", "", {placeholder: "Nama pegawai"});
         const username = textField("Username", "", {placeholder: "mis. nama.pegawai atau email", autocomplete: "off"});
-        const grid = el("div", "a-form-grid"); grid.append(nama, username);
+        const grid = el("div", "p-form-grid"); grid.append(nama, username);
         const hak = hakMatrix({}, limit, "Hak akses akun baru");
         const body = el("div", "a-section"); body.style.padding = "0";
         body.append(el("p", "", "Satu akun per orang. Hak akses diatur per menu."), grid, hak);
@@ -151,7 +141,7 @@ function renderUsers(content) {
             body.append(el("p", "", who), pic, wa);
         } else {
             nama = textField("Nama", u.nama, {disabled: readOnly}); const un = textField("Username", u.username, {disabled: true});
-            const grid = el("div", "a-form-grid"); grid.append(nama, un); body.append(grid);
+            const grid = el("div", "p-form-grid"); grid.append(nama, un); body.append(grid);
             if (u.jenis === "pegawai") {
                 hak = hakMatrix(u.hak, limit, `Hak akses ${u.username}`);
                 if (readOnly) $$("input", hak).forEach(i => { i.disabled = true; });

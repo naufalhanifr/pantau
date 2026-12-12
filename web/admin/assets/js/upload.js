@@ -173,7 +173,6 @@ function renderUpload(content, jenis) {
         for (const row of s.data) {
             const kode = String(get(row, j.key) ?? "").trim();
             if (!kode) { skipped++; continue; }
-            if (kode.toUpperCase() === "CONTOH") continue;   // baris contoh template
             if (jenis === "karyawan") rows.push(Object.fromEntries(Object.keys(m).map(f => [f, get(row, f)])));
             else rows.push({kode_bu: kode, nama_bu: get(row, "nama_bu") ?? "", peserta: get(row, "peserta"), nominal: get(row, "nominal")});
         }
@@ -244,7 +243,7 @@ function replaceLine(bulan, oldCount, newCount) {
 }
 
 // Unduh template satu bulan (bawaan bulan berjalan; tahun dari filter Tahun).
-function templateModal(jenis) {
+function templateModal(jenis, label = JENIS[jenis].label) {
     const now = new Date();
     const def = App.year === now.getFullYear() ? MONTHS[now.getMonth()] : MONTHS[0];
     const field = selectField({label: "Bulan", options: MONTHS, value: def});
@@ -255,7 +254,7 @@ function templateModal(jenis) {
         {label: "Batal", kind: "secondary"},
         {label: "Unduh", onClick: async () => {
             const bulan = $("select", field).value;
-            try { await apiDownload("/api/admin/template", {query: {jenis, bulan, tahun: App.year}}, `Template ${JENIS[jenis].label} ${bulan} ${App.year}.xlsx`); }
+            try { await apiDownload("/api/admin/template", {query: {jenis, bulan, tahun: App.year}}, `Template ${label} ${bulan} ${App.year}.xlsx`); }
             catch (e) { toast(`Gagal mengunduh template: ${e.message}`, "error"); return false; }
         }},
     ]});

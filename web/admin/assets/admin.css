@@ -57,11 +57,9 @@
 .a-hak tr:last-child td { border-bottom: 0; }
 .a-hak th { color: var(--pantau-text-secondary); font-weight: 500; font-size: var(--pantau-font-size-text-sm); }
 .a-hak .is-center { text-align: center; }
-.a-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .a-pick { max-height: 320px; overflow: auto; border: 1px solid var(--pantau-border-default); border-radius: var(--pantau-radius-md); }
 .a-pick label { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--pantau-border-default); }
 .a-pick label:last-child { border-bottom: 0; }
 .a-pick .p-control { flex: 0 0 200px; min-height: 32px; }
 .a-pick-name { flex: 1; min-width: 0; }
 .a-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-@media (max-width: 640px) { .a-form-grid { grid-template-columns: 1fr; } }

@@ -210,7 +210,8 @@ addEventListener("resize", closeMenu);
 document.addEventListener("scroll", e => { if (openMenuEl && !openMenuEl.contains(e.target)) closeMenu(); }, true);
 
 // Combobox: Select yang bisa dicari. options: [{value, label}]. Mengembalikan elemen .p-field.
-function combobox({label, options = [], value = "", placeholder = "Semua", allLabel = "Semua", onChange, id}) {
+// search(q) → Promise<options>: opsi diambil dari server saat mengetik (mis. daftar BU).
+function combobox({label, options = [], value = "", placeholder = "Semua", allLabel = "Semua", onChange, id, search}) {
     const field = document.createElement("div");
     field.className = "p-field p-combo";
     const cid = id || "cb" + Math.random().toString(36).slice(2, 8);
@@ -243,7 +244,12 @@ function combobox({label, options = [], value = "", placeholder = "Semua", allLa
             const b = e.target.closest("[data-v]"); if (!b) return;
             current = b.dataset.v; render(); closeMenu(); btn.focus(); onChange?.(current);
         });
-        input.addEventListener("input", draw);
+        const remote = debounce(async () => {
+            const q = input.value.trim();
+            try { const list2 = await search(q); if (input.value.trim() === q) { opts = list2; draw(); } } catch (e) { list.innerHTML = html`<p class="p-menu-empty">${e.message}</p>`; }
+        });
+        input.addEventListener("input", search ? remote : draw);
+        if (search) remote();
         input.addEventListener("keydown", e => { if (e.key === "ArrowDown") { e.preventDefault(); $(".p-menu-item", list)?.focus(); } });
         draw(); placeMenu(menu, btn, true); btn.setAttribute("aria-expanded", "true"); openMenuEl = menu; input.focus();
     });
@@ -269,6 +275,37 @@ function searchField({label = "Cari", placeholder, value = "", onInput, id}) {
     const input = $("input", field); input.value = value;
     if (onInput) input.addEventListener("input", debounce(() => onInput(input.value.trim())));
     return field;
+}
+
+// Isian teks/tanggal/angka dengan galat di bawahnya: f.input, f.error(pesan).
+function textField(label, value = "", {id, disabled, placeholder, autocomplete = "off", type = "text"} = {}) {
+    const fid = id || "f" + Math.random().toString(36).slice(2, 8);
+    const f = document.createElement("div");
+    f.className = "p-field";
+    f.innerHTML = html`<label class="p-label" for="${fid}">${label}</label><div class="p-control"><input id="${fid}" type="${type}" autocomplete="${autocomplete}" spellcheck="false" placeholder="${placeholder || ""}"${disabled ? raw(" disabled") : ""}></div><p class="p-hint" role="alert" hidden></p>`;
+    $("input", f).value = value ?? "";
+    f.input = $("input", f);
+    f.error = msg => { f.classList.toggle("p-field-error", !!msg); const h = $(".p-hint", f); h.hidden = !msg; h.textContent = msg || ""; };
+    return f;
+}
+function textareaField(label, value = "", {placeholder = ""} = {}) {
+    const fid = "f" + Math.random().toString(36).slice(2, 8);
+    const f = document.createElement("div");
+    f.className = "p-field";
+    f.innerHTML = html`<label class="p-label" for="${fid}">${label}</label><div class="p-control p-control-textarea"><textarea id="${fid}" rows="3" maxlength="5000" placeholder="${placeholder}"></textarea></div><p class="p-hint" role="alert" hidden></p>`;
+    f.input = $("textarea", f); f.input.value = value ?? "";
+    f.error = msg => { f.classList.toggle("p-field-error", !!msg); const h = $(".p-hint", f); h.hidden = !msg; h.textContent = msg || ""; };
+    return f;
+}
+// Pilihan radio dalam fieldset; nilai "" = belum dipilih.
+function radioField(label, options, value = "") {
+    const name = "r" + Math.random().toString(36).slice(2, 8);
+    const f = document.createElement("fieldset");
+    f.className = "p-field p-radio-group";
+    f.innerHTML = html`<legend class="p-label">${label}</legend><div class="p-radio-row">${options.map(o => html`<label class="p-check"><input type="radio" name="${name}" value="${o}"${o === value ? raw(" checked") : ""}><span>${o}</span></label>`)}</div><p class="p-hint" role="alert" hidden></p>`;
+    Object.defineProperty(f, "value", {get: () => $("input:checked", f)?.value || ""});
+    f.error = msg => { f.classList.toggle("p-field-error", !!msg); const h = $(".p-hint", f); h.hidden = !msg; h.textContent = msg || ""; };
+    return f;
 }
 
 function emptyState({title = "Tidak ada data yang cocok", desc = "", error = false, retry} = {}) {

@@ -1,0 +1,242 @@
+// Badan Usaha → Monitoring BU (tab L2, L3, SKK, Lapse), BU L2, BU L3. Data dan agregat dari server (/api/bu/*).
+const JENIS_AKTIVITAS = [
+    {value: "lapangan", label: "Pemeriksaan Lapangan"},
+    {value: "kantor", label: "Pemeriksaan Kantor"},
+    {value: "skk", label: "SKK"},
+    {value: "lapse", label: "Lapse"},
+];
+const jenisLabel = v => JENIS_AKTIVITAS.find(j => j.value === v)?.label || v;
+function kategoriBadges(k) {
+    const list = k?.length ? k : ["Lainnya"];
+    return html`<span class="p-badges">${list.map(x => html`<span class="p-badge">${x}</span>`)}</span>`;
+}
+const kategoriText = k => (k?.length ? k.join(", ") : "Lainnya");
+// Periode Dari s.d. bulan dibagi antarhalaman Badan Usaha; bawaan dari server (bulan awal-akhir data L2).
+function buPeriod(r) { return Period.get("badan", r.months || [], [r.dari, r.sampai]); }
+
+// ---------- Monitoring BU ----------
+const BU_TABS = [
+    {value: "l2", label: "L2", desc: "BU yang menunggak di bulan berjalan sampai jumlah bulan menunggaknya 24."},
+    {value: "l3", label: "L3", desc: "BU yang menunggak di tahun sebelumnya. Jumlah BU dan tunggakan memakai daftar L3 terbaru."},
+    {value: "skk", label: "SKK", desc: "BU yang diundang ke kegiatan khusus bersama kejaksaan pada rentang bulan."},
+    {value: "lapse", label: "Lapse", desc: "BU yang ditutup pada rentang bulan."},
+];
+
+function renderBuMonitoring(content, params) {
+    const list = BU_TABS.filter(t => (t.value !== "l2" || Session.can("bu_l2")) && (t.value !== "l3" || Session.can("bu_l3")));
+    let tab = list.some(t => t.value === params.tab) ? params.tab : list[0].value;
+    let from, to, data, charts = [];
+    const head = pageHead("Monitoring BU", "");
+    const body = Object.assign(document.createElement("div"), {style: "display:flex;flex-direction:column;gap:24px"});
+    content.append(head, tabs(list, tab, t => { tab = t; history.replaceState(null, "", "#/bu/monitoring?tab=" + t); draw(); }), body);
+    const cleanCharts = () => { charts.forEach(c => c.destroy()); charts = []; };
+
+    async function load() {
+        cleanCharts();
+        body.replaceChildren(metricCards([{icon: "building", label: ""}, {icon: "clipboard", label: ""}, {icon: "alert", label: ""}]));
+        try { data = await api("/api/bu/monitoring", {query: {tahun: App.year, dari: from, sampai: to}}); }
+        catch (e) { body.replaceChildren(errorState(e, load)); return; }
+        if (!from) {
+            [from, to] = buPeriod(data);
+            if (from !== data.dari || to !== data.sampai) return load();
+        }
+        if (!$(".p-page-actions", head)) {
+            head.append(periodFilter({months: data.months?.length ? data.months : MONTHS, from, to, onChange: (a, b) => { from = a; to = b; Period.set("badan", a, b); load(); }}));
+        }
+        draw();
+    }
+    function draw() {
+        if (!data) return;
+        cleanCharts();
+        const t = BU_TABS.find(x => x.value === tab), d = data[tab] || {};
+        setHeadDesc(head, t.desc);
+        const note = `Rentang ${periodShort(from, to, App.year)}`;
+        const name = `BU ${t.label}`;
+        const cards = {
+            l2: [{icon: "building-l2", label: "Jumlah BU L2", value: formatNumber(d.jumlah_bu), note},
+                {icon: "clipboard", label: "Total Aktivitas", value: formatNumber(d.total_aktivitas), note: "Aktivitas pada BU L2"},
+                {icon: "alert", tone: "warning", label: "Total Tunggakan", value: formatRupiah(d.total_tunggakan), note}],
+            l3: [{icon: "building-l3", label: "Jumlah BU L3", value: formatNumber(d.jumlah_bu), note: `Daftar L3 ${App.year}`},
+                {icon: "clipboard", label: "Total Aktivitas", value: formatNumber(d.total_aktivitas), note},
+                {icon: "alert", tone: "warning", label: "Total Tunggakan", value: formatRupiah(d.total_tunggakan), note: `Daftar L3 ${App.year}`}],
+            skk: [{icon: "building-skk", label: "Jumlah BU SKK", value: formatNumber(d.jumlah_bu), note},
+                {icon: "user-check", tone: "success", label: "Kehadiran", value: formatNumber(d.kehadiran), note: "BU SKK yang hadir"},
+                {icon: "alert", tone: "warning", label: "Total Tunggakan", value: formatRupiah(d.total_tunggakan), note}],
+            lapse: [{icon: "building-lapse", label: "Jumlah BU Lapse", value: formatNumber(d.jumlah_bu), note},
+                {icon: "alert", tone: "warning", label: "Total Tunggakan", value: formatRupiah(d.total_tunggakan), note}],
+        }[tab];
+        body.replaceChildren(metricCards(cards));
+        if (tab === "l2") {
+            const grid = Object.assign(document.createElement("div"), {className: "p-grid-2"});
+            const chart = (title, desc, key, money, color) => {
+                const canvas = document.createElement("canvas");
+                canvas.setAttribute("role", "img"); canvas.setAttribute("aria-label", title);
+                const box = Object.assign(document.createElement("div"), {className: "p-chart"});
+                const cb = Object.assign(document.createElement("div"), {className: "p-card-body"});
+                const trend = d.trend || [];
+                if (!trend.length) cb.append(emptyState({title: "Belum ada data pada periode ini", desc: "Ubah rentang bulan di atas."}));
+                else { box.append(canvas); cb.append(box); }
+                grid.append(card({title, desc, body: cb}));
+                if (trend.length) charts.push(lineChart(canvas, {labels: trend.map(r => r.bulan.slice(0, 3)), money, series: [{label: title, color, data: trend.map(r => r[key])}]}));
+            };
+            body.append(grid);
+            chart("Total BU per bulan", "Jumlah BU L2 per bulan pada rentang filter.", "jumlah_bu", false, "--pantau-chart-tagihan");
+            chart("Total Tunggakan per bulan", "Nilai tunggakan L2 per bulan pada rentang filter.", "tunggakan", true, "--pantau-chart-sisa");
+        }
+        const top = dataTable({pageSize: 5, sizes: [5], sort: "tunggakan", columns: [
+            {key: "kode_bu", label: "Kode BU", width: 120},
+            {key: "nama_bu", label: "Nama Badan Usaha", strong: true},
+            {key: "kategori", label: "Kategori", width: 130, sortable: false, render: r => kategoriBadges(r.kategori)},
+            {key: "tunggakan", label: "Total Tunggakan", num: true, width: 190, render: r => formatRupiah(r.tunggakan)},
+            {key: "aktivitas", label: "Jumlah aktivitas", num: true, width: 160, render: r => formatNumber(r.aktivitas)},
+        ], emptyTitle: "Belum ada data pada periode ini"});
+        body.append(card({title: `10 ${name} dengan Total Tunggakan Tertinggi`, desc: "Urut dari Total Tunggakan tertinggi. 5 baris per halaman.", body: top}));
+        top.setRows((d.top || []).map(r => ({...r, tunggakan: Number(r.tunggakan) || 0, aktivitas: Number(r.aktivitas) || 0})));
+    }
+    load();
+    return cleanCharts;
+}
+
+// ---------- BU L2 dan BU L3 ----------
+const BU_LEVEL = {
+    l2: {menu: "bu_l2", title: "BU L2", desc: "BU yang menunggak di bulan berjalan sampai jumlah bulan menunggaknya 24."},
+    l3: {menu: "bu_l3", title: "BU L3", desc: "BU yang menunggak di tahun sebelumnya. Filter periode hanya menyaring jumlah aktivitas."},
+};
+
+function renderBuList(level) {
+    return (content, params) => {
+        const L = BU_LEVEL[level];
+        let from, to, q = params.q || "", jenis = "", status = "";
+        const head = pageHead(L.title, L.desc);
+        const reload = () => load();
+        const filters = [
+            searchField({placeholder: "Cari nama BU atau Kode BU", value: q, onInput: v => { q = v; reload(); }}),
+            selectField({label: "Jenis aktivitas", options: JENIS_AKTIVITAS, placeholder: "Semua jenis", onChange: v => { jenis = v; reload(); }}),
+            level === "l2" && selectField({label: "Status", options: ["Belum Bayar", "Lunas"], placeholder: "Semua status", onChange: v => { status = v; reload(); }}),
+        ];
+        const canU = Session.can(L.menu, "ubah"), canH = Session.can(L.menu, "hapus");
+        const acts = r => [
+            {label: "Lihat", icon: "eye", onClick: () => buAktivitasModal(r, from, to)},
+            canU && {label: "Ubah", onClick: () => buEditModal(level, r, reload)},
+            canH && {label: "Hapus", danger: true, onClick: () => buDelete(level, r, reload)},
+        ];
+        const cols = level === "l2" ? [
+            {key: "kode_bu", label: "Kode BU", width: 110},
+            {key: "nama_bu", label: "Nama BU", strong: true},
+            {key: "bulan", label: "Bulan Tagih", width: 130},
+            {key: "sisa_piutang", label: "Tunggakan", num: true, width: 160, render: r => formatRupiah(r.sisa_piutang)},
+            {key: "status", label: "Status", width: 140, render: r => statusBadge(r.status, r.status === "Lunas" ? "success" : "warning")},
+            {key: "aktivitas", label: "Jumlah aktivitas", num: true, width: 150, render: r => formatNumber(r.aktivitas)},
+        ] : [
+            {key: "kode_bu", label: "Kode BU", width: 110},
+            {key: "nama_bu", label: "Nama BU", strong: true},
+            {key: "jml_bulan_menunggak", label: "Jml Bulan Menunggak", num: true, width: 170, render: r => formatNumber(r.jml_bulan_menunggak)},
+            {key: "sisa_piutang", label: "Tunggakan", num: true, width: 160, render: r => formatRupiah(r.sisa_piutang)},
+            {key: "status_kepatuhan", label: "Status Kepatuhan", width: 170, render: r => statusBadge(r.status_kepatuhan || "-", r.status_kepatuhan === "Selesai" ? "success" : "brand")},
+            {key: "aktivitas", label: "Jumlah aktivitas", num: true, width: 150, render: r => formatNumber(r.aktivitas)},
+        ];
+        const table = dataTable({sort: "sisa_piutang", columns: [...cols,
+            {key: "_aksi", label: "Aksi", center: true, width: 72, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))}],
+            emptyTitle: "Tidak ada BU yang cocok", emptyDesc: "Ubah rentang bulan, kata kunci, atau filter."});
+        table.setLoading();
+        content.append(head, card({title: `Daftar ${L.title}`, desc: "Pilih Lihat untuk riwayat aktivitas, Ubah BU atau Hapus BU untuk data BU.", toolbar: toolbar(filters), body: table}));
+        let seq = 0;
+        async function load() {
+            const my = ++seq;
+            table.setLoading();
+            let r;
+            try { r = await api(`/api/bu/${level}`, {query: {tahun: App.year, dari: from, sampai: to, q, jenis, status}}); }
+            catch (e) { if (my === seq) table.setError(e); return; }
+            if (my !== seq) return;
+            if (!from) {
+                [from, to] = buPeriod(r);
+                if (from !== r.dari || to !== r.sampai) return load();
+            }
+            if (!$(".p-page-actions", head)) {
+                head.append(periodFilter({months: r.months?.length ? r.months : MONTHS, from, to, onChange: (a, b) => { from = a; to = b; Period.set("badan", a, b); load(); }}));
+            }
+            table.setRows((r.rows || []).map(x => ({...x, sisa_piutang: Number(x.sisa_piutang) || 0, aktivitas: Number(x.aktivitas) || 0, jml_bulan_menunggak: Number(x.jml_bulan_menunggak) || 0})));
+        }
+        load();
+    };
+}
+
+// Modal Lihat: riwayat aktivitas BU pada periode (hanya baca).
+function buAktivitasModal(bu, from, to) {
+    const t = dataTable({pageSize: 10, sizes: [10], sort: "tanggal", columns: [
+        {key: "tanggal", label: "Tanggal", width: 140, render: r => formatDate(r.tanggal)},
+        {key: "jenis", label: "Jenis", width: 190, render: r => jenisLabel(r.jenis)},
+        {key: "hasil", label: "Hasil", width: 130, sortable: false, render: r => hasilBadge(r)},
+        {key: "catatan", label: "Catatan", sortable: false, render: r => html`<span class="p-truncate" title="${r.catatan || ""}">${r.catatan || "-"}</span>`},
+    ], emptyTitle: "Belum ada aktivitas pada periode ini"});
+    const body = document.createElement("div");
+    body.className = "p-form";
+    body.innerHTML = html`<p class="p-page-desc">${bu.kode_bu} · ${bu.nama_bu} · ${periodLabel(from, to, App.year)}</p>`;
+    body.append(t);
+    t.setLoading();
+    openModal({title: "Riwayat Aktivitas", size: "lg", body});
+    api("/api/bu/aktivitas", {query: {kode_bu: bu.kode_bu, tahun: App.year, dari: from, sampai: to}}).then(r => t.setRows(r.rows)).catch(e => t.setError(e));
+}
+// Badge hasil aktivitas; null = Belum diisi (peringatan bila tanggal sudah lewat).
+function hasilBadge(r) {
+    if (r.jenis === "lapse") return "-";
+    if (!r.hasil) return statusBadge("Belum diisi", r.perlu_diisi ? "warning" : "brand");
+    return html`<span class="p-badge ${["Ya", "Hadir"].includes(r.hasil) ? "p-badge-success" : ""}">${r.hasil}</span>`;
+}
+
+// Angka dari isian (kosong → 0); NaN bila bukan angka.
+const numVal = f => { const v = f.input.value.trim(); return v === "" ? 0 : Number(v); };
+function moneyField(label, value) { const f = textField(label, value ?? 0, {type: "number"}); f.input.min = "0"; f.input.step = "1"; f.input.inputMode = "numeric"; return f; }
+
+function buEditModal(level, r, done) {
+    const form = document.createElement("div");
+    form.className = "p-form-grid";
+    const kode = textField("Kode BU", r.kode_bu, {disabled: true});
+    const nama = textField("Nama BU", r.nama_bu);
+    const jml = textField("Jml Bulan Menunggak", r.jml_bulan_menunggak, {type: "number"}); jml.input.min = "0";
+    let f;
+    if (level === "l2") {
+        f = {total: moneyField("Total Piutang", r.total_piutang), bayar: moneyField("Jumlah Bayar", r.jumlah_bayar),
+            tgl: textField("Tanggal Bayar", r.tanggal_bayar || "", {type: "date"}), sisa: textField("Sisa Piutang", "", {disabled: true})};
+        form.append(kode, textField("Bulan Tagih", `${r.bulan} ${App.year}`, {disabled: true}), nama, jml, f.total, f.bayar, f.sisa, f.tgl);
+    } else {
+        f = {total: moneyField("Nilai Piutang per 31 Des", r.nilai_piutang), bayar: moneyField("Piutang Terbayar", r.piutang_terbayar),
+            sisa: textField("Sisa Piutang", "", {disabled: true}),
+            status: selectField({label: "Status Kepatuhan", options: ["Dalam Pemantauan", "Selesai"], value: r.status_kepatuhan || "Dalam Pemantauan"}),
+            ket: textareaField("Keterangan", r.keterangan || "")};
+        f.ket.classList.add("p-span-2");
+        form.append(kode, nama, jml, f.total, f.bayar, f.sisa, f.status, f.ket);
+    }
+    nama.classList.add("p-span-2"); if (level === "l3") kode.classList.add("p-span-2");
+    const calc = () => { const s = numVal(f.total) - numVal(f.bayar); f.sisa.input.value = isNaN(s) ? "-" : formatRupiah(Math.max(0, s)) + (level === "l2" ? (s <= 0 ? " · Lunas" : " · Belum Bayar") : ""); };
+    [f.total, f.bayar].forEach(x => x.input.addEventListener("input", calc)); calc();
+    openModal({title: `Ubah ${BU_LEVEL[level].title}`, size: "md", body: form, footer: [
+        {label: "Batal", kind: "secondary"},
+        {label: "Simpan", onClick: async () => {
+            [nama, jml, f.total, f.bayar].forEach(x => x.error(""));
+            let bad = false;
+            if (!nama.input.value.trim()) { nama.error("Nama BU wajib diisi."); bad = true; }
+            [jml, f.total, f.bayar].forEach(x => { const v = numVal(x); if (isNaN(v) || v < 0 || !Number.isInteger(v)) { x.error("Isi bilangan bulat 0 atau lebih."); bad = true; } });
+            if (!bad && numVal(f.bayar) > numVal(f.total)) { f.bayar.error(`${level === "l2" ? "Jumlah Bayar" : "Piutang Terbayar"} tidak boleh melebihi ${level === "l2" ? "Total Piutang" : "Nilai Piutang"}.`); bad = true; }
+            if (bad) return false;
+            const body = level === "l2"
+                ? {nama_bu: nama.input.value.trim(), jml_bulan_menunggak: numVal(jml), total_piutang: numVal(f.total), jumlah_bayar: numVal(f.bayar), tanggal_bayar: f.tgl.input.value || null}
+                : {nama_bu: nama.input.value.trim(), jml_bulan_menunggak: numVal(jml), nilai_piutang: numVal(f.total), piutang_terbayar: numVal(f.bayar), status_kepatuhan: $("select", f.status).value, keterangan: f.ket.input.value.trim()};
+            try { await api(`/api/bu/${level}/${r.id}`, {method: "PUT", body}); }
+            catch (e) {
+                if (e.status === 422 && /Bayar|Terbayar/.test(e.message)) f.bayar.error(e.message);
+                else toast(e.message, "error");
+                return false;
+            }
+            toast(`${r.nama_bu} disimpan.`); done();
+        }},
+    ]});
+    nama.input.focus();
+}
+
+async function buDelete(level, r, done) {
+    const where = level === "l2" ? `daftar BU L2 bulan ${r.bulan} ${App.year}` : `daftar BU L3 ${App.year}`;
+    if (!await confirmDialog({title: "Hapus BU", message: `${r.kode_bu} · ${r.nama_bu} akan dikeluarkan dari ${where}.\nRiwayat aktivitas BU ini tetap tersimpan.`, confirmText: "Hapus", tone: "danger"})) return;
+    try { await api(`/api/bu/${level}/${r.id}`, {method: "DELETE"}); toast(`${r.nama_bu} dihapus dari daftar.`); done(); }
+    catch (e) { toast(e.message, "error"); }
+}

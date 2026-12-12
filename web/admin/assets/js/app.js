@@ -12,6 +12,11 @@ Object.entries(JENIS).forEach(([jenis, j]) => {
     if (j.workspace) routes[`${jenis}/workspace`] = {title: `Workspace ${j.label}`, visible, render: c => renderWorkspace(c, jenis)};
     routes[`${jenis}/riwayat`] = {title: `Riwayat Perubahan ${j.label}`, visible, render: c => renderRiwayat(c, jenis)};
 });
+Object.entries(BU_ADMIN).forEach(([jenis, b]) => {
+    const visible = () => Session.canEdit(b.menu);
+    routes[`${jenis}/upload`] = {title: `Upload Excel ${b.label}`, visible, render: c => renderBuUpload(c, jenis)};
+    routes[`${jenis}/riwayat`] = {title: `Riwayat Perubahan ${b.label}`, visible, render: c => renderBuRiwayat(c, jenis)};
+});
 routes.users = {title: "Kelola User", visible: () => Session.canEdit("user"), render: renderUsers};
 
 App.init({
@@ -21,6 +26,8 @@ App.init({
             {label: "PPU BU", icon: "building", children: [sub("tagihan", "Tagihan"), sub("pembayaran", "Pembayaran"), sub("karyawan", "Karyawan")]},
             {label: "PPU PN", icon: "users", children: [{route: "ppu_pn/upload", label: "Upload Excel"}, {route: "ppu_pn/riwayat", label: "Riwayat Perubahan"}]},
         ]},
+        {label: "Badan Usaha", items: Object.entries(BU_ADMIN).map(([jenis, b]) => ({label: b.label, icon: `building-${b.level}`, children: [
+            {route: `${jenis}/upload`, label: "Upload Excel"}, {route: `${jenis}/riwayat`, label: "Riwayat Perubahan"}]}))},
         {label: "Pengaturan", items: [{route: "users", label: "Kelola User", icon: "user"}]},
     ],
     routes,
