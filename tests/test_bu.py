@@ -97,6 +97,8 @@ with TestClient(app) as client:
     assert missing.status_code == 422 and "Jml Bulan Menunggak" in missing.json()["detail"]
     dup = l2([["00000007", "A", "Maret", 1, 1, 0, 1, None, "", None, None], ["00000007", "A", "Maret", 1, 1, 0, 1, None, "", None, None]])
     assert dup.status_code == 422 and "duplikat" in dup.json()["detail"]
+    over = l2([["00000007", "A", "Maret", 1, 100, 200, 0, None, "", None, None]])   # bayar > total ditolak
+    assert over.status_code == 422 and "Jumlah Bayar tidak boleh melebihi Total Piutang" in over.json()["detail"], over.text
 
     # Upload L3: kolom Nilai Piutang dicocokkan dari awalannya; bulan wajib dan dicatat; juga_l2 = BU yang juga di L2.
     l3_rows = [["00000001", "PT SATU", 12, 20000, 5000, 15000, "Dalam Pemantauan", "Cicilan", "Budi"],
@@ -105,6 +107,8 @@ with TestClient(app) as client:
                                             files=xlsx(L3_HEADER, rows, title_rows=0, name="L3 Baru.xlsx"))
     assert client.post("/api/admin/bu-l3/upload", headers=root, params={"tahun": 2026}, files=xlsx(L3_HEADER, l3_rows)).status_code == 422
     assert l3([["00000001", "PT SATU", 1, 1, 0, 1, "Ditunda", "", None]]).status_code == 422
+    over = l3([["00000001", "PT SATU", 1, 100, 200, 0, "Selesai", "", None]])
+    assert over.status_code == 422 and "Nominal Piutang Terbayarkan tidak boleh melebihi" in over.json()["detail"], over.text
     preview = l3(l3_rows).json()
     assert preview["juga_l2"] == [{"kode_bu": "00000001", "nama_bu": "PT SATU"}] and len(preview["masuk"]) == 2
     assert l3(l3_rows, simpan=True).json()["written"] == 2

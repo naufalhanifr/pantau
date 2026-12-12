@@ -122,6 +122,9 @@ def read_workbook(content: Any, level: str, tahun: int) -> list[dict[str, Any]]:
                     errors.append(f"Kode Entitas harus 8 digit angka ({kode[:40]}).")
                 row = {"kode_bu": kode, "nama_bu": normalize_name(cell["nama_bu"]),
                        **{field: parse_amount(cell[field]) for field in (L2_AMOUNTS if level == "l2" else L3_AMOUNTS)}}
+                paid, total = ("jumlah_bayar", "total_piutang") if level == "l2" else ("piutang_terbayar", "nilai_piutang")
+                if (row[paid] or 0) > (row[total] or 0):
+                    errors.append(f"{columns[paid]} tidak boleh melebihi {columns[total]}.")
                 if level == "l2":
                     periode = _periode(cell["periode"], tahun)
                     if not periode:

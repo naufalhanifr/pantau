@@ -9,6 +9,7 @@ from ..config import MONTHS
 from ..db import audit, connect
 from ..services import aktivitas
 from ..services.normalize import normalize_kode
+from ..services.surat import NOMOR_SQL
 from . import check_month, year
 
 api = APIRouter(prefix="/api/aktivitas")
@@ -108,6 +109,9 @@ def update(row_id: int, body: AktivitasBody, user: dict = Depends(allow("aktivit
 @api.delete("/{row_id}")
 def delete(row_id: int, user: dict = Depends(allow("aktivitas", "hapus"))):
     with connect() as conn:
+        active = conn.execute(f"SELECT {NOMOR_SQL} AS nomor FROM surat s WHERE s.aktivitas_id = %s AND s.dibatalkan_at IS NULL", (row_id,)).fetchone()
+        if active:
+            raise HTTPException(status_code=422, detail=f"Batalkan dulu surat {active['nomor']} milik aktivitas ini.")
         row = conn.execute("DELETE FROM aktivitas WHERE id = %s RETURNING *", (row_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Aktivitas tidak ditemukan.")

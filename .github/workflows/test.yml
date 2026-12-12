@@ -21,4 +21,4 @@ jobs:
       # pg_dump/pg_restore untuk test backup; versi 16 sama dengan server di atas.
       - run: sudo apt-get update && sudo apt-get install -y postgresql-client-16
       - run: pip install -r requirements-dev.txt
-      - run: for t in test_aturan test_karyawan_tanggal test_ppu_pn test_migrasi test_http test_bu; do python -m tests.$t; done
+      - run: for t in test_aturan test_karyawan_tanggal test_ppu_pn test_migrasi test_http test_bu test_surat; do python -m tests.$t; done

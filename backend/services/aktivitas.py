@@ -6,13 +6,15 @@ from typing import Any
 from ..db import WIB
 from .bu import kategori_sql
 from .normalize import like_pattern
+from .surat import NOMOR_SQL
 
 JENIS = ("lapangan", "kantor", "skk", "lapse")
 # Isian hasil per jenis: Ditemukan (lapangan) atau Kehadiran (kantor, skk); None = "Belum diisi".
 HASIL = {"lapangan": ("Ya", "Tidak"), "kantor": ("Hadir", "Tidak hadir"), "skk": ("Hadir", "Tidak hadir"), "lapse": ()}
 JAM = re.compile(r"([01]\d|2[0-3]):(00|30)")
-# Fase B mengisi nomor dan tanggal surat aktif di sini.
-SURAT_SQL = "NULL::jsonb AS surat"
+# Surat Riktor/Riklap aktif milik aktivitas ini (modal Lihat rincian: Unduh surat).
+SURAT_SQL = (f"(SELECT jsonb_build_object('id', s.id, 'nomor', {NOMOR_SQL}, 'tanggal_surat', s.tanggal_surat) FROM surat s "
+             "WHERE s.aktivitas_id = a.id AND s.dibatalkan_at IS NULL) AS surat")
 # Lapangan/Kantor dikelompokkan per BU; SKK dan Lapse satu baris per kegiatan.
 GROUPED = ("lapangan", "kantor")
 SORT = {"tanggal": "tanggal", "kode_bu": "kode_bu", "nama_bu": "LOWER(nama_bu)", "jumlah": "jumlah"}
