@@ -287,7 +287,10 @@ def monitoring(conn: Any, params: dict[str, Any], show_l2: bool, show_l3: bool) 
     in_period = "x.tahun = %(tahun)s AND array_position(%(months)s::text[], x.bulan) BETWEEN %(dari_i)s AND %(sampai_i)s"
     count_in_period = "SELECT COUNT(*) AS n FROM aktivitas a WHERE a.tanggal >= %(mulai)s AND a.tanggal < %(akhir)s AND a.kode_bu IN "
     top_sql = lambda source: conn.execute(
-        f"SELECT t.kode_bu, t.nama_bu, t.tunggakan, {kategori_sql('t.kode_bu')}, {aktivitas_sql('t.kode_bu')} FROM ({source}) t "
+        f"SELECT t.kode_bu, t.nama_bu, t.tunggakan, {kategori_sql('t.kode_bu')}, {aktivitas_sql('t.kode_bu')}, "
+        "(SELECT jsonb_build_object('jenis', a.jenis, 'tanggal', a.tanggal) FROM aktivitas a WHERE a.kode_bu = t.kode_bu "
+        "AND a.tanggal >= %(mulai)s AND a.tanggal < %(akhir)s ORDER BY a.tanggal DESC, a.id DESC LIMIT 1) AS aktivitas_terakhir "
+        f"FROM ({source}) t "
         "ORDER BY t.tunggakan DESC, t.kode_bu LIMIT 10", p).fetchall()
     result: dict[str, Any] = {"l2": None, "l3": None}
     if show_l2:

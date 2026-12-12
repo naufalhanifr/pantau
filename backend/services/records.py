@@ -47,7 +47,7 @@ def month_rows(conn: Any, jenis: str, tahun: int, bulan: str) -> list[dict[str, 
 # Ringkasan per bulan di halaman Upload admin: awalan kunci hasil -> (tabel, kolom nominal).
 SUMMARY_SOURCES = {
     "karyawan": ("karyawan", "nominal_tagihan"), "tagihan": ("tagihan", "nominal"),
-    "bayar": ("pembayaran", "nominal"), "ppu": ("ppu_pn", "saldo"),
+    "bayar": ("pembayaran", "nominal"), "ppu": ("ppu_pn", "saldo"), "bu_l2": ("bu_l2", "sisa_piutang"),
 }
 
 

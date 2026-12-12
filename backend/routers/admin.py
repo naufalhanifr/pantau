@@ -88,10 +88,20 @@ def admin_page():
 
 @api.get("/summary")
 def summary(tahun: int = Depends(year), user: dict = Depends(current_user)):
-    if not any(f"{menu}:{aksi}" in rights(user) for menu in ("ppu_bu", "ppu_pn") for aksi in ("tambah", "ubah", "hapus")):
+    """Jumlah baris dan total per bulan, hanya untuk menu yang dikelola akun (T/U/H)."""
+    menus = {menu for menu in ("ppu_bu", "ppu_pn", "bu_l2", "bu_l3") if any(f"{menu}:{aksi}" in rights(user) for aksi in ("tambah", "ubah", "hapus"))}
+    if not menus:
         raise HTTPException(status_code=403, detail="Anda tidak punya akses ke menu ini.")
+    keys = {"bulan"} | {f"{key}_{part}" for key, menu in (("karyawan", "ppu_bu"), ("tagihan", "ppu_bu"), ("bayar", "ppu_bu"), ("ppu", "ppu_pn"),
+                                                         ("bu_l2", "bu_l2")) if menu in menus for part in ("rows", "total")}
     with connect() as conn:
-        return {"months": MONTHS, "per_bulan": records.month_summary(conn, tahun)}
+        per_bulan = [{k: v for k, v in item.items() if k in keys} for item in records.month_summary(conn, tahun)]
+        l3 = None
+        if "bu_l3" in menus:   # L3 satu daftar per tahun; bulan = bulan pencatatan upload terakhir
+            l3 = conn.execute(
+                "SELECT COUNT(*) AS rows, COALESCE(SUM(sisa_piutang), 0)::bigint AS total, (SELECT bulan FROM import_log WHERE jenis = 'bu_l3' "
+                "AND tahun = %(tahun)s ORDER BY id DESC LIMIT 1) AS bulan FROM bu_l3 WHERE tahun = %(tahun)s", {"tahun": tahun}).fetchone()
+        return {"months": MONTHS, "per_bulan": per_bulan, "bu_l3": l3}
 
 
 @api.post("/ppu-pn/upload")

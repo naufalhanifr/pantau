@@ -87,6 +87,9 @@ with TestClient(app) as client:
     assert (saved["written"], saved["deleted"]) == (2, 2)
     assert saved["masuk"] == [{"kode_bu": "00000005", "nama_bu": "PT LIMA", "bulan": "Januari", "tahun": 2026}]
     assert saved["keluar"] == [{"kode_bu": "00000002", "nama_bu": "PT DUA", "bulan": "Januari", "tahun": 2026}]
+    # Ringkasan admin: hak T/U/H BU L2 cukup, tanpa hak Lihat; hanya angka menu yang dikelola akun.
+    januari = client.get("/api/admin/summary?tahun=2026", headers=uploader).json()
+    assert januari["per_bulan"][0] == {"bulan": "Januari", "bu_l2_rows": 2, "bu_l2_total": 700} and januari["bu_l3"] is None, januari
     history = client.get("/api/admin/history?jenis=bu_l2&tahun=2026", headers=root).json()["rows"]
     assert (history[0]["action"], history[0]["bulan"], history[0]["detail"]["masuk"][0]["kode_bu"]) == ("ganti", "Januari", "00000005")
     assert history[1]["action"] == "upload" and history[1]["bulan"] == "November 2025, Januari, Februari, Desember"
@@ -113,6 +116,7 @@ with TestClient(app) as client:
     assert preview["juga_l2"] == [{"kode_bu": "00000001", "nama_bu": "PT SATU"}] and len(preview["masuk"]) == 2
     assert l3(l3_rows, simpan=True).json()["written"] == 2
     assert client.get("/api/admin/history?jenis=bu_l3&tahun=2026", headers=root).json()["rows"][0]["bulan"] == "Maret"
+    assert client.get("/api/admin/summary?tahun=2026", headers=root).json()["bu_l3"] == {"rows": 2, "total": 15000, "bulan": "Maret"}
     # Template: header aplikasi terbaca kembali; berisi baris CONTOH saja = tidak ada yang disimpan.
     for jenis, header in (("bu_l2", "Status"), ("bu_l3", "Nilai Piutang TMT 31 Desember 2025")):
         content = client.get(f"/api/admin/template?jenis={jenis}&bulan=Maret&tahun=2026", headers=root).content
@@ -182,6 +186,9 @@ with TestClient(app) as client:
     by_bu = {r["kode_bu"]: r for r in month["rows"]}
     assert month["total"] == 2 and by_bu["00000001"]["jumlah"] == 2 and by_bu["00000001"]["tanggal_terakhir"] == "2026-03-20"
     assert by_bu["00000009"]["kategori"] == [] and "id" not in by_bu["00000001"]
+    kat = lambda k: [r["kode_bu"] for r in client.get(f"/api/aktivitas?jenis=kantor&tahun=2026&bulan=Maret&kategori={k}", headers=petugas).json()["rows"]]
+    assert (kat("L2"), kat("L3"), kat("Lainnya")) == (["00000001"], ["00000001"], ["00000009"])
+    assert client.get("/api/aktivitas?jenis=kantor&tahun=2026&bulan=Maret&kategori=L4", headers=petugas).status_code == 422
     first = client.get("/api/aktivitas?jenis=kantor&tahun=2026&bulan=Maret&sort=jumlah&dir=desc&size=1", headers=petugas).json()
     assert (first["total"], [r["kode_bu"] for r in first["rows"]]) == (2, ["00000001"])
     assert client.get("/api/aktivitas?jenis=kantor&tahun=2026&bulan=Maret&sort=x", headers=petugas).status_code == 422
@@ -206,6 +213,7 @@ with TestClient(app) as client:
     assert mon["l2"]["trend"] == [{"bulan": "Januari", "jumlah_bu": 2, "tunggakan": 0}, {"bulan": "Desember", "jumlah_bu": 1, "tunggakan": 100}]
     assert [t["kode_bu"] for t in mon["l2"]["top"]][0] == "00000004"
     assert (mon["l3"]["jumlah_bu"], mon["l3"]["total_tunggakan"]) == (2, 12000) and mon["l3"]["top"][0]["kode_bu"] == "00000001"
+    assert mon["l3"]["top"][0]["aktivitas_terakhir"] == {"jenis": "kantor", "tanggal": "2026-03-20"} and mon["l3"]["top"][1]["aktivitas_terakhir"]
     assert {k: mon["skk"][k] for k in ("jumlah_bu", "kehadiran", "total_tunggakan")} == {"jumlah_bu": 1, "kehadiran": 1, "total_tunggakan": 12000}
     assert mon["lapse"]["jumlah_bu"] == 1 and "kehadiran" not in mon["lapse"]
     only_l2 = client.get("/api/bu/monitoring?tahun=2026", headers=lihat).json()

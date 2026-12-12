@@ -34,12 +34,16 @@ def _rows_sql(where: str) -> str:
     )
 
 
-def month_page(conn: Any, jenis: str, tahun: int, bulan_index: int, q: str, sort: str, desc: bool, page: int, size: int) -> dict[str, Any]:
+def month_page(conn: Any, jenis: str, tahun: int, bulan_index: int, q: str, sort: str, desc: bool, page: int, size: int,
+               kategori: str = "") -> dict[str, Any]:
     params = {"jenis": jenis, "tahun": tahun, "today": today(), "mulai": date(tahun, bulan_index, 1),
               "akhir": date(tahun + 1, 1, 1) if bulan_index == 12 else date(tahun, bulan_index + 1, 1),
-              "q": q, "like": like_pattern(q)}
+              "q": q, "like": like_pattern(q), "kategori": kategori}
     rows = _rows_sql("a.tanggal >= %(mulai)s AND a.tanggal < %(akhir)s "
                      "AND (%(q)s = '' OR a.nama_bu ILIKE %(like)s ESCAPE '\\' OR a.kode_bu ILIKE %(like)s ESCAPE '\\')")
+    # Kategori: L2/L3 = BU di daftar itu (boleh juga di daftar lain); Lainnya = tidak di keduanya.
+    rows = (f"SELECT * FROM ({rows}) k WHERE %(kategori)s = '' OR %(kategori)s = ANY(k.kategori) "
+            "OR (%(kategori)s = 'Lainnya' AND cardinality(k.kategori) = 0)")
     if jenis in GROUPED:
         source = (f"SELECT r.kode_bu, MIN(r.nama_bu) AS nama_bu, r.kategori, COUNT(*) AS jumlah, MAX(r.tanggal) AS tanggal_terakhir, "
                   f"BOOL_OR(r.perlu_diisi) AS perlu_diisi, MAX(r.tanggal) AS tanggal FROM ({rows}) r GROUP BY r.kode_bu, r.kategori")

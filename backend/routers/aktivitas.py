@@ -47,12 +47,13 @@ def _log_data(values: dict) -> dict:
 
 @api.get("")
 def month_list(jenis: Jenis, bulan: str, tahun: int = Depends(year), q: str = "", sort: str = "tanggal", dir: Literal["asc", "desc"] = "desc",
-               page: int = Query(1, ge=1), size: int = Query(10, ge=1, le=100), _: dict = Depends(allow("aktivitas"))):
+               page: int = Query(1, ge=1), size: int = Query(10, ge=1, le=100), kategori: Literal["", "L2", "L3", "Lainnya"] = "",
+               _: dict = Depends(allow("aktivitas"))):
     check_month(bulan)
     if sort not in aktivitas.SORT:
         raise HTTPException(status_code=422, detail=f"Kolom urutan tidak dikenal: {sort}")
     with connect() as conn:
-        return aktivitas.month_page(conn, jenis, tahun, MONTHS.index(bulan) + 1, q.strip(), sort, dir == "desc", page, size)
+        return aktivitas.month_page(conn, jenis, tahun, MONTHS.index(bulan) + 1, q.strip(), sort, dir == "desc", page, size, kategori)
 
 
 @api.get("/rincian")
