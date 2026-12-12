@@ -40,7 +40,7 @@ Kata sandi tidak pernah diterima lewat argumen, env, atau berkas. Akun lain dibu
 - Nama dan No. JKN dikirim lewat body POST, bukan URL, supaya tidak tercatat di log nginx. Respons `/api/*` memakai `Cache-Control: no-store`; semua respons memakai header `Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`. Pustaka (Chart.js, Tabulator, Font Awesome) di-host sendiri di `web/shared/vendor/`.
 - No. JKN peserta PPU PN (`nokapst`) disimpan hanya sebagai kunci riwayat dan tidak pernah dikirim ke browser.
 - Jalankan di balik HTTPS. Hitungan gagal login dan token yang dicabut disimpan di memori satu proses: jalankan uvicorn satu worker (seperti `run.sh` dan `pantau.service`).
-- `nginx-main.conf`, `nginx-admin.conf`, dan `pantau.service` adalah salinan config produksi (domain `*.evora-studio.com`, TLS dikelola certbot) dan tidak ikut `deploy.sh`. Setelah mengubah nginx, salin ke `/etc/nginx/sites-available/` lalu `sudo nginx -t && sudo systemctl reload nginx`.
+- `nginx-main.conf`, `nginx-admin.conf`, dan `pantau.service` adalah salinan config produksi (domain `*.evora-studio.com`, TLS dikelola certbot). `deploy.sh` memasang berkas nginx yang berbeda dengan server (`nginx -t`, dikembalikan bila gagal). nginx membatasi `/api/auth/login` dan `/api/auth/password` 10/menit per IP, dan ukuran body 1 MB. Pengecualiannya 50 MB untuk path upload dan simpan spreadsheet admin (`/api/admin/upload`, `import`, `records`, `ppu-pn/upload`, `bu-l2/upload`, `bu-l3/upload`, `surat/template`).
 - nginx domain utama wajib meneruskan IP pengunjung: `proxy_set_header Host $host;` dan `proxy_set_header X-Forwarded-For $remote_addr;`. Tanpa itu semua pengunjung terhitung satu IP dan satu orang salah ketik bisa mengunci semua orang.
 
 ### Pesan error
@@ -82,6 +82,33 @@ Checklist lain:
 
 - Sampai deploy berikutnya, backup harian produksi masih SQLite (`/etc/cron.d/pantau-backup` ke `/home/evorastudio/backup-sqlite/`, 14 hari); `deploy.sh` menimpa berkas cron itu dengan backup `pg_dump`.
 - nginx domain utama: lihat bagian Keamanan di atas dan `nginx-main.conf`, dan pastikan port 8000 tidak terbuka ke internet.
+
+### Staging (pentest, brute force, uji beban)
+
+`https://staging-pantau.evora-studio.com`: monitoring di `/`, admin di `/admin`. Isinya hanya data palsu dari `deploy/staging_data.py`, dengan volume setara produksi; database atau backup produksi tidak pernah disalin ke staging. Staging berjalan di server produksi, tetapi terpisah:
+
+- **Aplikasi**: user sistem `pantau-staging`, folder `/var/www/pantau-staging`, port 8020, unit `pantau-staging` (`deploy/pantau-staging.service`).
+  - Batas: CPU 150%, RAM 2 GB tanpa swap, 256 task, prioritas CPU/IO setengah dari produksi.
+  - Folder lain di `/var/www`, `/srv`, `/opt` dan `/home` tidak terlihat dari staging. Kodenya hanya-baca, dan aplikasi tidak bisa keluar ke internet (hanya loopback).
+- **Database**: PostgreSQL 16 di container Docker `pantau-staging-pg` (`127.0.0.1:5433`, volume `pantau-staging-pgdata`), dibatasi 1 CPU, 1 GB RAM dan 200 proses. Database produksi tidak bisa dibuka dari staging (peer auth tanpa role staging, TCP butuh kata sandi produksi).
+- **Env**: `/etc/pantau-staging.env` (root 600) berisi `PANTAU_STAGING=1` dan `PANTAU_SECRET_KEY` sendiri.
+- **nginx**: `deploy/nginx-staging.conf`, dengan log `/var/log/nginx/pantau-staging.*` dan `X-Robots-Tag: noindex`.
+  - Login dan ganti kata sandi dilonggarkan untuk uji brute force: 600/menit per IP.
+  - Seluruh domain dibatasi 300 permintaan/detik dan 512 koneksi.
+  - Batas aplikasi (10 salah sandi per IP mengunci 15 menit) sama dengan produksi.
+- **Masih berbagi dengan produksi**: kernel, disk, jaringan/bandwidth, dan proses nginx. Uji beban berat sebaiknya di luar jam kerja.
+
+Perintah, dari komputer lokal:
+
+| Perintah | Hasil |
+|---|---|
+| `deploy/staging.sh setup` | Sekali saja: user, folder, env, database, unit, sertifikat dan nginx, lalu `deploy` + `reset` |
+| `deploy/staging.sh deploy` | Kirim kode folder ini dan restart. Tanpa backup dan tanpa tes |
+| `deploy/staging.sh reset` | Database dibuat ulang, diisi data palsu baru, dan akun uji dibuat dengan kata sandi acak baru di `~/pantau-staging-akun.txt` server (600) |
+| `deploy/staging.sh stop` / `start` | Matikan atau nyalakan aplikasi dan database. Saat mati, nginx menampilkan halaman galat |
+| `deploy/staging.sh hapus` | Bongkar total: nginx, sertifikat, unit, container + volume, env, folder dan user |
+
+Generator menolak jalan bila `PANTAU_STAGING=1` tidak di-set, tabel penanda `staging_penanda` tidak ada, atau database sudah berisi data.
 
 ## Backup
 

@@ -1,0 +1,41 @@
+# /etc/systemd/system/pantau-staging.service, dipasang deploy/staging.sh. STAGING: data palsu, untuk pentest dan uji beban.
+# Dibatasi cgroup supaya uji beban tidak menghabiskan CPU/RAM produksi; folder lain di /var/www, /srv, /opt dan /home tidak terlihat.
+[Unit]
+Description=PANTAU STAGING (data palsu; pentest dan uji beban)
+After=network.target docker.service
+
+[Service]
+Type=simple
+User=pantau-staging
+Group=pantau-staging
+WorkingDirectory=/var/www/pantau-staging
+EnvironmentFile=/etc/pantau-staging.env
+Environment=HOME=/tmp
+ExecStart=/var/www/pantau-staging/.venv/bin/uvicorn backend.main:app --host 127.0.0.1 --port 8020 --no-server-header
+Restart=on-failure
+RestartSec=5
+
+CPUQuota=150%
+CPUWeight=50
+IOWeight=50
+MemoryMax=2G
+MemorySwapMax=0
+TasksMax=256
+LimitNOFILE=4096
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+TemporaryFileSystem=/var/www /srv /opt
+BindReadOnlyPaths=/var/www/pantau-staging
+# Hanya loopback (nginx, database staging di 127.0.0.1:5433): tidak bisa keluar ke internet.
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target
