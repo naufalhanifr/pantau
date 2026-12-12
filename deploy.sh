@@ -53,7 +53,7 @@ sudo -n systemd-run --uid="$user" --gid="$user" -p EnvironmentFile=/etc/pantau.e
   pg_dump --format=custom --no-owner --no-acl --dbname="$PANTAU_DATABASE_URL" --file="$file"
   chmod 600 "$file"; pg_restore --list "$file" >/dev/null
   ls -t "$dir"/pantau-sebelum-deploy-*.dump | tail -n +11 | xargs -r rm --
-  echo "Backup: $APP/$file"'
+  echo "Backup: $PWD/$file"'
 REMOTE
 
 # 4. Kirim kode. Daftar putih: hanya yang dibutuhkan aplikasi saat jalan; folder alat bantu/agent AI, test, dan dokumentasi tidak ikut.
@@ -74,7 +74,7 @@ rm -rf .agents .augment .claude .cline .codebuddy .codewhale .codex .continue .c
   .kiro .opencode .qoder .roo .trae .warp .windsurf AGENTS.md CLAUDE.md DESIGN.md README.md deploy.sh tailwind.config.js tests _backup \
   nginx-admin.conf nginx-main.conf pantau.service requirements-dev.txt
 sudo -n systemctl restart pantau
-for _ in $(seq 1 60); do curl -fsS -o /dev/null http://127.0.0.1:8000/api/health && break; sleep 1; done
+for _ in $(seq 1 60); do curl -fs -o /dev/null http://127.0.0.1:8000/api/health && break; sleep 1; done
 systemctl is-active pantau
 curl -fsS -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:8000/
 curl -fsS -o /dev/null http://127.0.0.1:8000/api/health
