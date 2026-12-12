@@ -2,13 +2,14 @@
 from tests import pg  # noqa: F401  (database uji, sebelum backend)
 
 import base64
+import os
 import time
 from types import SimpleNamespace
 
 import psycopg
 from fastapi import HTTPException
 
-from backend import auth
+from backend import auth, config
 from backend.auth import ALL_HAK, allow, current_user, hak_codes, hak_dict, hash_password, issue_token, login_user, need, session_user, verify_password
 from backend.config import LOGIN_LOCK_SECONDS, SESSION_MAX_SECONDS
 from backend.db import connect, init_db
@@ -102,6 +103,18 @@ for jenis, scope in (("bu", {}), ("skpd", {}), ("satker", {"skpd": "DINAS A"})):
         pass
 
 # Hitungan gagal yang sudah kedaluwarsa dibuang, jadi IP yang berhenti mencoba tidak menumpuk di memori.
+# Kunci login bisa diatur lewat env (staging); default 10x / 15 menit; nilai bukan bilangan bulat positif ditolak saat start.
+assert (config.LOGIN_MAX_FAILURES, config.LOGIN_LOCK_SECONDS) == (10, 900)
+os.environ.update(PANTAU_LOGIN_MAX_FAILURES=" 3 ", PANTAU_LOGIN_LOCK_SECONDS="")
+assert config.positive_int("PANTAU_LOGIN_MAX_FAILURES", 10) == 3 and config.positive_int("PANTAU_LOGIN_LOCK_SECONDS", 900) == 900
+for wrong in ("0", "-5", "1.5", "abc"):
+    os.environ["PANTAU_LOGIN_MAX_FAILURES"] = wrong
+    try:
+        config.positive_int("PANTAU_LOGIN_MAX_FAILURES", 10)
+        raise AssertionError(wrong)
+    except ValueError:
+        pass
+del os.environ["PANTAU_LOGIN_MAX_FAILURES"], os.environ["PANTAU_LOGIN_LOCK_SECONDS"]
 auth._failed_logins[("ip", "10.0.0.9")] = [time.time() - LOGIN_LOCK_SECONDS - 1]
 login_user(other_ip, "pegawai@contoh.id", "rahasia-uji")
 assert ("ip", "10.0.0.9") not in auth._failed_logins

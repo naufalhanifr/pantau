@@ -30,8 +30,21 @@ MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 MAX_UNZIPPED_BYTES = 200 * 1024 * 1024
 # Batas salah kata sandi per alamat IP dalam satu jendela waktu. Tidak terlalu ketat karena staf kantor berbagi satu IP
 # publik. Tidak ada kunci per akun: orang luar bisa sengaja mengunci akun admin dengan salah sandi berulang.
-LOGIN_MAX_FAILURES = 10
-LOGIN_LOCK_SECONDS = 15 * 60
+# Bisa diubah lewat env (staging/pentest); prod memakai default.
+
+
+def positive_int(name: str, default: int) -> int:
+    """Env bilangan bulat positif; kosong = default; nilai lain menghentikan start (salah konfigurasi tidak diam-diam diabaikan)."""
+    value = os.environ.get(name, "").strip()
+    if not value:
+        return default
+    if not value.isdigit() or int(value) < 1:
+        raise ValueError(f"{name} harus bilangan bulat positif, bukan {value!r}.")
+    return int(value)
+
+
+LOGIN_MAX_FAILURES = positive_int("PANTAU_LOGIN_MAX_FAILURES", 10)
+LOGIN_LOCK_SECONDS = positive_int("PANTAU_LOGIN_LOCK_SECONDS", 15 * 60)
 
 MONTHS = [
     "Januari", "Februari", "Maret", "April", "Mei", "Juni",
