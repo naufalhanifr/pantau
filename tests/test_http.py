@@ -21,7 +21,7 @@ from openpyxl import Workbook, load_workbook
 from fastapi import HTTPException
 from types import SimpleNamespace
 
-from backend import routers
+from backend import auth, routers
 from backend.auth import hash_password
 from backend.db import connect, init_db
 from backend.main import app
@@ -198,6 +198,15 @@ with TestClient(app) as client:
     assert client.get("/api/auth/me", headers=lim_h).status_code == 401 and client.get("/api/auth/me", headers=baru).status_code == 200
     refreshed = client.post("/api/auth/refresh", headers=baru).json()["token"]
     assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {refreshed}"}).status_code == 200
+    assert client.get("/api/auth/me", headers=baru).status_code == 401   # refresh mencabut token lama
+    # Salah kata sandi lama ikut kuota 10x per IP, lalu ganti kata sandi dan login dari IP itu sama-sama 429.
+    lim_h = {"Authorization": f"Bearer {refreshed}"}
+    auth._failed_logins.clear()
+    for _ in range(10):
+        assert client.post("/api/auth/password", headers=lim_h, json={"old": "salah-tebak", "new": "sandi-baru-9"}).status_code == 422
+    assert client.post("/api/auth/password", headers=lim_h, json={"old": "delapan8", "new": "sandi-baru-9"}).status_code == 429
+    assert client.post("/api/auth/login", json={"username": "x", "password": "y"}).status_code == 429
+    auth._failed_logins.clear()
     # Upload dibatasi ukuran dan ukuran isi zip; kata sandi tidak masuk log galat validasi.
     fake = lambda data: SimpleNamespace(file=BytesIO(data))
     try:
@@ -331,7 +340,9 @@ with TestClient(app) as client:
 
     # Perpanjang sesi: token baru untuk akun yang sama.
     fresh = client.post("/api/auth/refresh", headers=pegawai).json()["token"]
-    assert client.get("/api/karyawan/meta", headers={"Authorization": f"Bearer {fresh}"}).status_code == 200
+    assert client.get("/api/karyawan/meta", headers=pegawai).status_code == 401   # token lama dicabut
+    pegawai = {"Authorization": f"Bearer {fresh}"}
+    assert client.get("/api/karyawan/meta", headers=pegawai).status_code == 200
 
     # Template per bulan: satu sheet, baris contoh CONTOH; template yang diupload kembali tanpa diubah tidak menyimpan apa pun.
     for jenis, sheet_name, filename in (("tagihan", "Maret", "Template Tagihan Maret 2026.xlsx"), ("karyawan", "Maret", "Template Karyawan Maret 2026.xlsx"),

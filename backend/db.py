@@ -227,6 +227,17 @@ CREATE INDEX IF NOT EXISTS idx_karyawan_pembayaran_noka ON karyawan_pembayaran(n
 CREATE INDEX IF NOT EXISTS idx_karyawan_tahun_bulan_bu ON karyawan(tahun, bulan, nama_bu);
 CREATE INDEX IF NOT EXISTS idx_tagihan_tahun_bulan ON tagihan(tahun, bulan);
 CREATE INDEX IF NOT EXISTS idx_pembayaran_tahun_bulan ON pembayaran(tahun, bulan);
+-- Akun luar wajib punya lingkup. NOT VALID: baris lama tidak diperiksa (start tidak gagal), baris baru/diubah wajib lolos.
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'users_lingkup_luar') THEN
+        ALTER TABLE users ADD CONSTRAINT users_lingkup_luar CHECK (
+            (jenis <> 'bu' OR COALESCE(kode_bu, '') <> '')
+            AND (jenis NOT IN ('skpd', 'satker') OR COALESCE(skpd, '') <> '')
+            AND (jenis <> 'satker' OR COALESCE(satker, '') <> '')
+        ) NOT VALID;
+    END IF;
+END $$;
 """
 
 

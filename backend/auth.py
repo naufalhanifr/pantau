@@ -87,29 +87,38 @@ def _failures(key: tuple[str, str], now: float) -> list[float]:
 _DUMMY_HASH = hash_password("tidak-dipakai")
 
 
-def login_user(request: Request, username: str, password: str) -> dict:
-    """LOGIN_MAX_FAILURES kali salah dari satu IP mengunci login dari IP itu selama LOGIN_LOCK_SECONDS."""
-    ip = request.client.host if request.client else ""
-    name = username.strip().lower()
-    key = ("ip", ip)
+def check_lock(request: Request, name: str) -> tuple[str, str]:
+    """429 bila IP ini sudah LOGIN_MAX_FAILURES kali salah kata sandi (login atau ganti kata sandi) dalam LOGIN_LOCK_SECONDS."""
+    key = ("ip", request.client.host if request.client else "")
     now = time.time()
     with _login_lock:
         # IP yang berhenti mencoba tidak menumpuk di memori.
         for stale in [k for k, times in _failed_logins.items() if now - times[-1] >= LOGIN_LOCK_SECONDS]:
             del _failed_logins[stale]
         if len(_failures(key, now)) >= LOGIN_MAX_FAILURES:
-            log.warning("login ditolak (terkunci) user=%s ip=%s", name, ip)
+            log.warning("kata sandi ditolak (terkunci) user=%r ip=%s", name, key[1])
             raise HTTPException(status_code=429, detail="Terlalu banyak percobaan. Coba lagi dalam 15 menit.")
+    return key
+
+
+def record_failure(key: tuple[str, str], name: str) -> None:
+    now = time.time()
+    with _login_lock:
+        _failed_logins[key] = [*_failures(key, now), now]
+    log.warning("kata sandi salah user=%r ip=%s", name, key[1])
+
+
+def login_user(request: Request, username: str, password: str) -> dict:
+    name = username.strip().lower()
+    key = check_lock(request, name)
     with connect() as conn:
         user = conn.execute("SELECT * FROM users WHERE LOWER(username) = %s", (name,)).fetchone()
     if not verify_password(password, user["password_hash"] if user else _DUMMY_HASH) or not user:
-        with _login_lock:
-            _failed_logins[key] = [*_failures(key, now), now]
-        log.warning("login gagal user=%s ip=%s", name, ip)
+        record_failure(key, name)
         raise HTTPException(status_code=401, detail="Username atau kata sandi tidak sesuai.")
     if not user["aktif"]:
         raise HTTPException(status_code=403, detail="Akun dinonaktifkan. Hubungi admin PANTAU.")
-    log.info("login berhasil user=%s ip=%s", user["username"], ip)
+    log.info("login berhasil user=%r ip=%s", user["username"], key[1])
     return user
 
 
@@ -177,9 +186,15 @@ def session_user(authorization: str = Header(default="")) -> dict:
     return user
 
 
+# Lingkup data wajib per jenis akun luar; kosong = tolak (bukan melihat semua data).
+SCOPE_FIELDS = {"bu": ("kode_bu",), "skpd": ("skpd",), "satker": ("skpd", "satker")}
+
+
 def current_user(user: dict = Depends(session_user)) -> dict:
     if user["must_change_password"]:
         raise HTTPException(status_code=403, detail=CHANGE_FIRST)
+    if not all(user[field] for field in SCOPE_FIELDS.get(user["jenis"], ())):
+        raise HTTPException(status_code=403, detail="Akun ini belum punya lingkup data. Hubungi admin PANTAU.")
     return user
 
 

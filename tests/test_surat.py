@@ -91,17 +91,17 @@ else:
     print("soffice tidak ada: uji PDF sungguhan dilewati")
 
 
-def make_user(username, jenis="pegawai", hak=()):
+def make_user(username, jenis="pegawai", hak=(), kode_bu=None):
     with connect() as conn:
-        conn.execute("INSERT INTO users (username, jenis, hak, password_hash, must_change_password) VALUES (%s, %s, %s, %s, FALSE)",
-                     (username, jenis, list(hak), hash_password("sandi-uji-1")))
+        conn.execute("INSERT INTO users (username, jenis, hak, password_hash, must_change_password, kode_bu) VALUES (%s, %s, %s, %s, FALSE, %s)",
+                     (username, jenis, list(hak), hash_password("sandi-uji-1"), kode_bu))
 
 
 init_db()
 make_user("root", "superadmin")
 make_user("pembuat", hak=["surat:lihat", "surat:tambah"])
 make_user("pelihat", hak=["surat:lihat"])
-make_user("bu", "bu")
+make_user("bu", "bu", kode_bu="00000001")
 with connect() as conn:
     ids = [conn.execute("INSERT INTO aktivitas (jenis, kode_bu, nama_bu, tanggal, jam_mulai, jam_selesai) VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
                         values).fetchone()["id"] for values in (

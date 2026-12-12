@@ -5,6 +5,7 @@ import base64
 import time
 from types import SimpleNamespace
 
+import psycopg
 from fastapi import HTTPException
 
 from backend import auth
@@ -88,6 +89,17 @@ for index in range(10):
 assert status(lambda: login_user(other_ip, "00000001", "rahasia-uji")) is None
 assert status(lambda: login_user(other_ip, "pegawai@contoh.id", "rahasia-uji")) is None
 assert status(lambda: login_user(other_ip, "nonaktif", "rahasia-uji")) == 403
+
+# Akun luar tanpa lingkup ditolak (bukan melihat semua data); database juga menolak akun luar baru tanpa lingkup.
+assert status(lambda: current_user({**bu, "kode_bu": ""})) == 403
+assert status(lambda: current_user({**bu, "jenis": "satker", "skpd": "DINAS A", "satker": None})) == 403
+assert current_user(bu)["id"] == bu["id"] and current_user(pegawai)["id"] == pegawai["id"]
+for jenis, scope in (("bu", {}), ("skpd", {}), ("satker", {"skpd": "DINAS A"})):
+    try:
+        make_user(f"tanpa-lingkup-{jenis}", jenis, **scope)
+        raise AssertionError(jenis)
+    except psycopg.errors.CheckViolation:
+        pass
 
 # Hitungan gagal yang sudah kedaluwarsa dibuang, jadi IP yang berhenti mencoba tidak menumpuk di memori.
 auth._failed_logins[("ip", "10.0.0.9")] = [time.time() - LOGIN_LOCK_SECONDS - 1]

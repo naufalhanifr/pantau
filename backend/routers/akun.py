@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import (
     can_admin, current_user, hak_codes, hak_dict, issue_token, login_user, need, new_password, revoke_token, rights, session_user,
-    allow_admin, hash_password, refresh_token, verify_password,
+    allow_admin, check_lock, hash_password, record_failure, refresh_token, verify_password,
 )
 from ..db import connect, this_year
 from . import year
@@ -63,7 +63,9 @@ def login(body: LoginBody, request: Request):
 
 @auth.post("/refresh")
 def refresh(user: dict = Depends(current_user), authorization: str = Header(default="")):
-    return {"token": refresh_token(user, authorization)}
+    token = refresh_token(user, authorization)
+    revoke_token(authorization)   # token lama tidak bisa dipakai lagi setelah diperpanjang
+    return {"token": token}
 
 
 @auth.post("/logout")
@@ -79,8 +81,11 @@ def me(user: dict = Depends(session_user)):
 
 
 @auth.post("/password")
-def change_password(body: PasswordBody, user: dict = Depends(session_user)):
+def change_password(body: PasswordBody, request: Request, user: dict = Depends(session_user)):
+    # Salah kata sandi lama ikut kuota dan kunci login per IP: token curian tidak bisa dipakai menebak kata sandi.
+    key = check_lock(request, user["username"])
     if not verify_password(body.old, user["password_hash"]):
+        record_failure(key, user["username"])
         raise HTTPException(status_code=422, detail="Kata sandi lama tidak sesuai.")
     if problem := password_problem(body.new):
         raise HTTPException(status_code=422, detail=problem)
