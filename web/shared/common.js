@@ -96,6 +96,9 @@ async function apiRaw(path, {method = "GET", body, query, form} = {}) {
     const headers = {};
     if (Session.token) headers.Authorization = `Bearer ${Session.token}`;
     if (body !== undefined) headers["Content-Type"] = "application/json";
+    // Batas upload server (413): template surat .docx 10 MB, berkas lain 50 MB. Dicek dulu agar tidak menunggu upload yang pasti ditolak.
+    const maxMb = /\/surat\/template/.test(path) ? 10 : 50, tooBig = `Berkas terlalu besar (maks. ${maxMb} MB).`;
+    if (form && [...form.values()].some(v => v instanceof Blob && v.size > maxMb * 2 ** 20)) throw Object.assign(new Error(tooBig), {status: 413});
     let response;
     try {
         response = await fetch(url, {method, headers, body: form || (body !== undefined ? JSON.stringify(body) : undefined)});
@@ -104,7 +107,8 @@ async function apiRaw(path, {method = "GET", body, query, form} = {}) {
     }
     if (!response.ok) {
         const text = await response.text();
-        const err = Object.assign(new Error(pantauErrorMessage(response.status, text)), {status: response.status});
+        const msg = response.status === 413 && !/setelah dibuka/.test(text) ? tooBig : pantauErrorMessage(response.status, text);
+        const err = Object.assign(new Error(msg), {status: response.status});
         try { err.detail = JSON.parse(text)?.detail; } catch {}
         if (response.status === 401 && Session.token && !path.startsWith("/api/auth/login")) { Session.token = null; App.showLogin("Sesi berakhir. Silakan masuk kembali."); }
         if (response.status === 403 && /Ganti kata sandi/.test(err.message)) App.showPassword();
@@ -838,7 +842,7 @@ function bindPasswordForm(form, onDone, onCancel) {
         if (n !== n2) return setErr("pwNew2", "Kata sandi baru tidak sama.");
         const btn = $("button[type=submit]", form); btn.disabled = true;
         try { const r = await api("/api/auth/password", {method: "POST", body: {old: o, new: n}}); if (r?.token) Session.token = r.token; await onDone(); }
-        catch (ex) { setErr(ex.status === 401 || /lama|awal|sesuai/i.test(ex.message) ? "pwOld" : "pwNew", ex.message); }
+        catch (ex) { setErr(/tidak sesuai|awal/i.test(ex.message) ? "pwOld" : "pwNew", ex.message); }
         finally { btn.disabled = false; }
     });
     $("#pwOld", form).focus();
