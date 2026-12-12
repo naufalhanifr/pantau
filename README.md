@@ -40,7 +40,7 @@ Kata sandi tidak pernah diterima lewat argumen, env, atau berkas. Akun lain dibu
 - Nama dan No. JKN dikirim lewat body POST, bukan URL, supaya tidak tercatat di log nginx. Respons `/api/*` memakai `Cache-Control: no-store`; semua respons memakai header `Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`. Pustaka (Chart.js, Tabulator, Font Awesome) di-host sendiri di `web/shared/vendor/`.
 - No. JKN peserta PPU PN (`nokapst`) disimpan hanya sebagai kunci riwayat dan tidak pernah dikirim ke browser.
 - Jalankan di balik HTTPS. Hitungan gagal login dan token yang dicabut disimpan di memori satu proses: jalankan uvicorn satu worker (seperti `run.sh` dan `pantau.service`).
-- `nginx-admin.conf`, `nginx-main.conf`, dan `pantau.service` tidak ikut `deploy.sh` dan TIDAK sama dengan yang terpasang di produksi (domain `*.evora-studio.com`, TLS dikelola certbot): jangan disalin utuh, ubah berkas di server seperlunya. Setelah mengubah nginx, salin ke `/etc/nginx/sites-available/` lalu `sudo nginx -t && sudo systemctl reload nginx`.
+- `nginx-main.conf`, `nginx-admin.conf`, dan `pantau.service` adalah salinan config produksi (domain `*.evora-studio.com`, TLS dikelola certbot) dan tidak ikut `deploy.sh`. Setelah mengubah nginx, salin ke `/etc/nginx/sites-available/` lalu `sudo nginx -t && sudo systemctl reload nginx`.
 - nginx domain utama wajib meneruskan IP pengunjung: `proxy_set_header Host $host;` dan `proxy_set_header X-Forwarded-For $remote_addr;`. Tanpa itu semua pengunjung terhitung satu IP dan satu orang salah ketik bisa mengunci semua orang.
 
 ### Pesan error

@@ -80,8 +80,8 @@ echo "15 1 * * * root systemd-run --uid=$user --gid=$user -p EnvironmentFile=/et
 superadmin=$(sudo -n systemd-run --uid="$user" --gid="$user" -p EnvironmentFile=/etc/pantau.env --pipe --wait --quiet /bin/sh -c \
   'psql "$PANTAU_DATABASE_URL" -Atc "SELECT COUNT(*) FROM users WHERE jenis = '"'"'superadmin'"'"' AND aktif"')
 [ "$superadmin" != 0 ] || echo "PERINGATAN: belum ada superadmin. Pemilik menjalankan di server: cd $APP && sudo systemd-run --uid=$user --gid=$user -p EnvironmentFile=/etc/pantau.env -p WorkingDirectory=$APP --pty .venv/bin/python -m backend.users superadmin <username> --prompt"
-# Upload admin tanpa batas ukuran. Hanya baris ini yang diubah: config di server dikelola certbot (domain dan TLS-nya beda
-# dengan nginx-admin.conf di repo), jadi berkas repo tidak dipasang utuh. nginx -t gagal = config lama dipulihkan.
+# Upload admin tanpa batas ukuran (nginx-admin.conf di repo sudah begitu). Hanya baris ini yang diubah, karena bagian TLS
+# config server dikelola certbot. nginx -t gagal = config lama dipulihkan.
 conf=/etc/nginx/sites-available/pantau-admin
 if [ -f "$conf" ] && ! grep -q 'client_max_body_size 0;' "$conf"; then
   sudo -n cp -p "$conf" "$HOME/pantau-admin.nginx.sebelum-deploy"

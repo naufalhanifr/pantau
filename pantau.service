@@ -1,16 +1,18 @@
-# Contoh unit systemd untuk /etc/systemd/system/pantau.service. Unit di server belum pernah masuk repo: bandingkan dulu
-# sebelum memakainya. Kata sandi dan kunci sesi ada di /etc/pantau.env (hanya bisa dibaca root, dipasang dari server.env).
+# Salinan /etc/systemd/system/pantau.service di produksi. Rahasia dan env ada di /etc/pantau.env (hanya root).
 [Unit]
-Description=PANTAU
+Description=PANTAU - Monitoring Pembayaran Iuran BPJS Kesehatan KC Bekasi
 After=network.target
 
 [Service]
-User=pantau
+Type=simple
+User=evorastudio
+Group=evorastudio
 WorkingDirectory=/var/www/pantau
 EnvironmentFile=/etc/pantau.env
-# Satu worker: hitungan gagal login dan token yang dicabut ada di memori proses. 127.0.0.1: hanya bisa diakses lewat nginx.
 ExecStart=/var/www/pantau/.venv/bin/uvicorn backend.main:app --host 127.0.0.1 --port 8000 --no-server-header
 Restart=on-failure
+RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
+1:# /etc/systemd/system/pantau.service
