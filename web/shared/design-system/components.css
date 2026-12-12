@@ -208,6 +208,7 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .p-alert-success { background: var(--pantau-bg-success); border-color: var(--pantau-green-100); color: var(--pantau-text-success); }
 .p-alert-error { background: var(--pantau-bg-error); border-color: var(--pantau-red-100); color: var(--pantau-text-error); white-space: pre-line; }
 .p-alert-warning { background: var(--pantau-bg-warning); border-color: var(--pantau-amber-100); color: var(--pantau-text-warning); }
+.p-alert-list { margin: 4px 0 0; padding-left: 20px; max-height: 240px; overflow-y: auto; }
 .p-toast-host { position: fixed; right: 24px; bottom: 24px; z-index: 80; display: flex; flex-direction: column; gap: 8px; max-width: min(420px, calc(100vw - 32px)); }
 .p-toast-host .p-alert { box-shadow: var(--pantau-shadow-lg); }
 

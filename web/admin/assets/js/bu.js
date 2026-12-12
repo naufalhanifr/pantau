@@ -79,6 +79,7 @@ function renderBuUpload(content, jenis) {
         if (r.beda_tahun?.length) warn.push(`${formatNumber(r.beda_tahun.length)} baris bertahun selain ${App.year} (mis. ${r.beda_tahun.slice(0, 3).map(x => `${x.kode_bu} ${x.bulan} ${x.tahun}`).join(", ")}). Baris ini disimpan ke tahunnya sendiri.`);
         if (r[B.other]?.length) warn.push(`${formatNumber(r[B.other].length)} BU di file juga ada di daftar ${B.otherLabel} (mis. ${r[B.other].slice(0, 3).map(x => x.nama_bu).join(", ")}). Tetap bisa disimpan; BU tampil dengan dua kategori.`);
         warn.forEach(w => rv.insertAdjacentHTML("beforeend", String(html`<div class="p-alert p-alert-warning" role="status">${w}</div>`)));
+        if (r.peringatan?.length) rv.insertAdjacentHTML("beforeend", String(html`<div class="p-alert p-alert-warning" role="status"><div><p>Nilai di file berbeda dengan hitungan server. Upload tetap bisa disimpan; yang disimpan hitungan server.</p><ul class="p-alert-list">${r.peringatan.map(p => html`<li>${p}</li>`)}</ul></div></div>`));
         const lists = document.createElement("div"); lists.className = "p-grid-2";
         lists.append(card({title: `BU masuk (${r.masuk.length})`, desc: "Ada di file, belum ada di data sekarang.", body: buKodeTable(r.masuk, l2)}),
             card({title: `BU keluar (${r.keluar.length})`, desc: "Ada di data sekarang, tidak ada di file.", body: buKodeTable(r.keluar, l2)}));
