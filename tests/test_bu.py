@@ -102,6 +102,8 @@ with TestClient(app) as client:
     assert dup.status_code == 422 and "duplikat" in dup.json()["detail"]
     over = l2([["00000007", "A", "Maret", 1, 100, 200, 0, None, "", None, None]])   # bayar > total ditolak
     assert over.status_code == 422 and "Jumlah Bayar tidak boleh melebihi Total Piutang" in over.json()["detail"], over.text
+    odd = l2([["00000007", "A", "Maret", 1000, 1, 0, 1, "01/01/1900", "", None, None]])
+    assert odd.status_code == 422 and all(w in odd.json()["detail"] for w in ("tahun 2000 dan 2100", "maksimal 999")), odd.text
     blank = l2([["00000007", "   ", "Maret", 1, 1, 0, 1, None, "", None, None]])
     assert blank.status_code == 422 and "Nama BU wajib diisi" in blank.json()["detail"], blank.text
     # Sisa dan Status dihitung server seperti Ubah BU; nilai file yang beda hanya peringatan di pratinjau.
@@ -121,6 +123,8 @@ with TestClient(app) as client:
     assert over.status_code == 422 and "Nominal Piutang Terbayarkan tidak boleh melebihi" in over.json()["detail"], over.text
     beda = l3([["00000001", "PT SATU", 1, 100, 30, 0, "Selesai", "", None], ["00000002", "  ", 1, 1, 0, 1, "Selesai", "", None]])
     assert beda.status_code == 422 and "Badan Usaha wajib diisi" in beda.json()["detail"], beda.text
+    beda = l3([["00000001", "PT SATU", 1, 100, 30, 0, "Selesai", "x" * 5001, None]])
+    assert beda.status_code == 422 and "Keterangan maksimal 5000" in beda.json()["detail"], beda.text
     beda = l3([["00000001", "PT SATU", 1, 100, 30, 0, "Selesai", "", None]]).json()
     assert beda["total_tunggakan"] == 70 and beda["peringatan"][0].endswith("Sisa Piutang di file 0, dihitung 70."), beda
     preview = l3(l3_rows).json()
@@ -158,7 +162,11 @@ with TestClient(app) as client:
     assert (edited["sisa_piutang"], edited["status"], edited["kode_bu"], edited["bulan"]) == (0, "Lunas", "00000005", "Januari")
     assert client.put(f"/api/bu/l2/{row['id']}", headers=root, json={**body, "jumlah_bayar": 800}).status_code == 422
     assert client.put(f"/api/bu/l2/{row['id']}", headers=root, json={**body, "nama_bu": "   "}).status_code == 422
+    for wrong in ({"tanggal_bayar": "1900-01-25"}, {"tanggal_bayar": "9999-01-25"}, {"jml_bulan_menunggak": 1000}, {"jml_bulan_menunggak": -1}):
+        assert client.put(f"/api/bu/l2/{row['id']}", headers=root, json={**body, **wrong}).status_code == 422, wrong
     l3_id = l3_list[0]["id"]
+    assert client.put(f"/api/bu/l3/{l3_id}", headers=root, json={"nama_bu": "PT SATU", "jml_bulan_menunggak": 1, "nilai_piutang": 1,
+                                                                 "piutang_terbayar": 0, "keterangan": "x" * 5001}).status_code == 422
     edited = client.put(f"/api/bu/l3/{l3_id}", headers=root, json={"nama_bu": "PT SATU", "jml_bulan_menunggak": 12, "nilai_piutang": 20000,
                                                                    "piutang_terbayar": 8000, "status_kepatuhan": "Selesai", "keterangan": " Lunas sebagian "}).json()["row"]
     assert (edited["sisa_piutang"], edited["keterangan"]) == (12000, "Lunas sebagian")

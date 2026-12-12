@@ -102,6 +102,10 @@ def candidates(jenis: Jenis, dari: date, sampai: date, _: dict = Depends(allow("
 def create(body: BuatBody, user: dict = Depends(allow("surat", "tambah"))):
     ids = [item.aktivitas_id for item in body.items]
     urut = [item.nomor_urut for item in body.items]
+    if not 2000 <= body.tanggal_surat.year <= 2100:
+        raise HTTPException(status_code=422, detail=["Tanggal surat harus di antara tahun 2000 dan 2100."])
+    if body.batas_kirim < body.tanggal_surat:
+        raise HTTPException(status_code=422, detail=["Batas kirim tidak boleh sebelum Tanggal surat."])
     periode = surat.periode(body.tanggal_surat)
     with connect() as conn:
         _template(conn, body.jenis)

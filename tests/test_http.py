@@ -143,6 +143,8 @@ with TestClient(app) as client:
     petugas = login("petugas@contoh.id", created["password"])
     assert client.get("/api/karyawan/meta", headers=petugas).status_code == 403   # wajib ganti dulu
     assert client.post("/api/auth/password", headers=petugas, json={"old": created["password"], "new": "pendek"}).status_code == 422
+    for blank in (" " * 9, "\t \n" * 4):   # hanya spasi/whitespace
+        assert "hanya spasi" in client.post("/api/auth/password", headers=petugas, json={"old": created["password"], "new": blank}).json()["detail"]
     assert client.post("/api/auth/password", headers=petugas, json={"old": "salah", "new": "sandi-baru-1"}).status_code == 422
     changed = client.post("/api/auth/password", headers=petugas, json={"old": created["password"], "new": "sandi-baru-1"})
     assert changed.status_code == 200

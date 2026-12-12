@@ -63,7 +63,7 @@ def list_l3(tahun: int = Depends(year), dari: str = "", sampai: str = "", q: QTe
 
 class L2Body(BaseModel):
     nama_bu: str = Field(min_length=1)
-    jml_bulan_menunggak: int = Amount
+    jml_bulan_menunggak: int = Field(ge=0, le=999)
     total_piutang: int = Amount
     jumlah_bayar: int = Amount
     tanggal_bayar: date | None = None
@@ -75,7 +75,7 @@ class L3Body(BaseModel):
     nilai_piutang: int = Amount
     piutang_terbayar: int = Amount
     status_kepatuhan: str | None = None
-    keterangan: str = ""
+    keterangan: str = Field("", max_length=5000)
 
 
 def _edit(table: str, row_id: int, values: dict, user: dict) -> dict:
@@ -104,6 +104,8 @@ def _delete(table: str, row_id: int, user: dict) -> dict:
 def update_l2(row_id: int, body: L2Body, user: dict = Depends(allow("bu_l2", "ubah"))):
     if body.jumlah_bayar > body.total_piutang:
         raise HTTPException(status_code=422, detail="Jumlah Bayar tidak boleh melebihi Total Piutang.")
+    if body.tanggal_bayar and not 2000 <= body.tanggal_bayar.year <= 2100:
+        raise HTTPException(status_code=422, detail="Tanggal Bayar harus di antara tahun 2000 dan 2100.")
     sisa = body.total_piutang - body.jumlah_bayar
     return _edit("bu_l2", row_id, {**body.model_dump(), "nama_bu": normalize_name(body.nama_bu), "sisa_piutang": sisa, "status": bu.status_l2(sisa)}, user)
 

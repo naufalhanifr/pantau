@@ -189,6 +189,8 @@ with TestClient(app) as client:
     # Validasi: aktivitas bukan kantor, nomor ganda di permintaan, nomor < 1.
     bad = buat([(tiga, 1), (satu, 2), (dua, 2), (empat, 0)]).json()["detail"]
     assert any("bukan Panggilan" in e for e in bad) and any("2/V-03/0126 sudah dipakai" in e for e in bad) and any("bilangan bulat" in e for e in bad), bad
+    assert "tahun 2000" in buat([(satu, 1)], tanggal_surat="1900-01-05", batas_kirim="1900-01-20").json()["detail"][0]
+    assert "sebelum Tanggal surat" in buat([(satu, 1)], batas_kirim="2026-01-04").json()["detail"][0]
     assert all(any("1–9999" in e for e in buat([(satu, n)]).json()["detail"]) for n in (10000, 2**31, 2**70))   # dulu 500 di query
 
     # Buat 2 surat -> zip berisi PDF per BU; 1 surat -> PDF.
@@ -202,7 +204,7 @@ with TestClient(app) as client:
     riklap = client.post("/api/surat", headers=root, json={"jenis": "riklap", "tanggal_surat": "2026-01-31", "batas_kirim": "2026-02-10",
                                                           "items": [{"aktivitas_id": tiga, "nomor_urut": 12}]})
     assert riklap.status_code == 422 and "12/V-03/0126 sudah dipakai" in riklap.json()["detail"][0], riklap.text
-    one = buat([(empat, 12)], tanggal_surat="2026-02-02")
+    one = buat([(empat, 12)], tanggal_surat="2026-02-02", batas_kirim="2026-02-16")
     assert one.headers["content-type"] == "application/pdf" and "12/V-03/0226" in one.text
     # Aktivitas yang suratnya aktif tidak bisa dipilih lagi dan tidak bisa dihapus.
     assert "sudah punya surat aktif 12/V-03/0126" in buat([(satu, 20)]).json()["detail"][0]

@@ -139,8 +139,12 @@ def read_workbook(content: Any, level: str, tahun: int) -> tuple[list[dict[str, 
                     row["tahun"], row["bulan"] = periode or (tahun, "")
                     try:
                         row["tanggal_bayar"] = _date(cell["tanggal_bayar"])
+                        if row["tanggal_bayar"] and not 2000 <= row["tanggal_bayar"].year <= 2100:
+                            errors.append(f"Tanggal Bayar harus di antara tahun 2000 dan 2100 ({row['tanggal_bayar']}).")
                     except ValueError:
                         errors.append(f"Tanggal Bayar harus tanggal atau dd/mm/yyyy ({str(cell['tanggal_bayar'])[:40]}).")
+                    if row["jml_bulan_menunggak"] > 999:
+                        errors.append(f"Jml Bulan Menunggak maksimal 999 ({row['jml_bulan_menunggak']}).")
                     try:
                         status = _choice(cell["status"], STATUS_L2)
                     except ValueError:
@@ -156,6 +160,8 @@ def read_workbook(content: Any, level: str, tahun: int) -> tuple[list[dict[str, 
                     except ValueError:
                         errors.append(f"Status Kepatuhan harus Dalam Pemantauan atau Selesai ({str(cell['status_kepatuhan'])[:40]}).")
                     row["keterangan"] = str(cell["keterangan"] or "").strip()
+                    if len(row["keterangan"]) > 5000:
+                        errors.append("Keterangan maksimal 5000 karakter.")
                     unique = kode
                 if unique in seen:
                     errors.append("Kode Entitas duplikat" + (f" di bulan {row['bulan']}." if level == "l2" else "."))

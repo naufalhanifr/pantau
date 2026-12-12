@@ -16,6 +16,8 @@ MIN_PASSWORD = 8   # semua akun, termasuk superadmin (keputusan pemilik)
 def password_problem(password: str) -> str | None:
     if len(password) < MIN_PASSWORD:
         return f"Kata sandi minimal {MIN_PASSWORD} karakter."
+    if not password.strip():
+        return "Kata sandi tidak boleh hanya spasi."
     return None
 
 
