@@ -3,6 +3,7 @@
 .p-sidebar { position: sticky; top: 0; flex: none; display: flex; flex-direction: column; gap: 4px; width: var(--pantau-sidebar-width); height: 100vh; padding: 0 12px 16px; overflow-y: auto; background: var(--pantau-bg-primary); border-right: 1px solid var(--pantau-border-default); }
 .p-sidebar-brand { flex: none; display: flex; align-items: center; height: var(--pantau-topbar-height); padding: 0 12px; }
 .p-sidebar-brand img { display: block; width: 86px; height: 40px; }
+.p-sidebar-brand .p-brand-mark { display: none; width: 40px; }
 .p-nav-section { padding: 12px 12px 4px; font-size: var(--pantau-font-size-text-xs); line-height: var(--pantau-line-height-text-xs); font-weight: 600; color: var(--pantau-text-tertiary); }
 .p-nav-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 0 12px; border: 0; border-radius: var(--pantau-radius-md); background: none; color: var(--pantau-text-secondary); font-weight: 500; text-align: left; text-decoration: none; }
 .p-nav-item:hover { background: var(--pantau-bg-hover); }
@@ -10,11 +11,12 @@
 .p-nav-item > span { flex: 1; min-width: 0; }
 .p-nav-item.is-sub { padding-left: 44px; }
 .p-nav-item[data-depth="2"] { padding-left: 60px; }
-.p-nav-item[aria-current="page"] { background: var(--pantau-bg-brand); color: var(--pantau-text-on-brand); font-weight: 600; }
-.p-nav-item[aria-current="page"]:hover { background: var(--pantau-bg-brand-hover); }
-.p-nav-item[aria-current="page"] > .p-icon { color: var(--pantau-fg-on-brand); }
+/* Menu aktif (DS Nav item State=Active): latar blue/50, teks dan ikon blue/600 */
+.p-nav-item[aria-current="page"] { background: var(--pantau-bg-brand-soft); color: var(--pantau-fg-brand); font-weight: 600; }
+.p-nav-item[aria-current="page"]:hover { background: var(--pantau-bg-brand-soft-hover); }
+.p-nav-item[aria-current="page"] > .p-icon { color: var(--pantau-fg-brand); }
 /* Parent dengan sub menu aktif: teks dan ikon biru tanpa latar */
-.p-nav-group.has-active > .p-nav-item:not(.is-sub) { color: var(--pantau-text-brand); font-weight: 600; }
+.p-nav-group.has-active > .p-nav-item:not(.is-sub) { color: var(--pantau-fg-brand); font-weight: 600; }
 .p-nav-group.has-active > .p-nav-item:not(.is-sub) > .p-icon { color: var(--pantau-fg-brand); }
 .p-nav-chevron { width: 16px; height: 16px; color: var(--pantau-fg-secondary); transition: transform .15s; }
 .p-nav-group[data-open="false"] .p-nav-chevron { transform: rotate(-90deg); }
@@ -44,8 +46,17 @@
 .p-page-actions > .p-field { width: 160px; }
 .p-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
 
-/* Sidebar disembunyikan lewat tombol Menu; di layar sempit sidebar menjadi laci di atas konten. */
-.p-app.is-nav-hidden .p-sidebar { display: none; }
+/* Sidebar ciut 68px (desktop): hanya ikon, logo Mark 40x40; sub menu disembunyikan, label tetap terbaca pembaca layar. */
+@media (min-width: 1024px) {
+  .p-app.is-nav-collapsed .p-sidebar { width: 68px; overflow-x: hidden; }
+  .p-app.is-nav-collapsed .p-sidebar-brand { padding: 0 2px; }
+  .p-app.is-nav-collapsed .p-brand-full, .p-app.is-nav-collapsed .p-nav-chevron, .p-app.is-nav-collapsed .p-nav-sub { display: none; }
+  .p-app.is-nav-collapsed .p-sidebar-brand .p-brand-mark { display: block; }
+  .p-app.is-nav-collapsed .p-nav-section { height: 1px; margin: 8px 0; padding: 0; overflow: hidden; color: transparent; background: var(--pantau-border-default); }
+  .p-app.is-nav-collapsed .p-nav-item { justify-content: center; padding: 0; }
+  .p-app.is-nav-collapsed .p-nav-item > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+/* Layar sempit: sidebar menjadi laci di atas konten. */
 @media (max-width: 1023px) {
   .p-sidebar { position: fixed; left: 0; z-index: 40; box-shadow: var(--pantau-shadow-lg); }
   .p-app:not(.is-nav-open) .p-sidebar { display: none; }

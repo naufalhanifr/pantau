@@ -520,25 +520,31 @@ const App = {
                 const kids = it.children.map(c => item(c, depth + 1)).join("");
                 if (!kids) return "";
                 const open = String(!depth); // grup bersarang tertutup, dibuka otomatis bila berisi menu aktif
-                return html`<div class="p-nav-group" data-open="${open}"><button type="button" class="p-nav-item${depth ? " is-sub" : ""}" data-depth="${depth}" aria-expanded="${open}">${depth ? "" : icon(it.icon)}<span>${it.label}</span>${icon("chevron-down", "p-nav-chevron")}</button><div class="p-nav-sub">${raw(kids)}</div></div>`;
+                return html`<div class="p-nav-group" data-open="${open}"><button type="button" class="p-nav-item${depth ? " is-sub" : ""}" data-depth="${depth}" aria-expanded="${open}" title="${it.label}">${depth ? "" : icon(it.icon)}<span>${it.label}</span>${icon("chevron-down", "p-nav-chevron")}</button><div class="p-nav-sub">${raw(kids)}</div></div>`;
             }
-            return this.allowed(it.route) ? html`<a class="p-nav-item${depth ? " is-sub" : ""}" data-depth="${depth}" href="#/${it.route}" data-route="${it.route}">${depth ? "" : icon(it.icon)}<span>${it.label}</span></a>` : "";
+            return this.allowed(it.route) ? html`<a class="p-nav-item${depth ? " is-sub" : ""}" data-depth="${depth}" title="${it.label}" href="#/${it.route}" data-route="${it.route}">${depth ? "" : icon(it.icon)}<span>${it.label}</span></a>` : "";
         };
         const navHtml = this.nav.map(sec => {
             const items = sec.items.map(it => item(it, 0)).join("");
             return items ? html`${sec.label ? html`<p class="p-nav-section">${sec.label}</p>` : ""}${raw(items)}` : "";
         }).join("");
-        document.body.innerHTML = html`<a class="p-sr" href="#pContent">Lewati ke konten</a><div class="p-app"><aside class="p-sidebar" id="pSidebar" aria-label="Menu utama"><div class="p-sidebar-brand"><img src="/shared/brand/logo-full.svg" alt="Pantau${this.web === "admin" ? " Admin" : ""}" width="86" height="40"></div><nav>${raw(navHtml)}</nav></aside><div class="p-main"><header class="p-topbar"><button type="button" class="p-btn p-btn-tertiary p-topbar-toggle" aria-controls="pSidebar" aria-expanded="true">${icon("sidebar")}<span>Menu</span></button><p class="p-topbar-clock" data-clock></p><div class="p-control p-select p-topbar-year"><select aria-label="Tahun data">${(u.years?.length ? u.years : [this.year]).map(y => html`<option value="${y}">Tahun ${y}</option>`)}</select></div><span class="p-topbar-divider" aria-hidden="true"></span><button type="button" class="p-user" aria-haspopup="menu" aria-expanded="false"><span class="p-avatar" aria-hidden="true">${initials(u.nama || u.username)}</span><span class="p-user-text"><span class="p-user-name">${u.nama || u.username}</span><span class="p-user-role">${role}</span></span>${icon("chevron-down")}</button></header><main class="p-content" id="pContent" tabindex="-1"></main></div></div>`;
+        document.body.innerHTML = html`<a class="p-sr" href="#pContent">Lewati ke konten</a><div class="p-app"><aside class="p-sidebar" id="pSidebar" aria-label="Menu utama"><div class="p-sidebar-brand"><img class="p-brand-full" src="/shared/brand/logo-full.svg" alt="Pantau${this.web === "admin" ? " Admin" : ""}" width="86" height="40"><img class="p-brand-mark" src="/shared/brand/logo-mark.svg" alt="Pantau${this.web === "admin" ? " Admin" : ""}" width="40" height="40"></div><nav>${raw(navHtml)}</nav></aside><div class="p-main"><header class="p-topbar"><button type="button" class="p-btn p-btn-tertiary p-topbar-toggle" aria-controls="pSidebar" aria-expanded="true">${icon("sidebar")}<span>Menu</span></button><p class="p-topbar-clock" data-clock></p><div class="p-control p-select p-topbar-year"><select aria-label="Tahun data">${(u.years?.length ? u.years : [this.year]).map(y => html`<option value="${y}">Tahun ${y}</option>`)}</select></div><span class="p-topbar-divider" aria-hidden="true"></span><button type="button" class="p-user" aria-haspopup="menu" aria-expanded="false"><span class="p-avatar" aria-hidden="true">${initials(u.nama || u.username)}</span><span class="p-user-text"><span class="p-user-name">${u.nama || u.username}</span><span class="p-user-role">${role}</span></span>${icon("chevron-down")}</button></header><main class="p-content" id="pContent" tabindex="-1"></main></div></div>`;
         const yearSel = $(".p-topbar-year select");
         yearSel.value = this.year;
         yearSel.addEventListener("change", () => this.setYear(yearSel.value));
-        $(".p-topbar-toggle").addEventListener("click", e => {
-            const app = $(".p-app"), narrow = matchMedia("(max-width: 1023px)").matches;
-            const open = narrow ? app.classList.toggle("is-nav-open") : !app.classList.toggle("is-nav-hidden");
-            e.currentTarget.setAttribute("aria-expanded", String(open));
+        // Tombol Menu: desktop = sidebar ciut 68px/lebar (disimpan), layar sempit = laci.
+        const app = $(".p-app"), toggle = $(".p-topbar-toggle"), narrow = () => matchMedia("(max-width: 1023px)").matches;
+        const setCollapsed = c => { app.classList.toggle("is-nav-collapsed", c); localStorage.setItem("pantau.nav.collapsed", c ? "1" : ""); toggle.setAttribute("aria-expanded", String(!c)); };
+        app.classList.toggle("is-nav-collapsed", localStorage.getItem("pantau.nav.collapsed") === "1");
+        toggle.setAttribute("aria-expanded", String(narrow() ? false : !app.classList.contains("is-nav-collapsed")));
+        toggle.addEventListener("click", () => {
+            if (narrow()) toggle.setAttribute("aria-expanded", String(app.classList.toggle("is-nav-open")));
+            else setCollapsed(!app.classList.contains("is-nav-collapsed"));
         });
         $$(".p-nav-group > .p-nav-item").forEach(b => b.addEventListener("click", () => {
-            const g = b.parentElement, open = g.dataset.open !== "true";
+            const g = b.parentElement;
+            if (!narrow() && app.classList.contains("is-nav-collapsed")) { setCollapsed(false); g.dataset.open = "true"; b.setAttribute("aria-expanded", "true"); return; }
+            const open = g.dataset.open !== "true";
             g.dataset.open = String(open); b.setAttribute("aria-expanded", String(open));
         }));
         $(".p-user").addEventListener("click", e => openMenu(e.currentTarget, [
