@@ -14,7 +14,7 @@ from ..services.backup import backup_db
 from ..services.excel import build_template, parse_workbook
 from ..services.normalize import ExcelError
 from ..templating import render_page
-from . import check_month, year
+from . import check_month, read_upload, year
 
 router = APIRouter()
 api = APIRouter(prefix="/api/admin")
@@ -71,7 +71,7 @@ def _read_excel(file: UploadFile, parse: Callable[[bytes], Any]) -> Any:
     # Sengaja dipanggil dari endpoint sync: parsing Excel berat CPU dan akan membekukan event loop (semua pengguna) jika async.
     if not (file.filename or "").lower().endswith((".xlsx", ".xlsm")):
         raise HTTPException(status_code=422, detail="Format file harus .xlsx atau .xlsm.")
-    content = file.file.read()  # tanpa batas ukuran: hanya admin yang bisa upload
+    content = read_upload(file)
     try:
         return parse(content)
     except ExcelError as error:

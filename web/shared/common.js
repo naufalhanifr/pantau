@@ -837,7 +837,7 @@ function bindPasswordForm(form, onDone, onCancel) {
         if (n === o) return setErr("pwNew", "Kata sandi baru harus berbeda dari kata sandi saat ini.");
         if (n !== n2) return setErr("pwNew2", "Kata sandi baru tidak sama.");
         const btn = $("button[type=submit]", form); btn.disabled = true;
-        try { await api("/api/auth/password", {method: "POST", body: {old: o, new: n}}); await onDone(); }
+        try { const r = await api("/api/auth/password", {method: "POST", body: {old: o, new: n}}); if (r?.token) Session.token = r.token; await onDone(); }
         catch (ex) { setErr(ex.status === 401 || /lama|awal|sesuai/i.test(ex.message) ? "pwOld" : "pwNew", ex.message); }
         finally { btn.disabled = false; }
     });

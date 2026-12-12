@@ -11,6 +11,7 @@ from ..auth import allow, allow_admin
 from ..db import WIB, connect
 from ..services import surat
 from ..services.surat import NOMOR_SQL, SuratError
+from . import read_upload
 
 api = APIRouter(prefix="/api/surat")
 admin = APIRouter(prefix="/api/admin/surat")
@@ -202,7 +203,7 @@ def template_upload(jenis: Jenis, file: UploadFile = File(...), user: dict = Dep
     name = file.filename or ""
     if not name.lower().endswith(".docx"):
         raise HTTPException(status_code=422, detail="Format file harus .docx.")
-    content = file.file.read()  # tanpa batas ukuran: hanya pemegang hak Ubah surat yang bisa upload
+    content = read_upload(file, 10 * 2 ** 20)
     try:
         found = surat.scan(content)
     except (SuratError, UnicodeDecodeError) as error:

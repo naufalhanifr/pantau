@@ -11,11 +11,13 @@ import sys
 from .auth import hash_password, new_password
 
 MIN_PASSWORD = 8
+MIN_PASSWORD_ADMIN = 12   # akun yang bisa membuka admin-pantau (hak Tambah/Ubah/Hapus) dan superadmin
 
 
-def password_problem(password: str) -> str | None:
-    if len(password) < MIN_PASSWORD:
-        return f"Kata sandi minimal {MIN_PASSWORD} karakter."
+def password_problem(password: str, admin: bool = False) -> str | None:
+    minimum = MIN_PASSWORD_ADMIN if admin else MIN_PASSWORD
+    if len(password) < minimum:
+        return f"Kata sandi minimal {minimum} karakter."
     return None
 
 
@@ -48,7 +50,7 @@ if __name__ == "__main__":
         password = getpass.getpass("Kata sandi: ")
         if getpass.getpass("Ulangi kata sandi: ") != password:
             sys.exit("Kata sandi tidak sama; akun tidak diubah.")
-        if problem := password_problem(password):
+        if problem := password_problem(password, admin=True):
             sys.exit(problem)
     else:
         password = new_password()

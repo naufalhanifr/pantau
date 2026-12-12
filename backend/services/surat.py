@@ -26,6 +26,10 @@ _TEXT = re.compile(r"(<w:t(?:\s[^>]*)?>)([^<]*)</w:t>")
 _PLACEHOLDER = re.compile(r"\{(" + "|".join(ISIAN) + r")\}")
 _ANY = re.compile(r"\{([^{}\s]{1,40})\}")
 _PART = re.compile(r"word/(document|header\d*|footer\d*)\.xml")
+# Tautan ke sumber luar (gambar, file, templat) dan field yang menarik isi dari luar dibuat LibreOffice saat mengubah ke PDF:
+# template yang memuatnya ditolak, supaya PDF tidak bisa dipakai membaca file server atau alamat jaringan internal.
+_EXTERNAL = re.compile(rb"<Relationship\b[^>]*TargetMode=[\"']External[\"'][^>]*>")
+_FIELD = re.compile(rb"(?:<w:instrText[^>]*>|w:instr=\")[^<\"]*\b(?:INCLUDETEXT|INCLUDEPICTURE|LINK|DDE|DDEAUTO|IMPORT|AUTOTEXT)\b")
 
 
 class SuratError(Exception):
@@ -88,9 +92,14 @@ def _parts(content: bytes) -> zipfile.ZipFile:
     try:
         book = zipfile.ZipFile(BytesIO(content))
         book.getinfo("word/document.xml")
-        return book
     except (zipfile.BadZipFile, KeyError):
         raise SuratError("File harus .docx Word yang tidak rusak.")
+    for name in book.namelist():
+        if name.endswith(".rels") and any(b"/hyperlink" not in link[0] for link in _EXTERNAL.finditer(book.read(name))):
+            raise SuratError("Template memuat tautan ke gambar atau berkas di luar dokumen. Hapus tautannya (sisipkan gambar langsung), lalu unggah lagi.")
+        if _PART.fullmatch(name) and _FIELD.search(book.read(name)):
+            raise SuratError("Template memakai field INCLUDETEXT, INCLUDEPICTURE, atau LINK yang menarik isi dari luar. Hapus field itu, lalu unggah lagi.")
+    return book
 
 
 def fill(content: bytes, data: dict[str, str]) -> bytes:

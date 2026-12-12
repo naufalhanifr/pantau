@@ -52,6 +52,31 @@ body = text(filled)
 assert '<w:rPr><w:b/></w:rPr><w:t xml:space="preserve">Nomor: 12/V-03/0126</w:t>' in body, body
 assert "<w:tab/>" in body and "05 Januari 2026" in body and "PT A &amp; B &lt;C&gt; 10.00 - 12.00{salah}" in body, body
 assert "00000001" in text(filled, "word/header1.xml")
+# Template dengan tautan luar (gambar/berkas) atau field penarik isi ditolak; hyperlink biasa boleh.
+rels = lambda link, target: (f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/{link}" '
+                             f'Target="{target}" TargetMode="External"/></Relationships>')
+
+
+def with_part(content: bytes, name: str, data: str) -> bytes:
+    out = BytesIO()
+    with zipfile.ZipFile(BytesIO(content)) as source, zipfile.ZipFile(out, "w") as target:
+        for info in source.infolist():
+            target.writestr(info, source.read(info))
+        target.writestr(name, data)
+    return out.getvalue()
+
+
+def rejected(content: bytes) -> bool:
+    try:
+        surat.scan(content)
+    except surat.SuratError:
+        return True
+    return False
+
+
+external = with_part(template, "word/_rels/document.xml.rels", rels("image", "file:///etc/hostname"))
+included = docx('<w:p><w:r><w:instrText xml:space="preserve"> INCLUDETEXT "file:///etc/hostname" </w:instrText></w:r></w:p>')
+assert rejected(external) and rejected(included) and not rejected(with_part(template, "word/_rels/document.xml.rels", rels("hyperlink", "https://contoh.id")))
 assert surat.scan(template) == {"isian": ["nomor", "tanggal_surat", "kode_bu", "nama_bu", "waktu"], "tidak_dikenal": ["salah"]}
 assert surat.file_name({**row, "nama_bu": 'PT "X"/Y'}) == "12. Panggilan Pemeriksaan Kantor_PT  X  Y.pdf"
 
@@ -105,7 +130,7 @@ with TestClient(app) as client:
     upload = lambda content, headers=root, name="Riktor.docx": client.put("/api/admin/surat/template?jenis=riktor", headers=headers,
                                                                         files={"file": (name, content, surat.DOCX)})
     assert upload(template, pembuat).status_code == 403
-    assert upload(b"bukan zip").status_code == 422 and upload(template, name="r.pdf").status_code == 422
+    assert upload(b"bukan zip").status_code == 422 and upload(template, name="r.pdf").status_code == 422 and upload(external).status_code == 422
     saved = upload(template).json()
     assert saved["tidak_dikenal"] == ["salah"] and "nomor" in saved["isian"], saved
     assert client.get("/api/surat/template?jenis=riktor", headers=pelihat).json()["nama_file"] == "Riktor.docx"

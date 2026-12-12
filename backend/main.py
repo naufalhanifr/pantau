@@ -20,10 +20,10 @@ from .templating import render_error
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("pantau")
 
-# Skrip inline (atribut onclick) masih dipakai halaman, jadi 'unsafe-inline' tetap perlu. Kebijakan ini membatasi ke mana
-# data bisa dikirim dan dari mana skrip dimuat: semua pustaka di-host sendiri di /shared/vendor.
+# Skrip hanya dari file sendiri (tanpa skrip inline): semua pustaka di-host sendiri di /shared/vendor. 'unsafe-inline' hanya
+# untuk gaya karena komponen UI memakai atribut style. Kebijakan ini juga membatasi ke mana data bisa dikirim.
 CSP = (
-    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
     "font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 )
 
@@ -103,7 +103,8 @@ async def http_error(request: Request, exc: StarletteHTTPException):
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
-    log.info("Permintaan tidak valid %s: %s", request.url.path, exc.errors())
+    # Hanya lokasi dan jenis galat: "input" berisi isi permintaan (kata sandi, data peserta) dan tidak boleh masuk log.
+    log.info("Permintaan tidak valid %s: %s", request.url.path, [(error["loc"], error["type"]) for error in exc.errors()])
     return error_response(request, 422)
 
 

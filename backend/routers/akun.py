@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import (
     can_admin, current_user, hak_codes, hak_dict, issue_token, login_user, need, new_password, revoke_token, rights, session_user,
-    allow_admin, hash_password, verify_password,
+    allow_admin, hash_password, refresh_token, verify_password,
 )
 from ..db import connect, this_year
 from . import year
@@ -58,12 +58,12 @@ def login(body: LoginBody, request: Request):
     if body.web == "admin" and not can_admin(user):
         raise HTTPException(status_code=403, detail="Akun ini tidak punya akses ke admin PANTAU.")
     with connect() as conn:
-        return {"token": issue_token(user["id"]), "must_change_password": user["must_change_password"], "user": profile(conn, user)}
+        return {"token": issue_token(user), "must_change_password": user["must_change_password"], "user": profile(conn, user)}
 
 
 @auth.post("/refresh")
-def refresh(user: dict = Depends(current_user)):
-    return {"token": issue_token(user["id"])}
+def refresh(user: dict = Depends(current_user), authorization: str = Header(default="")):
+    return {"token": refresh_token(user, authorization)}
 
 
 @auth.post("/logout")
@@ -82,13 +82,15 @@ def me(user: dict = Depends(session_user)):
 def change_password(body: PasswordBody, user: dict = Depends(session_user)):
     if not verify_password(body.old, user["password_hash"]):
         raise HTTPException(status_code=422, detail="Kata sandi lama tidak sesuai.")
-    if problem := password_problem(body.new):
+    if problem := password_problem(body.new, admin=can_admin(user)):
         raise HTTPException(status_code=422, detail=problem)
     if body.new == body.old:
         raise HTTPException(status_code=422, detail="Kata sandi baru harus berbeda dari yang lama.")
+    new_hash = hash_password(body.new)
     with connect() as conn:
-        conn.execute("UPDATE users SET password_hash = %s, must_change_password = FALSE WHERE id = %s", (hash_password(body.new), user["id"]))
-    return {"ok": True}
+        conn.execute("UPDATE users SET password_hash = %s, must_change_password = FALSE WHERE id = %s", (new_hash, user["id"]))
+    # Token lama mati bersama kata sandi lamanya (cap sandi di token); sesi ini langsung dapat token baru.
+    return {"ok": True, "token": issue_token({**user, "password_hash": new_hash})}
 
 
 # Kelola User (admin-pantau).
@@ -181,10 +183,12 @@ def create_user(body: UserBody, actor: dict = Depends(current_user)):
     _grantable(actor, codes)
     if body.batas_hak is not None and actor["jenis"] != "superadmin":
         raise HTTPException(status_code=403, detail="Batas hak hanya bisa diatur superadmin.")
+    # Akun buatan pengelola mewarisi batasnya; tanpa ini akun baru tanpa batas bisa memberi dirinya semua hak.
+    batas = actor["batas_hak"] if actor["jenis"] != "superadmin" else None if body.batas_hak is None else hak_codes(body.batas_hak)
     password = new_password()
     row = {
         "username": username, "nama": normalize_name(body.nama), "jenis": "pegawai", "kode_bu": None, "skpd": None, "satker": None,
-        "pic_nama": None, "pic_wa": None, "hak": codes, "batas_hak": None if body.batas_hak is None else hak_codes(body.batas_hak),
+        "pic_nama": None, "pic_wa": None, "hak": codes, "batas_hak": batas,
         "password_hash": hash_password(password),
     }
     with connect() as conn:
@@ -237,6 +241,9 @@ def _target(conn, user_id: int, actor: dict) -> dict:
         raise HTTPException(status_code=404, detail="Akun tidak ditemukan.")
     if target["jenis"] == "superadmin" and actor["jenis"] != "superadmin":
         raise HTTPException(status_code=403, detail="Akun superadmin hanya bisa diubah superadmin.")
+    # Pengelola dengan batas tidak boleh mengubah atau mereset akun pegawai yang haknya di luar batasnya (itu jalan pintas mengambil hak).
+    if target["jenis"] == "pegawai":
+        _grantable(actor, sorted(rights(target)))
     return target
 
 

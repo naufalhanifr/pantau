@@ -5,6 +5,7 @@ from tests import pg  # noqa: F401  (database uji, sebelum backend)
 import os
 import subprocess
 import tempfile
+import zipfile
 from io import BytesIO
 from pathlib import Path
 
@@ -17,6 +18,10 @@ import psycopg
 from fastapi.testclient import TestClient
 from openpyxl import Workbook, load_workbook
 
+from fastapi import HTTPException
+from types import SimpleNamespace
+
+from backend import routers
 from backend.auth import hash_password
 from backend.db import connect, init_db
 from backend.main import app
@@ -138,7 +143,10 @@ with TestClient(app) as client:
     assert client.get("/api/karyawan/meta", headers=petugas).status_code == 403   # wajib ganti dulu
     assert client.post("/api/auth/password", headers=petugas, json={"old": created["password"], "new": "pendek"}).status_code == 422
     assert client.post("/api/auth/password", headers=petugas, json={"old": "salah", "new": "sandi-baru-1"}).status_code == 422
-    assert client.post("/api/auth/password", headers=petugas, json={"old": created["password"], "new": "sandi-baru-1"}).status_code == 200
+    changed = client.post("/api/auth/password", headers=petugas, json={"old": created["password"], "new": "sandi-baru-1"})
+    assert changed.status_code == 200
+    assert client.get("/api/karyawan/meta", headers=petugas).status_code == 401   # token lama mati bersama kata sandi lamanya
+    petugas = {"Authorization": f"Bearer {changed.json()['token']}"}
     assert client.get("/api/karyawan/meta", headers=petugas).status_code == 200
     user_id = created["user"]["id"]
     # Superadmin memberi hak Kelola User dalam batas; pengelola itu tidak bisa memberi hak di luar batas atau mengubah superadmin.
@@ -164,6 +172,50 @@ with TestClient(app) as client:
     assert [a["username"] for a in made] == ["00000002", "00000003"] and all(len(a["password"]) >= 12 for a in made)
     assert client.post("/api/auth/login", json={"username": "00000002", "password": made[0]["password"]}).json()["must_change_password"]
     assert client.put(f"/api/admin/users/{root_id}", headers=root, json={"hak": {"ppu_bu": {"lihat": True}}}).status_code == 422   # hak hanya untuk pegawai
+
+    # Pengelola berbatas: akun buatannya mewarisi batas, dan pegawai di luar batasnya tidak bisa diubah atau direset (jalan pintas mengambil hak).
+    def activate(username, temp, new="sandi-baru-123"):
+        first = client.post("/api/auth/login", json={"username": username, "password": temp, "web": "admin"}).json()
+        changed = client.post("/api/auth/password", headers={"Authorization": f"Bearer {first['token']}"}, json={"old": temp, "new": new})
+        assert changed.status_code == 200, changed.text
+        return {"Authorization": f"Bearer {changed.json()['token']}"}
+    batas = {"ppu_bu": {"lihat": True}, "user": {"tambah": True, "ubah": True}}
+    lim = client.post("/api/admin/users", headers=root, json={"username": "lim@contoh.id", "hak": batas, "batas_hak": batas}).json()
+    lim_h = activate("lim@contoh.id", lim["password"])
+    anak = client.post("/api/admin/users", headers=lim_h, json={"username": "anak@contoh.id", "hak": {"user": {"tambah": True, "ubah": True}}}).json()
+    assert anak["user"]["batas_hak"] == lim["user"]["batas_hak"]   # mewarisi batas pembuatnya
+    anak_h = activate("anak@contoh.id", anak["password"])
+    assert client.put(f"/api/admin/users/{anak['user']['id']}", headers=anak_h, json={"hak": {"surat": {"hapus": True}}}).status_code == 403
+    kuat = client.post("/api/admin/users", headers=root, json={"username": "kuat@contoh.id", "hak": {"surat": {"hapus": True}}}).json()["user"]["id"]
+    assert client.post(f"/api/admin/users/{kuat}/reset", headers=lim_h).status_code == 403
+    assert client.put(f"/api/admin/users/{kuat}", headers=lim_h, json={"aktif": False}).status_code == 403
+    assert client.post(f"/api/admin/users/{anak['user']['id']}/reset", headers=lim_h).status_code == 200   # di dalam batas
+    assert client.get("/api/auth/me", headers=anak_h).status_code == 401   # reset mematikan token lama
+    # Ganti kata sandi: akun admin minimal 12 karakter, token lama mati, token baru langsung dipakai, refresh berjalan.
+    assert client.post("/api/auth/password", headers=lim_h, json={"old": "sandi-baru-123", "new": "sebelas-11x"}).status_code == 422
+    ganti = client.post("/api/auth/password", headers=lim_h, json={"old": "sandi-baru-123", "new": "sandi-ketiga-45"})
+    baru = {"Authorization": f"Bearer {ganti.json()['token']}"}
+    assert client.get("/api/auth/me", headers=lim_h).status_code == 401 and client.get("/api/auth/me", headers=baru).status_code == 200
+    refreshed = client.post("/api/auth/refresh", headers=baru).json()["token"]
+    assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {refreshed}"}).status_code == 200
+    # Upload dibatasi ukuran dan ukuran isi zip; kata sandi tidak masuk log galat validasi.
+    fake = lambda data: SimpleNamespace(file=BytesIO(data))
+    try:
+        routers.read_upload(fake(b"x" * 11), 10)
+        raise AssertionError("harus 413")
+    except HTTPException as error:
+        assert error.status_code == 413
+    bomb = BytesIO()
+    with zipfile.ZipFile(bomb, "w", zipfile.ZIP_DEFLATED) as book:
+        book.writestr("a.xml", b"0" * 5000)
+    routers.MAX_UNZIPPED_BYTES = 1000
+    try:
+        routers.read_upload(fake(bomb.getvalue()))
+        raise AssertionError("harus 413")
+    except HTTPException as error:
+        assert error.status_code == 413
+    routers.MAX_UNZIPPED_BYTES = 200 * 1024 * 1024
+    assert "unsafe-inline" not in client.get("/").headers["content-security-policy"].split("style-src")[0]
 
     # Nilai rusak ditolak utuh: tidak ada baris yang tersimpan.
     def upload_status(rows, jenis="tagihan", bulan="Februari"):

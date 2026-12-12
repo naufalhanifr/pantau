@@ -1,4 +1,4 @@
-"""Aturan berisiko: token, kunci login per IP dan per akun, hak, parsing nominal, status bayar. Jalankan: .venv/bin/python -m tests.test_aturan"""
+"""Aturan berisiko: token, kunci login per IP, hak, parsing nominal, status bayar. Jalankan: .venv/bin/python -m tests.test_aturan"""
 from tests import pg  # noqa: F401  (database uji, sebelum backend)
 
 import base64
@@ -9,7 +9,7 @@ from fastapi import HTTPException
 
 from backend import auth
 from backend.auth import ALL_HAK, allow, current_user, hak_codes, hak_dict, hash_password, issue_token, login_user, need, session_user, verify_password
-from backend.config import LOGIN_LOCK_SECONDS
+from backend.config import LOGIN_LOCK_SECONDS, SESSION_MAX_SECONDS
 from backend.db import connect, init_db
 from backend.services.karyawan import _insert, employee_page, pay_summary
 from backend.services.normalize import amount_error, parse_amount, parse_number
@@ -47,14 +47,23 @@ nonaktif = make_user("nonaktif")
 conn.execute("UPDATE users SET aktif = FALSE WHERE id = %s", (nonaktif["id"],))
 
 # Token hanya berlaku sampai kedaluwarsa, untuk akun aktif, dan tidak bisa dipalsukan.
-assert session_user(f"Bearer {issue_token(pegawai['id'])}")["username"] == "pegawai@contoh.id"
-assert status(lambda: session_user(f"Bearer {issue_token(pegawai['id'], ttl=-1)}")) == 401
-assert status(lambda: session_user(f"Bearer {issue_token(nonaktif['id'])}")) == 401
+assert session_user(f"Bearer {issue_token(pegawai)}")["username"] == "pegawai@contoh.id"
+assert status(lambda: session_user(f"Bearer {issue_token(pegawai, ttl=-1)}")) == 401
+assert status(lambda: session_user(f"Bearer {issue_token(nonaktif)}")) == 401
 assert status(lambda: session_user("Bearer bukan-token")) == 401
-forged = base64.urlsafe_b64encode(f"u{pegawai['id']}:9999999999:abc:é".encode()).decode()   # signature non-ASCII: 401, bukan 500
+forged = base64.urlsafe_b64encode(f"u{pegawai['id']}:9999999999:abc:1:xx:é".encode()).decode()   # signature non-ASCII: 401, bukan 500
 assert status(lambda: session_user(f"Bearer {forged}")) == 401
+# Ganti atau reset kata sandi mematikan token lama akun itu (cap sandi di token).
+lama = issue_token(pegawai)
+conn.execute("UPDATE users SET password_hash = %s WHERE id = %s", (hash_password("sandi-lain-1"), pegawai["id"]))
+assert status(lambda: session_user(f"Bearer {lama}")) == 401
+conn.execute("UPDATE users SET password_hash = %s WHERE id = %s", (pegawai["password_hash"], pegawai["id"]))
+# Refresh tidak melewati batas mutlak sesi sejak login: sisa umur token tidak bertambah, dan lewat batas = ditolak.
+hampir = issue_token(pegawai, born=int(time.time()) - SESSION_MAX_SECONDS + 60)
+assert int(auth._parse(auth.refresh_token(pegawai, f"Bearer {hampir}"))[1]) <= time.time() + 61
+assert status(lambda: session_user(f"Bearer {issue_token(pegawai, born=int(time.time()) - SESSION_MAX_SECONDS - 10)}")) == 401
 # Wajib ganti kata sandi: hanya sesi (me/password/logout) yang jalan.
-assert status(lambda: current_user(session_user(f"Bearer {issue_token(baru['id'])}"))) == 403
+assert status(lambda: current_user(session_user(f"Bearer {issue_token(baru)}"))) == 403
 
 # Hak: pegawai sesuai daftarnya, akun luar tetap segmennya, superadmin semua.
 assert status(lambda: allow("ppu_bu")(pegawai)) is None and status(lambda: allow("ppu_pn")(pegawai)) == 403
@@ -72,11 +81,11 @@ for _ in range(10):
     assert status(lambda: login_user(request, "tidak-ada", "salah")) == 401
 assert status(lambda: login_user(request, "pegawai@contoh.id", "rahasia-uji")) == 429
 assert login_user(other_ip, "PEGAWAI@contoh.id", "rahasia-uji")["id"] == pegawai["id"]   # username tanpa beda huruf
-# 10x salah untuk satu akun dari IP berbeda: akun itu terkunci, akun lain tidak.
+# 10x salah untuk satu akun dari IP berbeda tidak mengunci akun itu: orang luar tidak bisa mengunci admin.
 auth._failed_logins.clear()
 for index in range(10):
     assert status(lambda: login_user(SimpleNamespace(client=SimpleNamespace(host=f"10.1.0.{index}")), "00000001", "salah")) == 401
-assert status(lambda: login_user(other_ip, "00000001", "rahasia-uji")) == 429
+assert status(lambda: login_user(other_ip, "00000001", "rahasia-uji")) is None
 assert status(lambda: login_user(other_ip, "pegawai@contoh.id", "rahasia-uji")) is None
 assert status(lambda: login_user(other_ip, "nonaktif", "rahasia-uji")) == 403
 

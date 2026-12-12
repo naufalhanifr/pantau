@@ -8,7 +8,7 @@ import time
 
 from fastapi import Depends, Header, HTTPException, Request
 
-from .config import LOGIN_LOCK_SECONDS, LOGIN_MAX_FAILURES, SECRET_KEY, SESSION_IDLE_SECONDS
+from .config import LOGIN_LOCK_SECONDS, LOGIN_MAX_FAILURES, SECRET_KEY, SESSION_IDLE_SECONDS, SESSION_MAX_SECONDS
 from .db import connect
 
 
@@ -83,28 +83,30 @@ def _failures(key: tuple[str, str], now: float) -> list[float]:
     return [t for t in _failed_logins.get(key, []) if now - t < LOGIN_LOCK_SECONDS]
 
 
+# Hash tiruan: username yang tidak ada tetap memakan waktu scrypt yang sama, jadi waktu respons tidak membocorkan daftar akun.
+_DUMMY_HASH = hash_password("tidak-dipakai")
+
+
 def login_user(request: Request, username: str, password: str) -> dict:
-    """LOGIN_MAX_FAILURES kali salah dari satu IP, atau untuk satu akun, mengunci login selama LOGIN_LOCK_SECONDS."""
+    """LOGIN_MAX_FAILURES kali salah dari satu IP mengunci login dari IP itu selama LOGIN_LOCK_SECONDS."""
     ip = request.client.host if request.client else ""
-    keys = [("ip", ip), ("akun", username.strip().lower())]
+    name = username.strip().lower()
+    key = ("ip", ip)
     now = time.time()
     with _login_lock:
-        # IP/akun yang berhenti mencoba tidak menumpuk di memori.
+        # IP yang berhenti mencoba tidak menumpuk di memori.
         for stale in [k for k, times in _failed_logins.items() if now - times[-1] >= LOGIN_LOCK_SECONDS]:
             del _failed_logins[stale]
-        if any(len(_failures(key, now)) >= LOGIN_MAX_FAILURES for key in keys):
-            log.warning("login ditolak (terkunci) user=%s ip=%s", keys[1][1], ip)
+        if len(_failures(key, now)) >= LOGIN_MAX_FAILURES:
+            log.warning("login ditolak (terkunci) user=%s ip=%s", name, ip)
             raise HTTPException(status_code=429, detail="Terlalu banyak percobaan. Coba lagi dalam 15 menit.")
     with connect() as conn:
-        user = conn.execute("SELECT * FROM users WHERE LOWER(username) = %s", (keys[1][1],)).fetchone()
-    if not user or not verify_password(password, user["password_hash"]):
+        user = conn.execute("SELECT * FROM users WHERE LOWER(username) = %s", (name,)).fetchone()
+    if not verify_password(password, user["password_hash"] if user else _DUMMY_HASH) or not user:
         with _login_lock:
-            for key in keys:
-                _failed_logins[key] = [*_failures(key, now), now]
-        log.warning("login gagal user=%s ip=%s", keys[1][1], ip)
+            _failed_logins[key] = [*_failures(key, now), now]
+        log.warning("login gagal user=%s ip=%s", name, ip)
         raise HTTPException(status_code=401, detail="Username atau kata sandi tidak sesuai.")
-    with _login_lock:
-        _failed_logins.pop(keys[1], None)
     if not user["aktif"]:
         raise HTTPException(status_code=403, detail="Akun dinonaktifkan. Hubungi admin PANTAU.")
     log.info("login berhasil user=%s ip=%s", user["username"], ip)
@@ -119,14 +121,22 @@ def _sign(payload: str) -> str:
 _revoked: dict[str, int] = {}
 
 
+def _fingerprint(user: dict) -> str:
+    """Cap singkat hash kata sandi: ganti atau reset kata sandi mematikan semua token lama akun itu."""
+    return hashlib.sha256(user["password_hash"].encode()).hexdigest()[:16]
+
+
 def _parse(authorization: str) -> list[str]:
-    """Header "Bearer <token>" -> [user, kedaluwarsa, nonce, tanda tangan]; ValueError bila bentuknya salah."""
-    return base64.urlsafe_b64decode(authorization.removeprefix("Bearer ").strip().encode()).decode().split(":")
+    """Header "Bearer <token>" -> [user, kedaluwarsa, nonce, waktu login, cap sandi, tanda tangan]; ValueError bila bentuknya salah."""
+    parts = base64.urlsafe_b64decode(authorization.removeprefix("Bearer ").strip().encode()).decode().split(":")
+    if len(parts) != 6:
+        raise ValueError("token")
+    return parts
 
 
 def revoke_token(authorization: str) -> None:
     """Token yang sudah ditandai keluar ditolak walau belum kedaluwarsa. Pemanggil sudah memverifikasi tokennya."""
-    _, expires, _, signature = _parse(authorization)
+    _, expires, _, _, _, signature = _parse(authorization)
     now = time.time()
     with _login_lock:
         for old in [sig for sig, until in _revoked.items() if until < now]:
@@ -134,28 +144,35 @@ def revoke_token(authorization: str) -> None:
         _revoked[signature] = int(expires)
 
 
-def issue_token(user_id: int, ttl: int = SESSION_IDLE_SECONDS) -> str:
-    expires = str(int(time.time()) + ttl)
+def issue_token(user: dict, ttl: int = SESSION_IDLE_SECONDS, born: int | None = None) -> str:
+    """born = waktu login asli; refresh meneruskannya supaya sesi paling lama SESSION_MAX_SECONDS sejak login."""
+    now = int(time.time())
+    born = born or now
+    expires = str(min(now + ttl, born + SESSION_MAX_SECONDS))
     # Nonce: dua login di detik yang sama mendapat token berbeda, jadi mencabut yang satu tidak mengeluarkan yang lain.
-    raw = f"u{user_id}:{expires}:{secrets.token_hex(8)}"
+    raw = f"u{user['id']}:{expires}:{secrets.token_hex(8)}:{born}:{_fingerprint(user)}"
     return base64.urlsafe_b64encode(f"{raw}:{_sign(raw)}".encode()).decode()
+
+
+def refresh_token(user: dict, authorization: str) -> str:
+    return issue_token(user, born=int(_parse(authorization)[3]))
 
 
 def session_user(authorization: str = Header(default="")) -> dict:
     """Akun pemilik token, dibaca ulang dari database: hak yang diubah dan akun yang dinonaktifkan langsung berlaku."""
     expired = HTTPException(status_code=401, detail="Sesi berakhir. Silakan masuk kembali.")
     try:
-        subject, expires, nonce, signature = _parse(authorization)
+        subject, expires, nonce, born, fingerprint, signature = _parse(authorization)
         user_id = int(subject.removeprefix("u"))
     except Exception:
         raise HTTPException(status_code=401, detail="Sesi tidak valid. Silakan masuk kembali.")
-    raw = f"{subject}:{expires}:{nonce}"
+    raw = f"{subject}:{expires}:{nonce}:{born}:{fingerprint}"
     # Bandingkan bytes: compare_digest menolak str non-ASCII dengan TypeError (jadi 500, bukan 401).
     if not subject.startswith("u") or not hmac.compare_digest(signature.encode(), _sign(raw).encode()) or int(expires) < time.time() or signature in _revoked:
         raise expired
     with connect() as conn:
         user = conn.execute("SELECT * FROM users WHERE id = %s", (user_id,)).fetchone()
-    if not user or not user["aktif"]:
+    if not user or not user["aktif"] or fingerprint != _fingerprint(user):
         raise expired
     return user
 
