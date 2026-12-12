@@ -1,0 +1,6 @@
+#!/bin/sh
+# /usr/local/lib/pantau/bin/soffice, dipasang deploy.sh dan deploy/staging.sh. Unit pantau dan pantau-staging menaruh folder ini
+# paling depan di PATH, sehingga surat (shutil.which("soffice")) menjalankan LibreOffice di network namespace kosong: tanpa
+# internet dan tanpa localhost. Template berbahaya tidak bisa membuat request (SSRF), apa pun filter template di backend.
+# Ubuntu 24.04 memblokir user namespace tanpa root; profil AppArmor pantau-soffice mengizinkannya hanya untuk berkas ini.
+exec /usr/bin/unshare --net --map-current-user /usr/bin/soffice "$@"

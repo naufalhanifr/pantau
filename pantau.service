@@ -9,6 +9,10 @@ User=evorastudio
 Group=evorastudio
 WorkingDirectory=/var/www/pantau
 EnvironmentFile=/etc/pantau.env
+# soffice lewat wrapper tanpa jaringan (deploy/soffice-nonet); app sendiri hanya loopback (nginx -> 127.0.0.1:8000, PostgreSQL via socket).
+Environment=PATH=/usr/local/lib/pantau/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+IPAddressDeny=any
+IPAddressAllow=localhost
 ExecStart=/var/www/pantau/.venv/bin/uvicorn backend.main:app --host 127.0.0.1 --port 8000 --no-server-header
 Restart=on-failure
 RestartSec=5

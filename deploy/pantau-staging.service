@@ -11,6 +11,8 @@ Group=pantau-staging
 WorkingDirectory=/var/www/pantau-staging
 EnvironmentFile=/etc/pantau-staging.env
 Environment=HOME=/tmp
+# soffice lewat wrapper tanpa jaringan sama sekali (deploy/soffice-nonet).
+Environment=PATH=/usr/local/lib/pantau/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 ExecStart=/var/www/pantau-staging/.venv/bin/uvicorn backend.main:app --host 127.0.0.1 --port 8020 --no-server-header
 Restart=on-failure
 RestartSec=5

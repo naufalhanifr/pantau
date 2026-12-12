@@ -64,6 +64,8 @@ rsync -az --delete --exclude __pycache__ --exclude .DS_Store "${INCLUDES[@]}" --
 $RSH "$HOST" 'mkdir -p -m 700 ~/pantau-nginx'
 tr -d '\r' < nginx-main.conf | $RSH "$HOST" 'cat > ~/pantau-nginx/pantau'
 tr -d '\r' < nginx-admin.conf | $RSH "$HOST" 'cat > ~/pantau-nginx/pantau-admin'
+tr -d '\r' < pantau.service | $RSH "$HOST" 'cat > ~/pantau-nginx/pantau.service'
+scp -q -i "$HOME/.ssh/NAUFAL" -o IdentitiesOnly=yes deploy/soffice-nonet deploy/apparmor-pantau-soffice "$HOST:pantau-nginx/"
 
 # 5. Restart (migrasi jalan saat start), cek, pasang backup harian, perbarui nginx.
 remote <<'REMOTE'
@@ -73,6 +75,20 @@ APP=$1; cd "$APP"
 rm -rf .agents .augment .claude .cline .codebuddy .codewhale .codex .continue .cursor .factory .gemini .github .hermes .kilocode \
   .kiro .opencode .qoder .roo .trae .warp .windsurf AGENTS.md CLAUDE.md DESIGN.md README.md deploy.sh tailwind.config.js tests _backup \
   nginx-admin.conf nginx-main.conf pantau.service requirements-dev.txt
+# soffice tanpa jaringan (wrapper + profil AppArmor) dan unit; wrapper diuji sebagai user service sebelum restart.
+sudo -n install -d -m 755 /usr/local/lib/pantau/bin
+sudo -n install -m 755 -o root -g root ~/pantau-nginx/soffice-nonet /usr/local/lib/pantau/bin/soffice
+sudo -n install -m 644 -o root -g root ~/pantau-nginx/apparmor-pantau-soffice /etc/apparmor.d/pantau-soffice
+sudo -n apparmor_parser -r /etc/apparmor.d/pantau-soffice
+svc_user=$(systemctl show -p User --value pantau)
+sudo -n systemd-run --uid="$svc_user" --gid="$svc_user" --pipe --wait --quiet /usr/local/lib/pantau/bin/soffice --version >/dev/null \
+  || { echo "GAGAL: soffice tanpa jaringan tidak bisa jalan; service tidak di-restart." >&2; exit 1; }
+if ! sudo -n cmp -s ~/pantau-nginx/pantau.service /etc/systemd/system/pantau.service; then
+  sudo -n cp -p /etc/systemd/system/pantau.service ~/pantau-nginx/pantau.service.sebelum-deploy
+  sudo -n install -m 644 -o root -g root ~/pantau-nginx/pantau.service /etc/systemd/system/pantau.service
+  sudo -n systemctl daemon-reload
+  echo "pantau.service diperbarui (lama: ~/pantau-nginx/pantau.service.sebelum-deploy)"
+fi
 sudo -n systemctl restart pantau
 for _ in $(seq 1 60); do curl -fs -o /dev/null http://127.0.0.1:8000/api/health && break; sleep 1; done
 systemctl is-active pantau

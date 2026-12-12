@@ -1,0 +1,8 @@
+# /etc/apparmor.d/pantau-soffice, dipasang deploy.sh dan deploy/staging.sh: hanya wrapper soffice PANTAU yang boleh membuat
+# user namespace (dipakai untuk network namespace kosong). Pola yang sama dengan profil bawaan Ubuntu untuk aplikasi lain.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile pantau-soffice /usr/local/lib/pantau/bin/soffice flags=(unconfined) {
+  userns,
+}

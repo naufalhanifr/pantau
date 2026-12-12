@@ -71,11 +71,16 @@ deploy)
   $RSH "$HOST" "test -d /var/www/pantau-staging" || { echo "GAGAL: jalankan deploy/staging.sh setup dulu." >&2; exit 1; }
   rsync -az --delete -e "$RSH" --exclude __pycache__ backend web requirements.txt "$HOST:/var/www/pantau-staging/"
   rsync -az -e "$RSH" deploy/staging_data.py "$HOST:/var/www/pantau-staging/deploy/"
-  scp -q -i "$HOME/.ssh/NAUFAL" -o IdentitiesOnly=yes deploy/pantau-staging.service deploy/nginx-staging.conf "$HOST:/tmp/"
+  scp -q -i "$HOME/.ssh/NAUFAL" -o IdentitiesOnly=yes deploy/pantau-staging.service deploy/nginx-staging.conf deploy/soffice-nonet deploy/apparmor-pantau-soffice "$HOST:/tmp/"
   { echo "$COMMON"; cat <<'REMOTE'; } | remote
 cd $APP
 [ -d .venv ] || python3 -m venv .venv
 .venv/bin/pip install -q --disable-pip-version-check -r requirements.txt
+# soffice tanpa jaringan: wrapper + profil AppArmor (sama dengan produksi, lihat deploy/soffice-nonet).
+sudo -n install -d -m 755 /usr/local/lib/pantau/bin
+sudo -n install -m 755 -o root -g root /tmp/soffice-nonet /usr/local/lib/pantau/bin/soffice
+sudo -n install -m 644 -o root -g root /tmp/apparmor-pantau-soffice /etc/apparmor.d/pantau-soffice
+sudo -n apparmor_parser -r /etc/apparmor.d/pantau-soffice
 sudo -n install -m 644 -o root -g root /tmp/pantau-staging.service /etc/systemd/system/$SVC.service
 sudo -n systemctl daemon-reload
 sudo -n systemctl enable -q $SVC
@@ -92,7 +97,7 @@ if ! sudo -n cmp -s /tmp/nginx-staging.conf $avail; then
   if sudo -n nginx -t -q; then sudo -n systemctl reload nginx; echo "nginx staging diperbarui"
   else sudo -n cp -a $avail.sebelumnya $avail; echo "GAGAL: nginx -t; konfigurasi staging lama dipulihkan." >&2; exit 1; fi
 fi
-rm -f /tmp/pantau-staging.service /tmp/nginx-staging.conf
+rm -f /tmp/pantau-staging.service /tmp/nginx-staging.conf /tmp/soffice-nonet /tmp/apparmor-pantau-soffice
 REMOTE
   ;;
 
