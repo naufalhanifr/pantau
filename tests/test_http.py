@@ -23,7 +23,7 @@ from types import SimpleNamespace
 
 from backend import auth, routers
 from backend.auth import hash_password
-from backend.db import connect, init_db
+from backend.db import connect, init_db, log_change
 from backend.main import app
 
 
@@ -269,6 +269,18 @@ with TestClient(app) as client:
     data = client.get("/api/data", headers=pegawai).json()
     names = {row["bulan"]: row["nama_bu"] for row in data["data"]}
     assert names["Februari"] == "PT UJI" and names["Maret"] == "PT BARU" and data["year"] == datetime.now().year
+    # Dua upload serentak, id import_log lebih kecil commit belakangan: cache /api/data tetap ikut (kunci MAX(id) + COUNT).
+    months = lambda: {row["bulan"] for row in client.get("/api/data", headers=pegawai).json()["data"]}
+    with connect() as slow, connect() as fast:
+        slow.execute("INSERT INTO tagihan (tahun, kode_bu, bulan, periode, peserta, nominal) VALUES (2026, '00000001', 'Juni', 'Juni', 1, 42)")
+        log_change(slow, "upload", "lambat", "tagihan", 2026, "Juni", 1, 0)
+        log_change(fast, "upload", "cepat", "tagihan", 2026, "Juli", 0, 0)
+        fast.commit()
+        assert "Juni" not in months()
+        slow.commit()
+        assert "Juni" in months()
+        slow.execute("DELETE FROM tagihan WHERE tahun = 2026 AND bulan = 'Juni'")
+        log_change(slow, "hapus", "uji", "tagihan", 2026, "Juni", 0, 1)
     # Tambah saja (replace=false): baris baru (di sini tahun lain, supaya data Maret tetap) cukup hak Tambah; menimpa Kode BU yang sudah ada di bulan itu butuh Ubah.
     tambah_bu = login("tambah-bu", web="admin")
     tambah = lambda kode, headers, tahun=2026: client.post("/api/admin/import", headers=headers, json={

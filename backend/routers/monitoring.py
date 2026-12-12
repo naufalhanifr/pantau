@@ -27,9 +27,10 @@ def health():
 
 
 # /api/data tanpa lingkup BU: ±26 ribu baris (3 MB JSON). Query hanya ~50 ms, tapi menyusun JSON dan gzip-nya ~0,3 detik CPU per
-# permintaan. Hasilnya disimpan per (tahun, versi data); versi = id terakhir import_log, yang ditulis setiap upload/workspace
+# permintaan. Hasilnya disimpan per (tahun, versi data); versi = id terakhir + jumlah baris import_log (dua upload serentak bisa
+# commit tidak urut id, jadi MAX saja bisa tidak berubah). import_log ditulis setiap upload/workspace
 # Tagihan dan Pembayaran, jadi cache lama tidak terpakai lagi tanpa perlu dibatalkan manual (juga antar-worker).
-_cache: dict[tuple[int, int], tuple[bytes, bytes]] = {}
+_cache: dict[tuple[int, int, int], tuple[bytes, bytes]] = {}
 
 
 def _encode(payload: dict) -> bytes:
@@ -44,7 +45,7 @@ def data(request: Request, tahun: int = Depends(year), user: dict = Depends(allo
         if user["jenis"] == "bu":   # satu BU: kecil dan cepat, tidak di-cache
             rows = monitoring_rows(conn, tahun, user["kode_bu"])
             return {"data": rows, "total_records": len(rows), "year": tahun}
-        key = (tahun, conn.execute("SELECT COALESCE(MAX(id), 0) AS v FROM import_log").fetchone()["v"])
+        key = (tahun, *conn.execute("SELECT COALESCE(MAX(id), 0) AS v, COUNT(*) AS n FROM import_log").fetchone().values())
         if key not in _cache:
             rows = monitoring_rows(conn, tahun)
             body = _encode({"data": rows, "total_records": len(rows), "year": tahun})
