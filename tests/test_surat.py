@@ -46,6 +46,7 @@ row = {"jenis": "riktor", "nomor_urut": 12, "tanggal_surat": date(2026, 1, 5), "
 values = surat.values(row)
 assert values["hari_tanggal"] == "Rabu, 14 Januari 2026" and values["waktu"] == "10.00 - 12.00" and values["nomor"] == "12/V-03/0126", values
 assert surat.values({**row, "jenis": "riklap"})["waktu"] == ""
+assert "waktu" not in surat.scan(surat.sample("riklap"))["isian"] and "pukul {waktu} WIB" in text(surat.sample("riktor"))   # Riklap tanpa jam
 filled = surat.fill(template, values)
 body = text(filled)
 assert '<w:rPr><w:b/></w:rPr><w:t xml:space="preserve">Nomor: 12/V-03/0126</w:t>' in body, body
