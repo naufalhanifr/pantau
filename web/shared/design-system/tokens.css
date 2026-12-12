@@ -1,0 +1,61 @@
+/* Token PANTAU dari Figma Design System (variables). Nama: --pantau-<nama Figma, "/" jadi "-">.
+   Primitive hanya dipakai lewat token semantik di bawah. Mode warna "Putih": bg/secondary = putih. */
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 400; font-display: swap; src: url("/shared/vendor/inter/inter-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 500; font-display: swap; src: url("/shared/vendor/inter/inter-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 600; font-display: swap; src: url("/shared/vendor/inter/inter-latin-600-normal.woff2") format("woff2"); }
+
+:root {
+  /* Primitives */
+  --pantau-blue-50: #eff5ff; --pantau-blue-100: #dbe8fe; --pantau-blue-200: #bfd5fe; --pantau-blue-300: #93b8fd;
+  --pantau-blue-400: #6093fa; --pantau-blue-500: #3b6ff6; --pantau-blue-600: #2554eb; --pantau-blue-700: #1d42d8;
+  --pantau-blue-800: #1e37af; --pantau-blue-900: #1e348a; --pantau-blue-950: #172254;
+  --pantau-ink-50: #f5f7fa; --pantau-ink-100: #ecf0f5; --pantau-ink-200: #dde3ec; --pantau-ink-300: #c3ccd9;
+  --pantau-ink-400: #8793a6; --pantau-ink-500: #576479; --pantau-ink-600: #434f63; --pantau-ink-700: #2f3a4d;
+  --pantau-ink-800: #1e2838; --pantau-ink-900: #111a2b; --pantau-ink-950: #0a101c;
+  --pantau-green-50: #e8f6ef; --pantau-green-100: #cdebdd; --pantau-green-600: #12805c; --pantau-green-700: #0b6e4f;
+  --pantau-amber-50: #fff6e0; --pantau-amber-100: #fde9b8; --pantau-amber-500: #c97a00; --pantau-amber-700: #8f5200;
+  --pantau-red-50: #fdedec; --pantau-red-100: #fadad7; --pantau-red-600: #d12c25; --pantau-red-700: #a8201a;
+
+  /* text */
+  --pantau-text-primary: var(--pantau-ink-900); --pantau-text-secondary: var(--pantau-ink-700);
+  --pantau-text-tertiary: var(--pantau-ink-500); --pantau-text-disabled: var(--pantau-ink-400);
+  --pantau-text-on-brand: #fff; --pantau-text-brand: var(--pantau-blue-700); --pantau-text-link: var(--pantau-blue-600);
+  --pantau-text-success: var(--pantau-green-700); --pantau-text-warning: var(--pantau-amber-700); --pantau-text-error: var(--pantau-red-700);
+  /* bg */
+  --pantau-bg-primary: #fff; --pantau-bg-secondary: #fff; --pantau-bg-tertiary: var(--pantau-ink-100);
+  --pantau-bg-disabled: var(--pantau-ink-100); --pantau-bg-hover: var(--pantau-ink-50);
+  --pantau-bg-brand: var(--pantau-blue-600); --pantau-bg-brand-hover: var(--pantau-blue-700);
+  --pantau-bg-brand-soft: var(--pantau-blue-50); --pantau-bg-brand-soft-hover: var(--pantau-blue-100);
+  --pantau-bg-overlay: rgb(17 26 43 / 50%);
+  --pantau-bg-success: var(--pantau-green-50); --pantau-bg-warning: var(--pantau-amber-50);
+  --pantau-bg-error: var(--pantau-red-50); --pantau-bg-info: var(--pantau-blue-50);
+  --pantau-bg-error-solid: var(--pantau-red-600); --pantau-bg-error-solid-hover: var(--pantau-red-700);
+  --pantau-bg-control-off: var(--pantau-ink-400);
+  /* border */
+  --pantau-border-default: var(--pantau-ink-200); --pantau-border-strong: var(--pantau-ink-300);
+  --pantau-border-brand: var(--pantau-blue-600); --pantau-border-focus: var(--pantau-blue-500);
+  --pantau-border-error: var(--pantau-red-600); --pantau-border-success: var(--pantau-green-600);
+  --pantau-border-warning: var(--pantau-amber-500); --pantau-border-input: var(--pantau-ink-400);
+  /* fg (ikon) */
+  --pantau-fg-primary: var(--pantau-ink-900); --pantau-fg-secondary: var(--pantau-ink-500);
+  --pantau-fg-disabled: var(--pantau-ink-400); --pantau-fg-brand: var(--pantau-blue-600); --pantau-fg-on-brand: #fff;
+  --pantau-fg-success: var(--pantau-green-600); --pantau-fg-warning: var(--pantau-amber-500); --pantau-fg-error: var(--pantau-red-600);
+  /* chart */
+  --pantau-chart-tagihan: var(--pantau-blue-600); --pantau-chart-pembayaran: var(--pantau-green-600); --pantau-chart-sisa: var(--pantau-amber-500);
+
+  /* Tipografi */
+  --pantau-font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --pantau-font-size-text-xs: 12px; --pantau-line-height-text-xs: 18px;
+  --pantau-font-size-text-sm: 14px; --pantau-line-height-text-sm: 20px;
+  --pantau-font-size-text-md: 16px; --pantau-line-height-text-md: 24px;
+  --pantau-font-size-text-lg: 18px; --pantau-line-height-text-lg: 28px;
+  --pantau-font-size-display-xs: 24px; --pantau-line-height-display-xs: 32px;
+  --pantau-font-size-display-sm: 30px; --pantau-line-height-display-sm: 38px;
+
+  /* Ukuran */
+  --pantau-radius-sm: 4px; --pantau-radius-md: 8px; --pantau-radius-lg: 12px; --pantau-radius-full: 9999px;
+  --pantau-size-control-sm: 32px; --pantau-size-control-md: 40px; --pantau-size-control-lg: 44px;
+  --pantau-sidebar-width: 240px; --pantau-sidebar-collapsed: 68px; --pantau-topbar-height: 72px;
+  --pantau-shadow-md: 0 4px 8px -2px rgb(17 26 43 / 10%), 0 2px 4px -2px rgb(17 26 43 / 6%);
+  --pantau-shadow-lg: 0 12px 16px -4px rgb(15 23 42 / 12%), 0 4px 6px -2px rgb(15 23 42 / 5%);
+}

@@ -75,6 +75,10 @@ Database disalin otomatis ke `backups/` (di luar `Data/`, tidak ikut `deploy.sh`
 
 Backup berupa `pg_dump` format custom (`*.dump`), jadi `pg_dump` (paket postgresql-client) wajib terpasang: tanpanya upload yang mengganti data ditolak. Memulihkan: `sudo systemctl stop pantau`, `pg_restore --clean --if-exists --no-owner --dbname="$PANTAU_DATABASE_URL" FILE.dump`, `sudo systemctl start pantau`.
 
+## Surat (LibreOffice)
+
+Surat Riktor/Riklap dibuat dari template .docx (diupload di admin-pantau, disimpan di database) lalu diubah ke PDF dengan LibreOffice: server wajib punya `soffice` di PATH (Debian/Ubuntu: `apt install libreoffice-writer-nogui` plus font yang dipakai template, mis. `fonts-liberation` / `fonts-crosextra-carlito`). Tanpa itu endpoint PDF menjawab 503. PDF tidak disimpan; unduh ulang membuat ulang dari template terpasang.
+
 ## Tahun
 
 Satu database untuk semua tahun: tabel data punya kolom `tahun`, semua endpoint data menerima `?tahun=` (default tahun berjalan WIB). Tidak ada langkah pergantian tahun. Database lama (sebelum kolom tahun) dimigrasi otomatis saat start; barisnya diberi tahun `PANTAU_YEAR`.
@@ -95,6 +99,7 @@ backend/                     FastAPI
   routers/admin.py           GET /admin, /api/admin/* (summary, template, upload, ppu-pn/upload, import, records, history)
   routers/bu.py              /api/bu/* BU L2, BU L3 (daftar, Ubah/Hapus BU), riwayat aktivitas BU, Monitoring Badan Usaha
   routers/aktivitas.py       /api/aktivitas/* daftar per bulan, rincian per BU, pilihan BU, tambah/ubah/hapus, log audit
+  routers/surat.py           /api/surat/* (kandidat, buat, riwayat, unduh, batalkan) dan /api/admin/surat/template
   services/excel.py          baca Excel + deteksi kolom/bulan/jenis
   services/records.py        query & simpan tagihan/pembayaran
   services/normalize.py      parsing angka, KODE BU 8 digit, nama bulan
@@ -102,52 +107,41 @@ backend/                     FastAPI
   services/ppu_pn.py         import Excel PPU PN + query SKPD/Satker/peserta/riwayat
   services/bu.py             baca/import Excel BU L2 dan L3, daftar, monitoring
   services/aktivitas.py      aktivitas BU: daftar, Semester N SKK, pilihan BU, aturan isian
+  services/surat.py          isi template .docx (isian {nama}), nomor <urut>/V-03/<BBTT>, PDF via LibreOffice, zip
   services/backup.py         backup database harian dan sebelum data diganti
 
-web/shared/design-system/    komponen CSS bersama (monitoring + admin)
-  base.css  table.css  buttons.css  select-menu.css  empty-state.css  login-card.css
-  (warna dasar: --pantau-* di base.css)
-  badge.css                  label status berwarna: pantau-badge (+ pantau-badge-success / pantau-badge-warning)
-  pagination.css + pagination.js   tombol pagination tabel: pantauPagination(halaman, total, go)
-  confirm-dialog.css/.js     modal konfirmasi: await pantauConfirm({ title, message, confirmText, tone })
-  detail-modal.css/.js       popup detail + tabel: <dialog class="pantau-detail-modal">, buka dengan pantauOpenDetailModal(id)
-  select-menu.css/.js        semua <select> otomatis tampil sebagai daftar opsi PANTAU
-  app-shell.css/.js          header (jam WIB), sidebar (bisa diciutkan, grup menu opsional), footer: pantau-header / pantau-sidebar / pantau-footer
-  layout.css  card.css       padding area konten (pantau-content), jarak antar blok (pantau-page, pantau-page-head), card (pantau-card)
-  search-bar.css             searchbar: pantau-search
-  dropdown-list.css/.js      list opsi dropdown (pantau-dropdown-list, scrollbar selalu terlihat); pantauPlaceDropdown() memilih muncul di bawah/atas
-web/shared/common.js         MONTHS, escapeHtml, formatRupiah (monitoring + admin)
-web/shared/vendor/           Chart.js 4.6.1, Tabulator 6.3.1, Font Awesome 6.4.0 (salinan paket npm, tidak diubah)
-web/shared/tailwind.css      CSS Tailwind hasil build (tailwind.config.js di root). Build ulang setelah menambah class:
-                             npx -y tailwindcss@3.4.17 -o web/shared/tailwind.css --minify
+web/shared/design-system/    design system PANTAU (Figma "Design System"), dipakai pantau + admin-pantau
+  tokens.css                 token --pantau-* (warna, tipografi, radius, ukuran kontrol, bayangan) + font Inter
+  components.css             komponen p-*: tombol, field/select/combobox, tabel + pagination, card, metric, tabs, modal, toast, badge
+  shell.css                  Sidebar (grup menu bersarang), Top bar 72px (jam WIB, filter Tahun, menu akun), Page head, layar login
+web/shared/common.js         helper bersama: format, api()/apiDownload() (Bearer token, 401/403), Session (hak akun), komponen
+                             (openModal, confirmDialog, combobox, dataTable, card, toolbar, metricCards), App (router hash, shell, login)
+web/shared/icons.svg         sprite ikon DS (<use href="/shared/icons.svg#i-nama">); brand/ logo resmi
+web/shared/vendor/           Chart.js 4.6.1, Tabulator 6.3.1, Inter 5.0.16 woff2 + OFL (salinan paket npm, tidak diubah)
 
-web/monitoring/
-  index.html                 kerangka halaman (head + include + urutan script)
-  partials/                  header, sidebar, footer, popup detail BU
-  pages/                     dashboard.html, badan-usaha.html, karyawan.html, ppu-pn.html
-  assets/css/pages/          common, dashboard, badan-usaha, business-detail, karyawan, ppu-pn
-  assets/js/core/            api, utils, state, data, period-filter
-  assets/js/layout/          navigation (pindah menu)
-  assets/js/pages/           dashboard, dashboard-trend, badan-usaha, business-detail, karyawan(-auth), ppu-pn
+web/monitoring/              pantau (/)
+  index.html                 memuat CSS DS, common.js, lalu script halaman
+  assets/js/app.js           menu + route (#/monitoring, #/ppu-bu/..., #/ppu-pn/...) dan hak tiap route
+  assets/js/data.js          muat & agregasi data PPU BU per tahun, PPU PN per bulan, periode terpilih
+  assets/js/                 monitoring.js, badan-usaha.js, karyawan.js (PPU BU), ppu-pn.js (SKPD, Satker, Karyawan PPU PN)
 
-web/admin/
-  index.html  partials/  pages/ (upload, workspace, riwayat; isinya mengikuti menu jenis aktif)
-  assets/css/                admin.css, spreadsheet.css (tema Tabulator)
-  assets/js/                 core/, layout/, components/spreadsheet.js, pages/, main.js
+web/admin/                   admin-pantau (/admin)
+  index.html                 memuat CSS DS + Tabulator, common.js, lalu script halaman
+  assets/admin.css           tema spreadsheet (Tabulator), area upload, matriks hak
+  assets/js/app.js           menu + route (#/<jenis>/upload|workspace|riwayat, #/users)
+  assets/js/                 upload.js (JENIS per jenis data), workspace.js, riwayat.js, users.js (Kelola User), spreadsheet.js
 
 Data/                        file Excel sumber
 tests/                       butuh PostgreSQL khusus test (isinya dihapus) di PANTAU_TEST_DATABASE_URL, lihat tests/pg.py:
-                             for t in test_aturan test_karyawan_tanggal test_ppu_pn test_http; do .venv/bin/python -m tests.$t; done
-                             (requirements-dev.txt; test_http juga butuh pg_dump dan pg_restore)
+                             for t in test_aturan test_karyawan_tanggal test_ppu_pn test_migrasi test_http test_bu test_surat; do .venv/bin/python -m tests.$t; done
+                             (requirements-dev.txt; test_http dan test_bu juga butuh pg_dump dan pg_restore; test_surat mengecek PDF sungguhan bila soffice ada)
                              GitHub Actions menjalankan semuanya tiap push (.github/workflows/test.yml)
 ```
-
-HTML dipecah per menu, tetapi backend menyusunnya kembali menjadi satu dokumen. Urutan parsing dan eksekusi script di browser tetap sama seperti file tunggal.
 
 ## Format Excel yang dikenali
 
 - **Upload per bulan**: di halaman Upload (menu Tagihan atau Pembayaran), tabel 12 bulan menampilkan status data tiap bulan. Tombol Upload/Ganti mengunci bulan, lalu memakai sheet yang bulannya cocok (atau sheet pertama) dan mengganti data bulan itu.
-- **Template**: tombol "Download template" di judul halaman Upload (12 sheet, satu per bulan). KODE BU berformat teks agar nol di depan tidak hilang, dan sheet kosong dilewati saat upload.
+- **Template**: tombol "Unduh template" di judul halaman Upload membuka pilihan Bulan (tahun mengikuti filter Tahun); file berisi satu sheet bulan itu dan satu baris contoh berkode `CONTOH` yang dilewati saat upload. KODE BU berformat teks agar nol di depan tidak hilang.
 - **Tagihan / Pembayaran**: satu sheet per bulan, kolom `NO | KODE BU | NAMA BU | Periode | Peserta | Nominal`. Jenis data mengikuti menu yang dibuka (nama file hanya dipakai untuk peringatan), bulan dari nama sheet atau kolom Periode.
 - **Rekap**: kolom `Kode BU | Nama BU | Total Tagihan (...) | Total Bayar (...)`. Hanya kolom sesuai menu (Total Tagihan atau Total Bayar) yang disimpan, dan bulan dibaca dari judul kolom.
 

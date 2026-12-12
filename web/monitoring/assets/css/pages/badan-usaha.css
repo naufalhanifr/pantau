@@ -1,6 +1,0 @@
-/* Menu Daftar Badan Usaha. Tabel, select, dan pagination memakai design system; sisanya kelas Tailwind di badan-usaha.html. */
-
-/* Satu garis penutup di bawah baris terakhir halaman aktif. */
-#tableBody > tr:last-child > td {
-  border-bottom: 1px solid var(--pantau-border);
-}

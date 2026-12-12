@@ -1,0 +1,28 @@
+// admin-pantau: menu dan route. Tiap jenis data punya Upload Excel, Workspace (kecuali PPU PN), dan Riwayat Perubahan.
+// Menu tampil bila akun punya hak Tambah/Ubah/Hapus di menu hak jenis itu.
+const sub = (jenis, label) => ({label, children: [
+    {route: `${jenis}/upload`, label: "Upload Excel"},
+    ...(JENIS[jenis].workspace ? [{route: `${jenis}/workspace`, label: "Workspace"}] : []),
+    {route: `${jenis}/riwayat`, label: "Riwayat Perubahan"},
+]});
+const routes = {};
+Object.entries(JENIS).forEach(([jenis, j]) => {
+    const visible = () => Session.canEdit(j.menu);
+    routes[`${jenis}/upload`] = {title: `Upload Excel ${j.label}`, visible, render: c => renderUpload(c, jenis)};
+    if (j.workspace) routes[`${jenis}/workspace`] = {title: `Workspace ${j.label}`, visible, render: c => renderWorkspace(c, jenis)};
+    routes[`${jenis}/riwayat`] = {title: `Riwayat Perubahan ${j.label}`, visible, render: c => renderRiwayat(c, jenis)};
+});
+routes.users = {title: "Kelola User", visible: () => Session.canEdit("user"), render: renderUsers};
+
+App.init({
+    web: "admin",
+    nav: [
+        {label: "Alih Segmen", items: [
+            {label: "PPU BU", icon: "building", children: [sub("tagihan", "Tagihan"), sub("pembayaran", "Pembayaran"), sub("karyawan", "Karyawan")]},
+            {label: "PPU PN", icon: "users", children: [{route: "ppu_pn/upload", label: "Upload Excel"}, {route: "ppu_pn/riwayat", label: "Riwayat Perubahan"}]},
+        ]},
+        {label: "Pengaturan", items: [{route: "users", label: "Kelola User", icon: "user"}]},
+    ],
+    routes,
+    home: () => Object.keys(routes).find(r => App.allowed(r)),
+});

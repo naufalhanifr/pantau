@@ -1,0 +1,64 @@
+/* Kerangka aplikasi: Sidebar 240 (Nav section, Nav item), Top bar 72, Content 24, Page head; halaman login. */
+.p-app { display: flex; min-height: 100vh; background: var(--pantau-bg-primary); }
+.p-sidebar { position: sticky; top: 0; flex: none; display: flex; flex-direction: column; gap: 4px; width: var(--pantau-sidebar-width); height: 100vh; padding: 0 12px 16px; overflow-y: auto; background: var(--pantau-bg-primary); border-right: 1px solid var(--pantau-border-default); }
+.p-sidebar-brand { flex: none; display: flex; align-items: center; height: var(--pantau-topbar-height); padding: 0 12px; }
+.p-sidebar-brand img { display: block; width: 86px; height: 40px; }
+.p-nav-section { padding: 12px 12px 4px; font-size: var(--pantau-font-size-text-xs); line-height: var(--pantau-line-height-text-xs); font-weight: 600; color: var(--pantau-text-tertiary); }
+.p-nav-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 0 12px; border: 0; border-radius: var(--pantau-radius-md); background: none; color: var(--pantau-text-secondary); font-weight: 500; text-align: left; text-decoration: none; }
+.p-nav-item:hover { background: var(--pantau-bg-hover); }
+.p-nav-item > .p-icon { color: var(--pantau-fg-primary); }
+.p-nav-item > span { flex: 1; min-width: 0; }
+.p-nav-item.is-sub { padding-left: 44px; }
+.p-nav-item[data-depth="2"] { padding-left: 60px; }
+.p-nav-item[aria-current="page"] { background: var(--pantau-bg-brand); color: var(--pantau-text-on-brand); font-weight: 600; }
+.p-nav-item[aria-current="page"]:hover { background: var(--pantau-bg-brand-hover); }
+.p-nav-item[aria-current="page"] > .p-icon { color: var(--pantau-fg-on-brand); }
+/* Parent dengan sub menu aktif: teks dan ikon biru tanpa latar */
+.p-nav-group.has-active > .p-nav-item:not(.is-sub) { color: var(--pantau-text-brand); font-weight: 600; }
+.p-nav-group.has-active > .p-nav-item:not(.is-sub) > .p-icon { color: var(--pantau-fg-brand); }
+.p-nav-chevron { width: 16px; height: 16px; color: var(--pantau-fg-secondary); transition: transform .15s; }
+.p-nav-group[data-open="false"] .p-nav-chevron { transform: rotate(-90deg); }
+.p-nav-group[data-open="false"] > .p-nav-sub { display: none; }
+.p-nav-sub { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+
+.p-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.p-topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 16px; height: var(--pantau-topbar-height); padding: 16px 24px; background: var(--pantau-bg-primary); border-bottom: 1px solid var(--pantau-border-default); }
+.p-topbar-toggle { color: var(--pantau-text-brand); }
+.p-topbar-toggle .p-icon { color: var(--pantau-fg-brand); }
+.p-topbar-clock { flex: 1; min-width: 0; color: var(--pantau-text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-topbar-year { width: 140px; }
+.p-topbar-divider { width: 1px; height: 24px; background: var(--pantau-border-default); }
+.p-avatar { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; border: 1px solid var(--pantau-bg-brand-soft-hover); border-radius: var(--pantau-radius-full); background: var(--pantau-bg-brand-soft); color: var(--pantau-text-brand); font-size: var(--pantau-font-size-text-xs); line-height: var(--pantau-line-height-text-xs); font-weight: 600; }
+.p-user { display: flex; align-items: center; gap: 8px; padding: 4px; border: 0; border-radius: var(--pantau-radius-md); background: none; text-align: left; }
+.p-user:hover { background: var(--pantau-bg-hover); }
+.p-user-name { display: block; color: var(--pantau-text-primary); font-weight: 600; }
+.p-user-role { display: block; font-size: var(--pantau-font-size-text-xs); line-height: var(--pantau-line-height-text-xs); color: var(--pantau-text-tertiary); }
+.p-user > .p-icon { color: var(--pantau-fg-secondary); }
+
+.p-content { display: flex; flex-direction: column; gap: 24px; width: 100%; max-width: 1248px; padding: 24px; }
+.p-page-head { display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.p-page-head > div:first-child { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.p-page-title { font-size: var(--pantau-font-size-display-xs); line-height: var(--pantau-line-height-display-xs); font-weight: 600; color: var(--pantau-text-primary); }
+.p-page-desc { font-size: var(--pantau-font-size-text-md); line-height: var(--pantau-line-height-text-md); color: var(--pantau-text-secondary); }
+.p-page-actions { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.p-page-actions > .p-field { width: 160px; }
+.p-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+
+/* Sidebar disembunyikan lewat tombol Menu; di layar sempit sidebar menjadi laci di atas konten. */
+.p-app.is-nav-hidden .p-sidebar { display: none; }
+@media (max-width: 1023px) {
+  .p-sidebar { position: fixed; left: 0; z-index: 40; box-shadow: var(--pantau-shadow-lg); }
+  .p-app:not(.is-nav-open) .p-sidebar { display: none; }
+  .p-topbar { padding: 16px; gap: 12px; }
+  .p-topbar-clock { display: none; }
+  .p-user-text { display: none; }
+  .p-content { padding: 16px; }
+}
+
+/* Login dan ganti kata sandi */
+.p-login { display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 24px 16px; background: var(--pantau-bg-primary); }
+.p-login-card { display: flex; flex-direction: column; gap: 24px; width: min(480px, 100%); padding: 32px; border: 1px solid var(--pantau-border-default); border-radius: var(--pantau-radius-md); background: var(--pantau-bg-primary); }
+.p-login-card img { width: 86px; height: 40px; }
+.p-login-card h1 { font-size: var(--pantau-font-size-display-xs); line-height: var(--pantau-line-height-display-xs); font-weight: 600; color: var(--pantau-text-primary); }
+.p-login-card .p-login-desc { margin-top: 4px; font-size: var(--pantau-font-size-text-md); line-height: var(--pantau-line-height-text-md); color: var(--pantau-text-secondary); }
+.p-login-card form { display: flex; flex-direction: column; gap: 24px; }

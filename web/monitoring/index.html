@@ -1,76 +1,23 @@
 <!DOCTYPE html>
-
 <html lang="id">
 <head>
-<meta charset="utf-8"/>
-<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
-<title>
-   PANTAU | Pemantauan Pembayaran Iuran
-  </title>
-<script src="/shared/vendor/chartjs/chart.umd.min.js"></script>
-<link href="/shared/vendor/fontawesome/css/all.min.css" rel="stylesheet"/>
-
-<link href="/shared/design-system/base.css" rel="stylesheet"/>
-<link href="/shared/design-system/layout.css" rel="stylesheet"/>
-<link href="/shared/design-system/app-shell.css" rel="stylesheet"/>
-<link href="/shared/design-system/card.css" rel="stylesheet"/>
-<link href="/shared/design-system/table.css" rel="stylesheet"/>
-<link href="/shared/design-system/buttons.css" rel="stylesheet"/>
-<link href="/shared/design-system/pagination.css" rel="stylesheet"/>
-<link href="/shared/design-system/select-menu.css" rel="stylesheet"/>
-<link href="/shared/design-system/dropdown-list.css" rel="stylesheet"/>
-<link href="/shared/design-system/search-bar.css" rel="stylesheet"/>
-<link href="/shared/design-system/empty-state.css" rel="stylesheet"/>
-<link href="/shared/design-system/login-card.css" rel="stylesheet"/>
-<link href="/shared/design-system/confirm-dialog.css" rel="stylesheet"/>
-<link href="/shared/design-system/detail-modal.css" rel="stylesheet"/>
-<link href="/shared/design-system/badge.css" rel="stylesheet"/>
-<link href="/assets/css/pages/common.css" rel="stylesheet"/>
-<link href="/assets/css/pages/dashboard.css" rel="stylesheet"/>
-<link href="/assets/css/pages/badan-usaha.css" rel="stylesheet"/>
-<link href="/assets/css/pages/business-detail.css" rel="stylesheet"/>
-<link href="/assets/css/pages/karyawan.css" rel="stylesheet"/>
-<link href="/assets/css/pages/ppu-pn.css" rel="stylesheet"/>
-<!-- Tailwind statis, terakhir agar urutan cascade sama dengan CDN lama: build ulang lihat tailwind.config.js di root -->
-<link href="/shared/tailwind.css" rel="stylesheet"/>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PANTAU</title>
+<link rel="icon" href="/shared/brand/logo-full.svg">
+<link rel="stylesheet" href="/shared/design-system/tokens.css">
+<link rel="stylesheet" href="/shared/design-system/components.css">
+<link rel="stylesheet" href="/shared/design-system/shell.css">
 </head>
-<body class="pantau-app bg-slate-50 text-slate-800 font-sans antialiased">
-<noscript><p style="margin:16px;padding:12px 16px;border:1px solid #fecdd3;border-radius:8px;background:#fff1f2;color:#9f1239;font-size:14px">PANTAU membutuhkan JavaScript. Aktifkan JavaScript di browser, lalu muat ulang halaman.</p></noscript>
-<!-- @include partials/header.html -->
-<div class="pantau-shell">
-<!-- @include partials/sidebar.html -->
-<main class="pantau-main pantau-content" id="mainContent">
-<!-- @include pages/dashboard.html -->
-<!-- @include pages/badan-usaha.html -->
-<!-- @include pages/karyawan.html -->
-<!-- @include pages/ppu-pn.html -->
-</main>
-</div>
-<!-- @include partials/business-detail-modal.html -->
-<!-- @include partials/footer.html -->
-
+<body>
+<noscript><p style="margin:16px">PANTAU membutuhkan JavaScript. Aktifkan JavaScript di browser, lalu muat ulang halaman.</p></noscript>
+<script src="/shared/vendor/chartjs/chart.umd.min.js"></script>
 <script src="/shared/common.js"></script>
-<script src="/shared/design-system/scroll-top.js"></script>
-<script src="/shared/design-system/confirm-dialog.js"></script>
-<script src="/shared/design-system/detail-modal.js"></script>
-<script src="/shared/design-system/pagination.js"></script>
-<script src="/assets/js/pages/karyawan-auth.js"></script>
-<script src="/assets/js/core/api.js"></script>
-<script src="/assets/js/core/utils.js"></script>
-<script src="/assets/js/core/state.js"></script>
-<script src="/assets/js/core/data.js"></script>
-<script src="/assets/js/core/period-filter.js"></script>
-<script src="/shared/design-system/app-shell.js"></script>
-<script src="/shared/design-system/table.js"></script>
-<script src="/assets/js/layout/navigation.js"></script>
-<script src="/assets/js/pages/dashboard.js"></script>
-<script src="/assets/js/pages/dashboard-trend.js"></script>
-<script src="/assets/js/pages/badan-usaha.js"></script>
-<script src="/assets/js/pages/business-detail.js"></script>
-<script src="/shared/design-system/dropdown-list.js"></script>
-<script src="/assets/js/pages/karyawan.js"></script>
-<script src="/assets/js/pages/ppu-pn.js"></script>
-<script src="/assets/js/main.js"></script>
-<script src="/shared/design-system/select-menu.js"></script>
+<script src="/assets/js/data.js"></script>
+<script src="/assets/js/monitoring.js"></script>
+<script src="/assets/js/badan-usaha.js"></script>
+<script src="/assets/js/karyawan.js"></script>
+<script src="/assets/js/ppu-pn.js"></script>
+<script src="/assets/js/app.js"></script>
 </body>
 </html>
