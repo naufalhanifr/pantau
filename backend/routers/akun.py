@@ -17,7 +17,7 @@ auth = APIRouter(prefix="/api/auth")
 users = APIRouter(prefix="/api/admin/users", dependencies=[Depends(allow_admin("user"))])
 
 # Tabel berkolom tahun; tahun yang punya data ditawarkan di filter Tahun.
-YEAR_TABLES = ("tagihan", "pembayaran", "karyawan", "ppu_pn")
+YEAR_TABLES = ("tagihan", "pembayaran", "karyawan", "ppu_pn", "bu_l2", "bu_l3")
 USER_COLUMNS = "id, username, nama, jenis, kode_bu, skpd, satker, pic_nama, pic_wa, hak, batas_hak, aktif, must_change_password, created_at"
 
 

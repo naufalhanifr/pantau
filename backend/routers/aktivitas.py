@@ -1,0 +1,115 @@
+from datetime import date
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+
+from ..auth import allow, current_user
+from ..config import MONTHS
+from ..db import audit, connect
+from ..services import aktivitas
+from ..services.normalize import normalize_kode
+from . import check_month, year
+
+api = APIRouter(prefix="/api/aktivitas")
+Jenis = Literal["lapangan", "kantor", "skk", "lapse"]
+
+
+class AktivitasBody(BaseModel):
+    kode_bu: str | int
+    tanggal: date
+    jam_mulai: str | None = None
+    jam_selesai: str | None = None
+    hasil: str | None = None
+    catatan: str = Field("", max_length=5000)
+
+
+class TambahBody(AktivitasBody):
+    jenis: Jenis
+
+
+def _values(conn, jenis: str, body: AktivitasBody) -> dict:
+    """Isian form yang sudah dicek; BU harus ada di L2, L3, atau Tagihan PPU BU."""
+    kode = normalize_kode(body.kode_bu)
+    nama = aktivitas.bu_name(conn, kode)
+    errors = ([] if nama else [f"BU {kode[:20]} tidak ada di daftar L2, L3, atau Tagihan PPU BU."]) + aktivitas.problems(
+        jenis, body.hasil or None, body.jam_mulai or None, body.jam_selesai or None)
+    if errors:
+        raise HTTPException(status_code=422, detail=errors)
+    return {"kode_bu": kode, "nama_bu": nama, "tanggal": body.tanggal, "jam_mulai": body.jam_mulai or None,
+            "jam_selesai": body.jam_selesai or None, "hasil": body.hasil or None, "catatan": body.catatan.strip()}
+
+
+def _log_data(values: dict) -> dict:
+    return {key: str(value) if value is not None else None for key, value in values.items()}
+
+
+@api.get("")
+def month_list(jenis: Jenis, bulan: str, tahun: int = Depends(year), q: str = "", sort: str = "tanggal", dir: Literal["asc", "desc"] = "desc",
+               page: int = Query(1, ge=1), size: int = Query(10, ge=1, le=100), _: dict = Depends(allow("aktivitas"))):
+    check_month(bulan)
+    if sort not in aktivitas.SORT:
+        raise HTTPException(status_code=422, detail=f"Kolom urutan tidak dikenal: {sort}")
+    with connect() as conn:
+        return aktivitas.month_page(conn, jenis, tahun, MONTHS.index(bulan) + 1, q.strip(), sort, dir == "desc", page, size)
+
+
+@api.get("/rincian")
+def detail(jenis: Jenis, kode_bu: str, tahun: int = Depends(year), _: dict = Depends(allow("aktivitas"))):
+    with connect() as conn:
+        return {"rows": aktivitas.detail(conn, jenis, normalize_kode(kode_bu), tahun)}
+
+
+@api.get("/bu")
+def bu_options(tahun: int = Depends(year), q: str = "", _: dict = Depends(allow("aktivitas"))):
+    with connect() as conn:
+        return {"rows": aktivitas.bu_options(conn, tahun, q.strip())}
+
+
+@api.get("/log")
+def audit_log(kode_bu: str = "", user: dict = Depends(current_user)):
+    if user["jenis"] != "superadmin":
+        raise HTTPException(status_code=403, detail="Catatan perubahan hanya untuk superadmin.")
+    with connect() as conn:
+        return {"rows": conn.execute(
+            "SELECT waktu, username, aksi, objek, objek_id, kode_bu, data FROM audit_log WHERE %(kode)s = '' OR kode_bu = %(kode)s "
+            "ORDER BY id DESC LIMIT 500", {"kode": normalize_kode(kode_bu)}).fetchall()}
+
+
+@api.post("")
+def create(body: TambahBody, user: dict = Depends(allow("aktivitas", "tambah"))):
+    with connect() as conn:
+        values = _values(conn, body.jenis, body)
+        row_id = conn.execute(
+            "INSERT INTO aktivitas (jenis, kode_bu, nama_bu, tanggal, jam_mulai, jam_selesai, hasil, catatan) VALUES "
+            "(%(jenis)s, %(kode_bu)s, %(nama_bu)s, %(tanggal)s, %(jam_mulai)s, %(jam_selesai)s, %(hasil)s, %(catatan)s) RETURNING id",
+            {**values, "jenis": body.jenis},
+        ).fetchone()["id"]
+        audit(conn, user, "tambah", "aktivitas", row_id, values["kode_bu"], _log_data({**values, "jenis": body.jenis}))
+        return {"row": aktivitas.one(conn, row_id)}
+
+
+@api.put("/{row_id}")
+def update(row_id: int, body: AktivitasBody, user: dict = Depends(allow("aktivitas", "ubah"))):
+    with connect() as conn:
+        current = conn.execute("SELECT jenis FROM aktivitas WHERE id = %s", (row_id,)).fetchone()
+        if not current:
+            raise HTTPException(status_code=404, detail="Aktivitas tidak ditemukan.")
+        values = _values(conn, current["jenis"], body)
+        conn.execute(
+            "UPDATE aktivitas SET kode_bu = %(kode_bu)s, nama_bu = %(nama_bu)s, tanggal = %(tanggal)s, jam_mulai = %(jam_mulai)s, "
+            "jam_selesai = %(jam_selesai)s, hasil = %(hasil)s, catatan = %(catatan)s WHERE id = %(id)s",
+            {**values, "id": row_id},
+        )
+        audit(conn, user, "ubah", "aktivitas", row_id, values["kode_bu"], _log_data({**values, "jenis": current["jenis"]}))
+        return {"row": aktivitas.one(conn, row_id)}
+
+
+@api.delete("/{row_id}")
+def delete(row_id: int, user: dict = Depends(allow("aktivitas", "hapus"))):
+    with connect() as conn:
+        row = conn.execute("DELETE FROM aktivitas WHERE id = %s RETURNING *", (row_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Aktivitas tidak ditemukan.")
+        audit(conn, user, "hapus", "aktivitas", row_id, row["kode_bu"], _log_data(row))
+    return {"ok": True}

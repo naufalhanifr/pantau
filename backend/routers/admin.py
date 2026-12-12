@@ -2,14 +2,14 @@ import logging
 from io import BytesIO
 from typing import Any, Callable, Literal
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, Field
 
 from ..auth import current_user, need, rights
 from ..config import MONTHS, WEB_DIR
-from ..db import connect, this_year
-from ..services import karyawan, ppu_pn, records
+from ..db import connect
+from ..services import bu, karyawan, ppu_pn, records
 from ..services.backup import backup_db
 from ..services.excel import build_template, parse_workbook
 from ..services.normalize import ExcelError
@@ -22,9 +22,11 @@ log = logging.getLogger("pantau.admin")
 
 Jenis = Literal["tagihan", "pembayaran", "karyawan"]
 # PPU PN hanya punya upload dan riwayat: berkasnya ±3 ribu baris dan langsung dari sumber, tanpa workspace.
-JenisRiwayat = Literal["tagihan", "pembayaran", "karyawan", "ppu_pn"]
+JenisRiwayat = Literal["tagihan", "pembayaran", "karyawan", "ppu_pn", "bu_l2", "bu_l3"]
 # Menu hak akses tiap jenis data.
-MENU = {"tagihan": "ppu_bu", "pembayaran": "ppu_bu", "karyawan": "ppu_bu", "ppu_pn": "ppu_pn"}
+MENU = {"tagihan": "ppu_bu", "pembayaran": "ppu_bu", "karyawan": "ppu_bu", "ppu_pn": "ppu_pn", "bu_l2": "bu_l2", "bu_l3": "bu_l3"}
+# Tahun data yang diupload/disimpan selalu dari form, tidak pernah dari tanggal server.
+UploadYear = Query(ge=2000, le=2100)
 
 
 def manager(user: dict, jenis: str) -> None:
@@ -42,14 +44,14 @@ class Sheet(BaseModel):
 
 class ImportBody(BaseModel):
     """Semua sheet satu upload disimpan dalam satu transaksi: gagal di satu bulan = tidak ada yang tersimpan."""
-    tahun: int = Field(default_factory=this_year)
+    tahun: int = Field(ge=2000, le=2100)
     jenis: Jenis
     replace: bool = True
     sheets: list[Sheet] = Field(min_length=1)
 
 
 class WorkspaceBody(BaseModel):
-    tahun: int = Field(default_factory=this_year)
+    tahun: int = Field(ge=2000, le=2100)
     jenis: Jenis
     bulan: str
     upserts: list[dict[str, Any]] = Field(default_factory=list)
@@ -93,7 +95,7 @@ def summary(tahun: int = Depends(year), user: dict = Depends(current_user)):
 
 
 @api.post("/ppu-pn/upload")
-def upload_ppu_pn(file: UploadFile = File(...), bulan: str = "", simpan: bool = False, tahun: int = Depends(year), user: dict = Depends(current_user)):
+def upload_ppu_pn(file: UploadFile = File(...), bulan: str = "", simpan: bool = False, tahun: int = UploadYear, user: dict = Depends(current_user)):
     """simpan=False hanya membaca berkas dan melaporkan isinya, untuk ditampilkan di dialog konfirmasi."""
     need(user, "ppu_pn", "tambah")
     check_month(bulan)
@@ -108,6 +110,39 @@ def upload_ppu_pn(file: UploadFile = File(...), bulan: str = "", simpan: bool = 
     backup_db("sebelum-ganti")
     with connect() as conn:
         return ppu_pn.import_rows(conn, rows, file.filename or "", tahun, bulan)
+
+
+def _upload_bu(level: str, file: UploadFile, tahun: int, bulan: str, simpan: bool, user: dict) -> dict:
+    """Pratinjau (simpan=False) menjalankan import di transaksi yang dibatalkan, jadi masuk/keluar sama persis dengan saat disimpan."""
+    menu = f"bu_{level}"
+    need(user, menu, "tambah")
+    rows = _read_excel(file, lambda content: bu.read_workbook(BytesIO(content), level, tahun))
+    if not rows:
+        raise HTTPException(status_code=422, detail="Tidak ada baris BU di file; data lama tidak diubah.")
+    run = lambda conn: (bu.import_l2(conn, rows, file.filename or "", tahun) if level == "l2"
+                        else bu.import_l3(conn, rows, file.filename or "", tahun, bulan))
+    with connect() as conn:
+        result = run(conn)
+        conn.rollback()
+    if not simpan:
+        return {"filename": file.filename, "rows": len(rows), **{k: v for k, v in result.items() if k not in ("written", "deleted")}}
+    if result["deleted"]:
+        need(user, menu, "ubah")
+    backup_db("sebelum-ganti")
+    with connect() as conn:
+        result = run(conn)
+    return {key: result[key] for key in ("written", "deleted", "months", "masuk", "keluar")}
+
+
+@api.post("/bu-l2/upload")
+def upload_l2(file: UploadFile = File(...), simpan: bool = False, tahun: int = UploadYear, user: dict = Depends(current_user)):
+    return _upload_bu("l2", file, tahun, "", simpan, user)
+
+
+@api.post("/bu-l3/upload")
+def upload_l3(file: UploadFile = File(...), bulan: str = "", simpan: bool = False, tahun: int = UploadYear, user: dict = Depends(current_user)):
+    check_month(bulan)
+    return _upload_bu("l3", file, tahun, bulan, simpan, user)
 
 
 @api.post("/upload")
@@ -127,7 +162,7 @@ def upload(file: UploadFile = File(...), jenis: str = "", bulan: str = "", user:
 
 
 # Nama jenis di nama file template.
-TEMPLATE_NAMES = {"tagihan": "Tagihan", "pembayaran": "Pembayaran", "karyawan": "Karyawan", "ppu_pn": "PPU PN"}
+TEMPLATE_NAMES = {"tagihan": "Tagihan", "pembayaran": "Pembayaran", "karyawan": "Karyawan", "ppu_pn": "PPU PN", "bu_l2": "BU L2", "bu_l3": "BU L3"}
 
 
 @api.get("/template")
@@ -136,6 +171,8 @@ def template(jenis: JenisRiwayat, bulan: str, tahun: int = Depends(year), user: 
     check_month(bulan)
     if jenis == "ppu_pn":
         content, filename = ppu_pn.build_template(bulan, tahun), f"PPU PN sd {bulan} {tahun}.xlsx"
+    elif jenis in ("bu_l2", "bu_l3"):
+        content, filename = bu.build_template(jenis[3:], bulan, tahun), f"Template {TEMPLATE_NAMES[jenis]} {bulan} {tahun}.xlsx"
     else:
         content = karyawan.build_template(bulan, tahun) if jenis == "karyawan" else build_template(bulan)
         filename = f"Template {TEMPLATE_NAMES[jenis]} {bulan} {tahun}.xlsx"

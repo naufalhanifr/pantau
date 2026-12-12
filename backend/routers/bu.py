@@ -1,0 +1,143 @@
+from datetime import date
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+
+from ..auth import allow, current_user, rights
+from ..config import MONTHS
+from ..db import audit, connect
+from ..services import aktivitas, bu
+from ..services.normalize import normalize_name
+from . import year
+
+api = APIRouter(prefix="/api/bu")
+
+Amount = Field(ge=0, le=10 ** 15)
+
+
+def any_list(user: dict = Depends(current_user)) -> dict:
+    """Monitoring BU dan riwayat aktivitas BU: hak Lihat BU L2 atau BU L3."""
+    if not {"bu_l2:lihat", "bu_l3:lihat"} & rights(user):
+        raise HTTPException(status_code=403, detail="Anda tidak punya akses ke menu ini.")
+    return user
+
+
+def period(conn, tahun: int, dari: str, sampai: str) -> tuple[list[str], dict]:
+    """Bulan yang ada di data L2 tahun itu dan rentang terpilih; default bulan pertama s.d. terakhir di data."""
+    months = bu.l2_months(conn, tahun)
+    dari = dari or (months[0] if months else MONTHS[0])
+    sampai = sampai or (months[-1] if months else MONTHS[-1])
+    for bulan in (dari, sampai):
+        if bulan not in MONTHS:
+            raise HTTPException(status_code=422, detail=f"Bulan tidak dikenal: {bulan}")
+    if MONTHS.index(dari) > MONTHS.index(sampai):
+        raise HTTPException(status_code=422, detail="Dari bulan harus sebelum atau sama dengan s.d. bulan.")
+    return months, bu.period(tahun, dari, sampai)
+
+
+def check_jenis(jenis: str) -> None:
+    if jenis and jenis not in aktivitas.JENIS:
+        raise HTTPException(status_code=422, detail=f"Jenis aktivitas tidak dikenal: {jenis}")
+
+
+@api.get("/l2")
+def list_l2(tahun: int = Depends(year), dari: str = "", sampai: str = "", q: str = "", jenis: str = "", status: str = "",
+            _: dict = Depends(allow("bu_l2"))):
+    check_jenis(jenis)
+    if status and status not in bu.STATUS_L2:
+        raise HTTPException(status_code=422, detail=f"Status tidak dikenal: {status}")
+    with connect() as conn:
+        months, params = period(conn, tahun, dari, sampai)
+        return {"months": months, "dari": MONTHS[params["dari_i"] - 1], "sampai": MONTHS[params["sampai_i"] - 1],
+                "rows": bu.l2_rows(conn, params, q.strip(), jenis, status)}
+
+
+@api.get("/l3")
+def list_l3(tahun: int = Depends(year), dari: str = "", sampai: str = "", q: str = "", jenis: str = "", _: dict = Depends(allow("bu_l3"))):
+    check_jenis(jenis)
+    with connect() as conn:
+        months, params = period(conn, tahun, dari, sampai)
+        return {"months": months, "dari": MONTHS[params["dari_i"] - 1], "sampai": MONTHS[params["sampai_i"] - 1],
+                "rows": bu.l3_rows(conn, params, q.strip(), jenis)}
+
+
+class L2Body(BaseModel):
+    nama_bu: str = Field(min_length=1)
+    jml_bulan_menunggak: int = Amount
+    total_piutang: int = Amount
+    jumlah_bayar: int = Amount
+    tanggal_bayar: date | None = None
+
+
+class L3Body(BaseModel):
+    nama_bu: str = Field(min_length=1)
+    jml_bulan_menunggak: int = Amount
+    nilai_piutang: int = Amount
+    piutang_terbayar: int = Amount
+    status_kepatuhan: str | None = None
+    keterangan: str = ""
+
+
+def _edit(table: str, row_id: int, values: dict, user: dict) -> dict:
+    with connect() as conn:
+        assignments = ", ".join(f"{key} = %({key})s" for key in values)   # kunci dari model, bukan input bebas
+        row = conn.execute(f"UPDATE {table} SET {assignments} WHERE id = %(id)s RETURNING *", {**values, "id": row_id}).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Data BU tidak ditemukan.")
+        audit(conn, user, "ubah", table, row_id, row["kode_bu"], {key: str(value) for key, value in row.items()})
+    return {"row": row}
+
+
+def _delete(table: str, row_id: int, user: dict) -> dict:
+    """BU keluar dari daftar; aktivitasnya tetap (tabel terpisah)."""
+    with connect() as conn:
+        row = conn.execute(f"DELETE FROM {table} WHERE id = %s RETURNING *", (row_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Data BU tidak ditemukan.")
+        audit(conn, user, "hapus", table, row_id, row["kode_bu"], {key: str(value) for key, value in row.items()})
+    return {"ok": True}
+
+
+@api.put("/l2/{row_id}")
+def update_l2(row_id: int, body: L2Body, user: dict = Depends(allow("bu_l2", "ubah"))):
+    if body.jumlah_bayar > body.total_piutang:
+        raise HTTPException(status_code=422, detail="Jumlah Bayar tidak boleh melebihi Total Piutang.")
+    sisa = body.total_piutang - body.jumlah_bayar
+    return _edit("bu_l2", row_id, {**body.model_dump(), "nama_bu": normalize_name(body.nama_bu), "sisa_piutang": sisa, "status": bu.status_l2(sisa)}, user)
+
+
+@api.delete("/l2/{row_id}")
+def delete_l2(row_id: int, user: dict = Depends(allow("bu_l2", "hapus"))):
+    return _delete("bu_l2", row_id, user)
+
+
+@api.put("/l3/{row_id}")
+def update_l3(row_id: int, body: L3Body, user: dict = Depends(allow("bu_l3", "ubah"))):
+    if body.status_kepatuhan is not None and body.status_kepatuhan not in bu.STATUS_L3:
+        raise HTTPException(status_code=422, detail="Status Kepatuhan harus Dalam Pemantauan atau Selesai.")
+    if body.piutang_terbayar > body.nilai_piutang:
+        raise HTTPException(status_code=422, detail="Piutang Terbayar tidak boleh melebihi Nilai Piutang.")
+    values = {**body.model_dump(), "nama_bu": normalize_name(body.nama_bu), "keterangan": body.keterangan.strip(),
+              "sisa_piutang": body.nilai_piutang - body.piutang_terbayar}
+    return _edit("bu_l3", row_id, values, user)
+
+
+@api.delete("/l3/{row_id}")
+def delete_l3(row_id: int, user: dict = Depends(allow("bu_l3", "hapus"))):
+    return _delete("bu_l3", row_id, user)
+
+
+@api.get("/aktivitas")
+def bu_activities(kode_bu: str, tahun: int = Depends(year), dari: str = "", sampai: str = "", jenis: str = "", _: dict = Depends(any_list)):
+    check_jenis(jenis)
+    with connect() as conn:
+        _, params = period(conn, tahun, dari, sampai)
+        return {"rows": aktivitas.of_bu(conn, kode_bu.strip(), params["mulai"], params["akhir"], jenis, tahun)}
+
+
+@api.get("/monitoring")
+def monitoring(tahun: int = Depends(year), dari: str = "", sampai: str = "", user: dict = Depends(any_list)):
+    with connect() as conn:
+        months, params = period(conn, tahun, dari, sampai)
+        result = bu.monitoring(conn, params, "bu_l2:lihat" in rights(user), "bu_l3:lihat" in rights(user))
+    return {"months": months, "dari": MONTHS[params["dari_i"] - 1], "sampai": MONTHS[params["sampai_i"] - 1], **result}

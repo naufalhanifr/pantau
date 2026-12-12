@@ -106,7 +106,7 @@ with TestClient(app) as client:
         ("POST", "/api/karyawan/search", pegawai, {"bulan": "Januari"}), ("POST", "/api/karyawan/riwayat", pegawai, {"noka": "1", "bulan": "Januari"}),
         ("GET", "/api/karyawan/meta", pegawai, None), ("GET", "/api/data", pegawai, None), ("POST", "/api/ppu-pn/peserta", ppu, {"bulan": "Januari"}),
         ("GET", "/api/ppu-pn/satker", ppu, None),
-        ("GET", "/api/admin/summary", admin, None), ("POST", "/api/admin/import", admin, {"jenis": "tagihan", "sheets": [{"bulan": "Januari", "rows": [bu()]}]}),
+        ("GET", "/api/admin/summary", admin, None), ("POST", "/api/admin/import", admin, {"tahun": 2026, "jenis": "tagihan", "sheets": [{"bulan": "Januari", "rows": [bu()]}]}),
         ("GET", "/api/admin/users", root, None),
     ]
     for method, path, owner, body in protected:
@@ -167,7 +167,7 @@ with TestClient(app) as client:
 
     # Nilai rusak ditolak utuh: tidak ada baris yang tersimpan.
     def upload_status(rows, jenis="tagihan", bulan="Februari"):
-        return client.post("/api/admin/import", headers=admin, json={"jenis": jenis, "sheets": [{"bulan": bulan, "rows": rows}]})
+        return client.post("/api/admin/import", headers=admin, json={"tahun": 2026, "jenis": jenis, "sheets": [{"bulan": bulan, "rows": rows}]})
 
     for rows in (
         [bu(nominal="lima juta")], [bu(nominal=-5000)], [bu(kode="KODE-SALAH")], [bu(kode="123456789012345678")],
@@ -222,7 +222,7 @@ with TestClient(app) as client:
         ["DINAS B", "SATKER B1", "DEDI", "P", "PNS", 1, 8000],
         ["DINAS C", "SATKER C1", "EKO", "P", "PNS", 1, 1000], ["DINAS C", "SATKER C1", "EVI", "I", "PNS", 1, 1000], ["DINAS C", "SATKER C1", "EGA", "A", "PNS", 1, 1000],
     ]
-    url = "/api/admin/ppu-pn/upload?bulan=Oktober"
+    url = "/api/admin/ppu-pn/upload?bulan=Oktober&tahun=2026"
     preview = client.post(url, headers=admin, files={"file": ppu_file(rows)}).json()
     assert preview == {"filename": "PPU PN sd Oktober 2026.xlsx", "rows": 11, "total": 39000, "bulan_file": "Oktober"}, preview
     assert client.get("/api/ppu-pn/satker", headers=ppu).json()["months"] == []
@@ -248,7 +248,7 @@ with TestClient(app) as client:
     assert client.post("/api/ppu-pn/riwayat", headers=ppu, json={"id": first["id"]}).json()["rows"] == [{"bulan": "Oktober", "bulan_menunggak": 1, "saldo": 8000}]
     assert client.get("/api/ppu-pn/peserta").status_code == 405   # nama peserta hanya lewat POST
     # Upload banyak bulan: satu backup, dan satu bulan yang salah membatalkan semuanya.
-    many = lambda sheets: client.post("/api/admin/import", headers=admin, json={"jenis": "tagihan", "sheets": sheets})
+    many = lambda sheets: client.post("/api/admin/import", headers=admin, json={"tahun": 2026, "jenis": "tagihan", "sheets": sheets})
     rows_in = lambda bulan: next(m["tagihan_rows"] for m in client.get("/api/admin/summary", headers=admin).json()["per_bulan"] if m["bulan"] == bulan)
     before = len(backups())
     bad = many([{"bulan": "April", "rows": [bu(nominal=10)]}, {"bulan": "Mei", "rows": [bu(nominal="x")]}])
@@ -262,13 +262,13 @@ with TestClient(app) as client:
     # Workspace: ubah, tambah, hapus; nilai salah ditolak tanpa mengubah apa pun.
     put = lambda body: client.put("/api/admin/records", headers=admin, json=body)
     records = lambda jenis, bulan: client.get("/api/admin/records", headers=admin, params={"jenis": jenis, "bulan": bulan}).json()["rows"]
-    assert put({"jenis": "tagihan", "bulan": "Maret", "upserts": [bu(kode="00000002", nominal=500, nama="PT DUA")], "deletes": ["00000001"]}).json() == {"written": 1, "deleted": 1}
+    assert put({"tahun": 2026, "jenis": "tagihan", "bulan": "Maret", "upserts": [bu(kode="00000002", nominal=500, nama="PT DUA")], "deletes": ["00000001"]}).json() == {"written": 1, "deleted": 1}
     assert [(r["kode_bu"], r["nama_bu"], r["nominal"]) for r in records("tagihan", "Maret")] == [("00000002", "PT DUA", 500)]
-    assert put({"jenis": "tagihan", "bulan": "Maret", "upserts": [bu(kode="00000002", nominal="abc")]}).status_code == 422
+    assert put({"tahun": 2026, "jenis": "tagihan", "bulan": "Maret", "upserts": [bu(kode="00000002", nominal="abc")]}).status_code == 422
     assert records("tagihan", "Maret")[0]["nominal"] == 500
-    assert put({"jenis": "karyawan", "bulan": "Februari", "upserts": [{**person, "jumlah_bayar": 100}], "deletes": []}).json() == {"written": 1, "deleted": 0}
+    assert put({"tahun": 2026, "jenis": "karyawan", "bulan": "Februari", "upserts": [{**person, "jumlah_bayar": 100}], "deletes": []}).json() == {"written": 1, "deleted": 0}
     assert records("karyawan", "Februari")[0]["jumlah_bayar"] == 100
-    assert put({"jenis": "karyawan", "bulan": "Juni", "upserts": [], "deletes": []}).json() == {"written": 0, "deleted": 0}
+    assert put({"tahun": 2026, "jenis": "karyawan", "bulan": "Juni", "upserts": [], "deletes": []}).json() == {"written": 0, "deleted": 0}
 
     # Waktu riwayat dalam WIB, apa pun zona waktu server.
     stamp = datetime.strptime(client.get("/api/admin/history?jenis=tagihan", headers=admin).json()["rows"][0]["created_at"], "%Y-%m-%d %H:%M:%S")
@@ -290,16 +290,19 @@ with TestClient(app) as client:
     assert client.post("/api/admin/upload", headers=admin, params={"jenis": "karyawan", "bulan": "Maret"}, files={"file": ("k.xlsx", BytesIO(blank), "x")}).status_code == 422
     tagihan_blank = client.get("/api/admin/template?jenis=tagihan&bulan=Maret", headers=admin).content
     contoh = client.post("/api/admin/upload", headers=admin, params={"jenis": "tagihan"}, files={"file": ("Tagihan.xlsx", BytesIO(tagihan_blank), "x")}).json()["sheets"][0]
-    assert client.post("/api/admin/import", headers=admin, json={"jenis": "tagihan", "sheets": [{"bulan": "Maret", "rows": [
+    assert client.post("/api/admin/import", headers=admin, json={"tahun": 2026, "jenis": "tagihan", "sheets": [{"bulan": "Maret", "rows": [
         {field: row[index] for field, index in contoh["mapping"].items()} for row in contoh["rows"]]}]}).status_code == 422
     ppu_blank = client.get("/api/admin/template?jenis=ppu_pn&bulan=Maret", headers=admin).content
-    assert client.post("/api/admin/ppu-pn/upload?bulan=Maret", headers=admin, files={"file": ("PPU PN sd Maret 2026.xlsx", BytesIO(ppu_blank), "x")}).status_code == 422
+    assert client.post("/api/admin/ppu-pn/upload?bulan=Maret&tahun=2026", headers=admin, files={"file": ("PPU PN sd Maret 2026.xlsx", BytesIO(ppu_blank), "x")}).status_code == 422
     # Karyawan: kolom wajib hilang ditolak dengan nama kolomnya.
     missing = client.post("/api/admin/upload", headers=admin, params={"jenis": "karyawan", "bulan": "Maret"},
                           files={"file": xlsx({"Maret": [["Kode BU", "Nama BU"]]}, "k.xlsx")})
     assert missing.status_code == 422 and "Noka Peserta" in missing.json()["detail"], missing.text
 
     # Baca Excel Tagihan/Pembayaran: kolom dan bulan dikenali dari header, format rekap dikenali.
+    # Tahun data upload wajib dari form, tidak pernah dari tanggal server.
+    assert client.post("/api/admin/import", headers=admin, json={"jenis": "tagihan", "sheets": [{"bulan": "Maret", "rows": [bu()]}]}).status_code == 422
+    assert client.post("/api/admin/ppu-pn/upload?bulan=Maret", headers=admin, files={"file": ppu_file(rows)}).status_code == 422
     upload = lambda file, **params: client.post("/api/admin/upload", headers=admin, params=params, files={"file": file})
     sheet = upload(xlsx({"Maret": [["NO", "KODE BU", "NAMA BU", "Periode", "Peserta", "Nominal"], [1, 1, "PT A", "Maret", 3, 1000]]}, "Tagihan.xlsx"), jenis="tagihan").json()["sheets"][0]
     assert (sheet["bulan"], sheet["jenis"], sheet["mapping"]) == ("Maret", "tagihan", {"kode_bu": 1, "nama_bu": 2, "periode": 3, "peserta": 4, "nominal": 5}), sheet

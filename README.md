@@ -93,11 +93,15 @@ backend/                     FastAPI
   routers/karyawan.py        GET /api/karyawan/meta; POST /search, /riwayat (hak ppu_bu; akun BU hanya BU-nya)
   routers/ppu_pn.py          GET /api/ppu-pn/satker, /detail; POST /peserta, /riwayat (hak ppu_pn; akun SKPD/Satker hanya miliknya)
   routers/admin.py           GET /admin, /api/admin/* (summary, template, upload, ppu-pn/upload, import, records, history)
+  routers/bu.py              /api/bu/* BU L2, BU L3 (daftar, Ubah/Hapus BU), riwayat aktivitas BU, Monitoring Badan Usaha
+  routers/aktivitas.py       /api/aktivitas/* daftar per bulan, rincian per BU, pilihan BU, tambah/ubah/hapus, log audit
   services/excel.py          baca Excel + deteksi kolom/bulan/jenis
   services/records.py        query & simpan tagihan/pembayaran
   services/normalize.py      parsing angka, KODE BU 8 digit, nama bulan
   services/karyawan.py       import Excel Karyawan + query Daftar Karyawan per bulan tagih
   services/ppu_pn.py         import Excel PPU PN + query SKPD/Satker/peserta/riwayat
+  services/bu.py             baca/import Excel BU L2 dan L3, daftar, monitoring
+  services/aktivitas.py      aktivitas BU: daftar, Semester N SKK, pilihan BU, aturan isian
   services/backup.py         backup database harian dan sebelum data diganti
 
 web/shared/design-system/    komponen CSS bersama (monitoring + admin)

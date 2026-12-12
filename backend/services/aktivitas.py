@@ -1,0 +1,117 @@
+"""Aktivitas BU (Pemeriksaan Lapangan, Pemeriksaan Kantor, SKK, Lapse): diisi manual lewat form, menempel ke Kode BU."""
+import re
+from datetime import date, datetime
+from typing import Any
+
+from ..db import WIB
+from .bu import kategori_sql
+from .normalize import like_pattern
+
+JENIS = ("lapangan", "kantor", "skk", "lapse")
+# Isian hasil per jenis: Ditemukan (lapangan) atau Kehadiran (kantor, skk); None = "Belum diisi".
+HASIL = {"lapangan": ("Ya", "Tidak"), "kantor": ("Hadir", "Tidak hadir"), "skk": ("Hadir", "Tidak hadir"), "lapse": ()}
+JAM = re.compile(r"([01]\d|2[0-3]):(00|30)")
+# Fase B mengisi nomor dan tanggal surat aktif di sini.
+SURAT_SQL = "NULL::jsonb AS surat"
+# Lapangan/Kantor dikelompokkan per BU; SKK dan Lapse satu baris per kegiatan.
+GROUPED = ("lapangan", "kantor")
+SORT = {"tanggal": "tanggal", "kode_bu": "kode_bu", "nama_bu": "LOWER(nama_bu)", "jumlah": "jumlah"}
+
+
+def today() -> date:
+    return datetime.now(WIB).date()
+
+
+def _rows_sql(where: str) -> str:
+    """Baris aktivitas satu jenis di satu tahun, dengan Semester N (urutan kegiatan BU itu di tahun itu) dan kategori."""
+    return (
+        "WITH a AS (SELECT a.*, CASE WHEN a.jenis = 'skk' THEN ROW_NUMBER() OVER (PARTITION BY a.kode_bu ORDER BY a.tanggal, a.id) END AS semester "
+        "FROM aktivitas a WHERE a.jenis = %(jenis)s AND a.tanggal >= make_date(%(tahun)s, 1, 1) AND a.tanggal < make_date(%(tahun)s + 1, 1, 1)) "
+        f"SELECT a.id, a.jenis, a.kode_bu, a.nama_bu, {kategori_sql('a.kode_bu')}, a.tanggal, a.jam_mulai, a.jam_selesai, a.hasil, a.catatan, "
+        f"a.semester, (a.jenis <> 'lapse' AND a.hasil IS NULL AND a.tanggal < %(today)s) AS perlu_diisi, {SURAT_SQL} FROM a WHERE {where}"
+    )
+
+
+def month_page(conn: Any, jenis: str, tahun: int, bulan_index: int, q: str, sort: str, desc: bool, page: int, size: int) -> dict[str, Any]:
+    params = {"jenis": jenis, "tahun": tahun, "today": today(), "mulai": date(tahun, bulan_index, 1),
+              "akhir": date(tahun + 1, 1, 1) if bulan_index == 12 else date(tahun, bulan_index + 1, 1),
+              "q": q, "like": like_pattern(q)}
+    rows = _rows_sql("a.tanggal >= %(mulai)s AND a.tanggal < %(akhir)s "
+                     "AND (%(q)s = '' OR a.nama_bu ILIKE %(like)s ESCAPE '\\' OR a.kode_bu ILIKE %(like)s ESCAPE '\\')")
+    if jenis in GROUPED:
+        source = (f"SELECT r.kode_bu, MIN(r.nama_bu) AS nama_bu, r.kategori, COUNT(*) AS jumlah, MAX(r.tanggal) AS tanggal_terakhir, "
+                  f"BOOL_OR(r.perlu_diisi) AS perlu_diisi, MAX(r.tanggal) AS tanggal FROM ({rows}) r GROUP BY r.kode_bu, r.kategori")
+        tie = "kode_bu"
+    else:
+        source, tie = rows, "id"
+    column = SORT.get(sort if sort != "jumlah" or jenis in GROUPED else "tanggal", "tanggal")
+    total = conn.execute(f"SELECT COUNT(*) AS n FROM ({source}) s", params).fetchone()["n"]
+    page = min(max(1, page), max(1, -(-total // size)))
+    found = conn.execute(
+        f"SELECT * FROM ({source}) s ORDER BY {column} {'DESC' if desc else 'ASC'}, {tie} DESC LIMIT %(limit)s OFFSET %(offset)s",
+        {**params, "limit": size, "offset": (page - 1) * size},
+    ).fetchall()
+    if jenis in GROUPED:
+        for row in found:
+            row.pop("tanggal")
+    return {"total": total, "page": page, "rows": found}
+
+
+def detail(conn: Any, jenis: str, kode_bu: str, tahun: int) -> list[dict[str, Any]]:
+    """Semua aktivitas jenis itu untuk satu BU di satu tahun (modal Lihat), terbaru dulu."""
+    return conn.execute(_rows_sql("a.kode_bu = %(kode_bu)s") + " ORDER BY a.tanggal DESC, a.id DESC",
+                        {"jenis": jenis, "tahun": tahun, "kode_bu": kode_bu, "today": today()}).fetchall()
+
+
+def one(conn: Any, row_id: int) -> dict[str, Any] | None:
+    found = conn.execute("SELECT jenis, EXTRACT(YEAR FROM tanggal)::int AS tahun FROM aktivitas WHERE id = %s", (row_id,)).fetchone()
+    if not found:
+        return None
+    return conn.execute(_rows_sql("a.id = %(id)s"), {**found, "id": row_id, "today": today()}).fetchone()
+
+
+def of_bu(conn: Any, kode_bu: str, mulai: date, akhir: date, jenis: str, tahun: int) -> list[dict[str, Any]]:
+    """Riwayat aktivitas semua jenis untuk satu BU di periode (modal Lihat di BU L2/L3)."""
+    rows = []
+    for item in (JENIS if not jenis else (jenis,)):
+        rows += conn.execute(_rows_sql("a.kode_bu = %(kode_bu)s AND a.tanggal >= %(mulai)s AND a.tanggal < %(akhir)s"),
+                             {"jenis": item, "tahun": tahun, "kode_bu": kode_bu, "mulai": mulai, "akhir": akhir, "today": today()}).fetchall()
+    return sorted(rows, key=lambda row: (row["tanggal"], row["id"]), reverse=True)
+
+
+# Semua BU yang bisa dipilih di form: daftar L2, L3, dan data Tagihan PPU BU. tahun NULL = tahun mana pun.
+BU_SOURCE = (
+    "SELECT kode_bu, nama_bu, 1 AS asal, tahun FROM bu_l2 WHERE %(tahun)s::int IS NULL OR tahun = %(tahun)s "
+    "UNION ALL SELECT kode_bu, nama_bu, 2, tahun FROM bu_l3 WHERE %(tahun)s::int IS NULL OR tahun = %(tahun)s "
+    "UNION ALL SELECT kode_bu, nama_bu, 3, 0 FROM perusahaan"
+)
+
+
+def bu_options(conn: Any, tahun: int, q: str) -> list[dict[str, Any]]:
+    return conn.execute(
+        f"SELECT b.kode_bu, b.nama_bu, {kategori_sql('b.kode_bu')} FROM (SELECT DISTINCT ON (kode_bu) kode_bu, nama_bu FROM ({BU_SOURCE}) s "
+        "WHERE %(q)s = '' OR nama_bu ILIKE %(like)s ESCAPE '\\' OR kode_bu ILIKE %(like)s ESCAPE '\\' ORDER BY kode_bu, asal, tahun DESC) b "
+        "ORDER BY LOWER(b.nama_bu), b.kode_bu LIMIT 50",
+        {"tahun": tahun, "q": q, "like": like_pattern(q)},
+    ).fetchall()
+
+
+def bu_name(conn: Any, kode_bu: str) -> str | None:
+    row = conn.execute(f"SELECT nama_bu FROM ({BU_SOURCE}) s WHERE kode_bu = %(kode)s ORDER BY asal, tahun DESC LIMIT 1",
+                       {"tahun": None, "kode": kode_bu}).fetchone()
+    return row and row["nama_bu"]
+
+
+def problems(jenis: str, hasil: str | None, jam_mulai: str | None, jam_selesai: str | None) -> list[str]:
+    """Aturan isian form per jenis."""
+    errors = []
+    if hasil is not None and hasil not in HASIL[jenis]:
+        errors.append(f"Isian hasil untuk {jenis} harus salah satu: {', '.join(HASIL[jenis]) or 'kosong'}.")
+    if jenis == "kantor":
+        if not (jam_mulai and jam_selesai and JAM.fullmatch(jam_mulai) and JAM.fullmatch(jam_selesai)):
+            errors.append("Jam mulai dan Jam selesai wajib, per 30 menit (mis. 09:00, 09:30).")
+        elif jam_selesai <= jam_mulai:
+            errors.append("Jam selesai harus setelah Jam mulai.")
+    elif jam_mulai or jam_selesai:
+        errors.append("Jam hanya untuk Pemeriksaan Kantor.")
+    return errors

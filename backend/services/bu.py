@@ -1,0 +1,321 @@
+"""BU L2 (menunggak tahun berjalan, per bulan tagih) dan BU L3 (menunggak tahun sebelumnya, satu daftar per tahun).
+
+Sumber: file "L2 Baru" / "L3 Baru" atau template aplikasi. Header dicari di 10 baris pertama, kolom dikenali dari nama
+(tanpa beda huruf/spasi); kolom lain (rincian bulan, _Rekap, pengawasan, petugas) diabaikan.
+"""
+import re
+from datetime import date, datetime
+from typing import Any
+
+from openpyxl import load_workbook
+
+from ..config import MONTHS
+from ..db import log_change
+from .excel import template_workbook
+from .normalize import ExcelError, amount_error, like_pattern, normalize_kode, normalize_month, normalize_name, parse_amount
+
+L2_COLUMNS = {
+    "kode_bu": "Kode Entitas", "nama_bu": "Nama BU", "periode": "Periode Awal Menunggak", "jml_bulan_menunggak": "Jml Bulan Menunggak",
+    "total_piutang": "Total Piutang", "jumlah_bayar": "Jumlah Bayar", "sisa_piutang": "Sisa Piutang", "tanggal_bayar": "Tanggal Bayar",
+    "status": "Status",
+}
+L3_COLUMNS = {
+    "kode_bu": "Kode Entitas", "nama_bu": "Badan Usaha", "jml_bulan_menunggak": "Jumlah Bulan Menunggak",
+    "nilai_piutang": "Nilai Piutang TMT 31 Desember", "piutang_terbayar": "Nominal Piutang Terbayarkan", "sisa_piutang": "Sisa Piutang",
+    "status_kepatuhan": "Status Kepatuhan", "keterangan": "Keterangan",
+}
+# Judul kolom ini berakhiran tahun ("... 31 Desember 2025"), jadi dicocokkan dari awalannya.
+PREFIX_COLUMNS = {"nilai_piutang"}
+L2_AMOUNTS = ("jml_bulan_menunggak", "total_piutang", "jumlah_bayar", "sisa_piutang")
+L3_AMOUNTS = ("jml_bulan_menunggak", "nilai_piutang", "piutang_terbayar", "sisa_piutang")
+STATUS_L2 = ("Lunas", "Belum Bayar")
+STATUS_L3 = ("Dalam Pemantauan", "Selesai")
+
+
+def _key(value: Any) -> str:
+    return " ".join(str(value or "").split()).lower()
+
+
+def _header(rows: list[tuple], columns: dict[str, str]) -> tuple[int, dict[str, int]] | None:
+    """(indeks baris header, kolom -> indeks) dari 10 baris pertama; None bila Kode Entitas tidak ada."""
+    for position, row in enumerate(rows[:10]):
+        cells = [_key(cell) for cell in row]
+        if "kode entitas" not in cells:
+            continue
+        mapping = {}
+        for field, label in columns.items():
+            wanted = label.lower()
+            found = [i for i, cell in enumerate(cells) if cell == wanted or (field in PREFIX_COLUMNS and cell.startswith(wanted))]
+            if found:
+                mapping[field] = found[0]
+        missing = [label for field, label in columns.items() if field not in mapping]
+        if missing:
+            raise ExcelError(f"Kolom tidak ditemukan: {', '.join(missing)}")
+        return position, mapping
+    return None
+
+
+def _date(value: Any) -> date | None:
+    """Tanggal Bayar: tanggal Excel, dd/mm/yyyy, atau ISO; kosong/"-" = None. ValueError bila tidak terbaca."""
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    text = str(value or "").strip()
+    if text in ("", "-"):
+        return None
+    for parse in (lambda t: datetime.strptime(t, "%d/%m/%Y").date(), date.fromisoformat):
+        try:
+            return parse(text)
+        except ValueError:
+            pass
+    raise ValueError(text)
+
+
+def _periode(value: Any, tahun: int) -> tuple[int, str] | None:
+    """Periode Awal Menunggak -> (tahun, bulan). Biasanya nama bulan saja (tahun upload); tanggal atau teks bertahun memakai tahunnya."""
+    if isinstance(value, (date, datetime)):
+        return value.year, MONTHS[value.month - 1]
+    text = str(value or "").strip()
+    year = re.search(r"(?<!\d)(\d{4})(?!\d)", text)
+    bulan = normalize_month(text)
+    if not bulan:
+        number = re.fullmatch(r"(\d{1,2})[-/](\d{4})|(\d{4})[-/]?(\d{1,2})", text)
+        month = number and int(number.group(1) or number.group(4))
+        bulan = MONTHS[month - 1] if month and 1 <= month <= 12 else None
+    return (int(year.group(1)) if year else tahun, bulan) if bulan else None
+
+
+def _choice(value: Any, choices: tuple[str, ...]) -> str | None:
+    """Pilihan tanpa beda huruf/spasi; None bila kosong, ValueError bila di luar pilihan."""
+    text = _key(value)
+    if not text:
+        return None
+    for choice in choices:
+        if text == choice.lower():
+            return choice
+    raise ValueError(text)
+
+
+def read_workbook(content: Any, level: str, tahun: int) -> list[dict[str, Any]]:
+    """level 'l2' | 'l3'. Semua sheet yang punya header dibaca; satu baris salah = ExcelError dengan pesan per baris."""
+    columns = L2_COLUMNS if level == "l2" else L3_COLUMNS
+    workbook = load_workbook(content, read_only=True, data_only=True)
+    try:
+        parsed, problems, seen, found = [], [], set(), False
+        for sheet in workbook.worksheets:
+            rows = list(sheet.iter_rows(values_only=True))
+            header = _header(rows, columns)
+            if not header:
+                continue
+            found = True
+            start, index = header
+            for position, values in enumerate(rows[start + 1:], start=start + 2):
+                values = (*values, *[None] * (max(index.values()) + 1 - len(values)))
+                cell = {field: values[i] for field, i in index.items()}
+                kode = normalize_kode(cell["kode_bu"])
+                if not kode or kode == "CONTOH":   # baris kosong / baris contoh template
+                    continue
+                where = f"{sheet.title} baris {position} (Kode {kode[:20]})"
+                errors = [amount_error(cell[field], columns[field]) for field in (L2_AMOUNTS if level == "l2" else L3_AMOUNTS)]
+                if not (kode.isdigit() and len(kode) == 8):
+                    errors.append(f"Kode Entitas harus 8 digit angka ({kode[:40]}).")
+                row = {"kode_bu": kode, "nama_bu": normalize_name(cell["nama_bu"]),
+                       **{field: parse_amount(cell[field]) for field in (L2_AMOUNTS if level == "l2" else L3_AMOUNTS)}}
+                if level == "l2":
+                    periode = _periode(cell["periode"], tahun)
+                    if not periode:
+                        errors.append(f"Periode Awal Menunggak tidak dikenal ({str(cell['periode'])[:40]}).")
+                    row["tahun"], row["bulan"] = periode or (tahun, "")
+                    try:
+                        row["tanggal_bayar"] = _date(cell["tanggal_bayar"])
+                    except ValueError:
+                        errors.append(f"Tanggal Bayar harus tanggal atau dd/mm/yyyy ({str(cell['tanggal_bayar'])[:40]}).")
+                    try:
+                        row["status"] = _choice(cell["status"], STATUS_L2) or status_l2(row["sisa_piutang"])
+                    except ValueError:
+                        errors.append(f"Status harus Lunas atau Belum Bayar ({str(cell['status'])[:40]}).")
+                    unique = (row["tahun"], row["bulan"], kode)
+                else:
+                    try:
+                        row["status_kepatuhan"] = _choice(cell["status_kepatuhan"], STATUS_L3)
+                    except ValueError:
+                        errors.append(f"Status Kepatuhan harus Dalam Pemantauan atau Selesai ({str(cell['status_kepatuhan'])[:40]}).")
+                    row["keterangan"] = str(cell["keterangan"] or "").strip()
+                    unique = kode
+                if unique in seen:
+                    errors.append("Kode Entitas duplikat" + (f" di bulan {row['bulan']}." if level == "l2" else "."))
+                seen.add(unique)
+                problems += [f"{where}: {error}" for error in errors if error]
+                parsed.append(row)
+        if not found:
+            raise ExcelError("Kolom tidak ditemukan: Kode Entitas. Pakai template BU " + level.upper() + ".")
+        if problems:
+            raise ExcelError("Data lama tidak diubah. Perbaiki dulu:\n" + "\n".join(problems[:50]))
+        return parsed
+    finally:
+        workbook.close()
+
+
+def status_l2(sisa: int) -> str:
+    return "Lunas" if sisa <= 0 else "Belum Bayar"
+
+
+def build_template(level: str, bulan: str, tahun: int) -> bytes:
+    if level == "l2":
+        headers = list(L2_COLUMNS.values())
+        example = ["CONTOH", "PT CONTOH", bulan, 3, 3000000, 1000000, 2000000, None, "Belum Bayar"]
+    else:
+        headers = [f"{label} {tahun - 1}" if field in PREFIX_COLUMNS else label for field, label in L3_COLUMNS.items()]
+        example = ["CONTOH", "PT CONTOH", 12, 12000000, 2000000, 10000000, "Dalam Pemantauan", "Contoh keterangan"]
+    return template_workbook(bulan, headers, example, text_columns=(0,))
+
+
+# Kategori BU di tahun itu, dihitung saat tampil: "L2" bila ada di daftar L2 (bulan mana pun), "L3" bila di daftar L3.
+def kategori_sql(column: str) -> str:
+    return (
+        f"ARRAY_REMOVE(ARRAY[CASE WHEN EXISTS (SELECT 1 FROM bu_l2 k2 WHERE k2.tahun = %(tahun)s AND k2.kode_bu = {column}) THEN 'L2' END, "
+        f"CASE WHEN EXISTS (SELECT 1 FROM bu_l3 k3 WHERE k3.tahun = %(tahun)s AND k3.kode_bu = {column}) THEN 'L3' END], NULL) AS kategori"
+    )
+
+
+# Jumlah aktivitas BU itu di periode (dan jenis, bila diisi). Butuh parameter mulai, akhir, jenis.
+def aktivitas_sql(column: str) -> str:
+    return (
+        f"(SELECT COUNT(*) FROM aktivitas a WHERE a.kode_bu = {column} AND a.tanggal >= %(mulai)s AND a.tanggal < %(akhir)s "
+        "AND (%(jenis)s = '' OR a.jenis = %(jenis)s)) AS aktivitas"
+    )
+
+
+def l2_months(conn: Any, tahun: int) -> list[str]:
+    found = {row["bulan"] for row in conn.execute("SELECT DISTINCT bulan FROM bu_l2 WHERE tahun = %s", (tahun,))}
+    return [bulan for bulan in MONTHS if bulan in found]
+
+
+def period(tahun: int, dari: str, sampai: str) -> dict[str, Any]:
+    """Parameter SQL rentang bulan: indeks bulan (1-12) dan rentang tanggal [mulai, akhir)."""
+    first, last = MONTHS.index(dari) + 1, MONTHS.index(sampai) + 1
+    return {"tahun": tahun, "dari_i": first, "sampai_i": last, "months": MONTHS, "mulai": date(tahun, first, 1),
+            "akhir": date(tahun + 1, 1, 1) if last == 12 else date(tahun, last + 1, 1)}
+
+
+SEARCH_SQL = "(%(q)s = '' OR x.nama_bu ILIKE %(like)s ESCAPE '\\' OR x.kode_bu ILIKE %(like)s ESCAPE '\\')"
+
+
+def l2_rows(conn: Any, params: dict[str, Any], q: str, jenis: str, status: str) -> list[dict[str, Any]]:
+    return conn.execute(
+        f"SELECT * FROM (SELECT x.*, {kategori_sql('x.kode_bu')}, {aktivitas_sql('x.kode_bu')} FROM bu_l2 x "
+        "WHERE x.tahun = %(tahun)s AND array_position(%(months)s::text[], x.bulan) BETWEEN %(dari_i)s AND %(sampai_i)s "
+        f"AND {SEARCH_SQL} AND (%(status)s = '' OR x.status = %(status)s)) r "
+        "WHERE (%(jenis)s = '' OR r.aktivitas > 0) ORDER BY r.sisa_piutang DESC, r.kode_bu, array_position(%(months)s::text[], r.bulan)",
+        {**params, "q": q, "like": like_pattern(q), "jenis": jenis, "status": status},
+    ).fetchall()
+
+
+def l3_rows(conn: Any, params: dict[str, Any], q: str, jenis: str) -> list[dict[str, Any]]:
+    return conn.execute(
+        f"SELECT * FROM (SELECT x.*, {kategori_sql('x.kode_bu')}, {aktivitas_sql('x.kode_bu')} FROM bu_l3 x "
+        f"WHERE x.tahun = %(tahun)s AND {SEARCH_SQL}) r "
+        "WHERE (%(jenis)s = '' OR r.aktivitas > 0) ORDER BY r.sisa_piutang DESC, r.kode_bu",
+        {**params, "q": q, "like": like_pattern(q), "jenis": jenis},
+    ).fetchall()
+
+
+def import_l2(conn: Any, rows: list[dict[str, Any]], source: str, tahun: int) -> dict[str, Any]:
+    """Ganti data tiap (tahun, bulan) yang ada di file; bulan lain tetap. masuk/keluar dibanding data yang diganti."""
+    months = sorted({(row["tahun"], row["bulan"]) for row in rows}, key=lambda m: (m[0], MONTHS.index(m[1])))
+    keys = {"tahun": [m[0] for m in months], "bulan": [m[1] for m in months]}
+    old = conn.execute(
+        "DELETE FROM bu_l2 WHERE (tahun, bulan) IN (SELECT * FROM UNNEST(%(tahun)s::int[], %(bulan)s::text[])) RETURNING tahun, bulan, kode_bu, nama_bu",
+        keys,
+    ).fetchall()
+    with conn.cursor() as cur:
+        cur.executemany(
+            "INSERT INTO bu_l2 (tahun, bulan, kode_bu, nama_bu, jml_bulan_menunggak, total_piutang, jumlah_bayar, sisa_piutang, tanggal_bayar, status) "
+            "VALUES (%(tahun)s, %(bulan)s, %(kode_bu)s, %(nama_bu)s, %(jml_bulan_menunggak)s, %(total_piutang)s, %(jumlah_bayar)s, "
+            "%(sisa_piutang)s, %(tanggal_bayar)s, %(status)s)",
+            rows,
+        )
+    before = {(r["tahun"], r["bulan"], r["kode_bu"]): r["nama_bu"] for r in old}
+    after = {(r["tahun"], r["bulan"], r["kode_bu"]): r["nama_bu"] for r in rows}
+    pick = lambda keys, names: [{"kode_bu": k[2], "nama_bu": names[k], "bulan": k[1], "tahun": k[0]} for k in sorted(keys - (before.keys() & after.keys()), key=str)]
+    detail = {"masuk": pick(after.keys(), after), "keluar": pick(before.keys(), before)}
+    label = ", ".join(bulan if year == tahun else f"{bulan} {year}" for year, bulan in months)
+    log_change(conn, "ganti" if old else "upload", source, "bu_l2", tahun, label, len(rows), len(old), detail)
+    others = conn.execute(
+        "SELECT DISTINCT kode_bu, nama_bu FROM bu_l3 WHERE tahun = ANY(%s) AND kode_bu = ANY(%s) ORDER BY kode_bu",
+        (sorted({m[0] for m in months}), [r["kode_bu"] for r in rows]),
+    ).fetchall()
+    return {
+        "written": len(rows), "deleted": len(old), "months": [{"tahun": year, "bulan": bulan} for year, bulan in months], **detail,
+        "juga_l3": others, "total_tunggakan": sum(r["sisa_piutang"] for r in rows),
+        "beda_tahun": [{"kode_bu": r["kode_bu"], "nama_bu": r["nama_bu"], "tahun": r["tahun"], "bulan": r["bulan"]} for r in rows if r["tahun"] != tahun],
+    }
+
+
+def import_l3(conn: Any, rows: list[dict[str, Any]], source: str, tahun: int, bulan: str) -> dict[str, Any]:
+    """Isi file mengganti seluruh daftar L3 tahun itu; bulan hanya dicatat di riwayat."""
+    old = conn.execute("DELETE FROM bu_l3 WHERE tahun = %s RETURNING kode_bu, nama_bu", (tahun,)).fetchall()
+    with conn.cursor() as cur:
+        cur.executemany(
+            "INSERT INTO bu_l3 (tahun, kode_bu, nama_bu, jml_bulan_menunggak, nilai_piutang, piutang_terbayar, sisa_piutang, status_kepatuhan, keterangan) "
+            "VALUES (%(tahun)s, %(kode_bu)s, %(nama_bu)s, %(jml_bulan_menunggak)s, %(nilai_piutang)s, %(piutang_terbayar)s, %(sisa_piutang)s, "
+            "%(status_kepatuhan)s, %(keterangan)s)",
+            [{**row, "tahun": tahun} for row in rows],
+        )
+    before = {r["kode_bu"]: r["nama_bu"] for r in old}
+    after = {r["kode_bu"]: r["nama_bu"] for r in rows}
+    detail = {
+        "masuk": [{"kode_bu": k, "nama_bu": after[k]} for k in sorted(after.keys() - before.keys())],
+        "keluar": [{"kode_bu": k, "nama_bu": before[k]} for k in sorted(before.keys() - after.keys())],
+    }
+    log_change(conn, "ganti" if old else "upload", source, "bu_l3", tahun, bulan, len(rows), len(old), detail)
+    others = conn.execute(
+        "SELECT DISTINCT kode_bu, MIN(nama_bu) AS nama_bu FROM bu_l2 WHERE tahun = %s AND kode_bu = ANY(%s) GROUP BY kode_bu ORDER BY kode_bu",
+        (tahun, list(after)),
+    ).fetchall()
+    return {"written": len(rows), "deleted": len(old), "months": [{"tahun": tahun, "bulan": bulan}], **detail, "juga_l2": others,
+            "total_tunggakan": sum(r["sisa_piutang"] for r in rows)}
+
+
+def monitoring(conn: Any, params: dict[str, Any], show_l2: bool, show_l3: bool) -> dict[str, Any]:
+    """Kartu, tren (L2), dan 10 BU tunggakan tertinggi per tab Monitoring Badan Usaha."""
+    p = {**params, "jenis": ""}
+    in_period = "x.tahun = %(tahun)s AND array_position(%(months)s::text[], x.bulan) BETWEEN %(dari_i)s AND %(sampai_i)s"
+    count_in_period = "SELECT COUNT(*) AS n FROM aktivitas a WHERE a.tanggal >= %(mulai)s AND a.tanggal < %(akhir)s AND a.kode_bu IN "
+    top_sql = lambda source: conn.execute(
+        f"SELECT t.kode_bu, t.nama_bu, t.tunggakan, {kategori_sql('t.kode_bu')}, {aktivitas_sql('t.kode_bu')} FROM ({source}) t "
+        "ORDER BY t.tunggakan DESC, t.kode_bu LIMIT 10", p).fetchall()
+    result: dict[str, Any] = {"l2": None, "l3": None}
+    if show_l2:
+        cards = conn.execute(f"SELECT COUNT(DISTINCT x.kode_bu) AS jumlah_bu, COALESCE(SUM(x.sisa_piutang), 0)::bigint AS total_tunggakan FROM bu_l2 x WHERE {in_period}", p).fetchone()
+        result["l2"] = {
+            **cards,
+            "total_aktivitas": conn.execute(count_in_period + f"(SELECT x.kode_bu FROM bu_l2 x WHERE {in_period})", p).fetchone()["n"],
+            "trend": conn.execute(
+                f"SELECT x.bulan, COUNT(DISTINCT x.kode_bu) AS jumlah_bu, SUM(x.sisa_piutang)::bigint AS tunggakan FROM bu_l2 x WHERE {in_period} "
+                "GROUP BY x.bulan ORDER BY array_position(%(months)s::text[], x.bulan)", p).fetchall(),
+            "top": top_sql(f"SELECT x.kode_bu, MIN(x.nama_bu) AS nama_bu, SUM(x.sisa_piutang)::bigint AS tunggakan FROM bu_l2 x WHERE {in_period} GROUP BY x.kode_bu"),
+        }
+    if show_l3:
+        cards = conn.execute("SELECT COUNT(*) AS jumlah_bu, COALESCE(SUM(sisa_piutang), 0)::bigint AS total_tunggakan FROM bu_l3 WHERE tahun = %(tahun)s", p).fetchone()
+        result["l3"] = {
+            **cards,
+            "total_aktivitas": conn.execute(count_in_period + "(SELECT kode_bu FROM bu_l3 WHERE tahun = %(tahun)s)", p).fetchone()["n"],
+            "top": top_sql("SELECT kode_bu, nama_bu, sisa_piutang AS tunggakan FROM bu_l3 WHERE tahun = %(tahun)s"),
+        }
+    for jenis in ("skk", "lapse"):
+        # BU yang punya aktivitas jenis itu di periode; tunggakan = Sisa Piutang di L2 (periode) + L3 tahun itu.
+        source = (
+            "SELECT a.kode_bu, MIN(a.nama_bu) AS nama_bu, BOOL_OR(a.hasil = 'Hadir') AS hadir, "
+            f"COALESCE((SELECT SUM(x.sisa_piutang) FROM bu_l2 x WHERE x.kode_bu = a.kode_bu AND {in_period}), 0) "
+            "+ COALESCE((SELECT SUM(y.sisa_piutang) FROM bu_l3 y WHERE y.kode_bu = a.kode_bu AND y.tahun = %(tahun)s), 0) AS tunggakan "
+            f"FROM aktivitas a WHERE a.jenis = '{jenis}' AND a.tanggal >= %(mulai)s AND a.tanggal < %(akhir)s GROUP BY a.kode_bu"
+        )
+        cards = conn.execute(
+            f"SELECT COUNT(*) AS jumlah_bu, COUNT(*) FILTER (WHERE hadir) AS kehadiran, COALESCE(SUM(tunggakan), 0)::bigint AS total_tunggakan FROM ({source}) s", p,
+        ).fetchone()
+        if jenis == "lapse":
+            cards.pop("kehadiran")
+        result[jenis] = {**cards, "top": top_sql(source)}
+    return result
