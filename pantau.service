@@ -19,4 +19,3 @@ RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
-1:# /etc/systemd/system/pantau.service
