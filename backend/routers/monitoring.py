@@ -6,7 +6,7 @@ from fastapi.responses import HTMLResponse, Response
 
 from ..auth import allow
 from ..config import WEB_DIR
-from ..db import connect
+from ..db import connect, data_version
 from ..services.records import monitoring_rows
 from ..templating import render_page
 from . import year
@@ -45,14 +45,15 @@ def data(request: Request, tahun: int = Depends(year), user: dict = Depends(allo
         if user["jenis"] == "bu":   # satu BU: kecil dan cepat, tidak di-cache
             rows = monitoring_rows(conn, tahun, user["kode_bu"])
             return {"data": rows, "total_records": len(rows), "year": tahun}
-        key = (tahun, *conn.execute("SELECT COALESCE(MAX(id), 0) AS v, COUNT(*) AS n FROM import_log").fetchone().values())
-        if key not in _cache:
+        key = (tahun, *data_version(conn))
+        cached = _cache.get(key)   # dibaca sekali: thread lain bisa mengosongkan cache di antaranya
+        if cached is None:
             rows = monitoring_rows(conn, tahun)
             body = _encode({"data": rows, "total_records": len(rows), "year": tahun})
             if len(_cache) >= 8:   # versi lama tidak dipakai lagi
                 _cache.clear()
-            _cache[key] = (body, gzip.compress(body, 6))
-    body, zipped = _cache[key]
+            cached = _cache[key] = (body, gzip.compress(body, 6))
+    body, zipped = cached
     if "gzip" in request.headers.get("accept-encoding", ""):
         return Response(zipped, media_type="application/json", headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"})
     return Response(body, media_type="application/json")

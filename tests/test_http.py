@@ -288,6 +288,7 @@ with TestClient(app) as client:
     assert (tambah("00000001", tambah_bu), tambah("00000001", admin), tambah("00000077", tambah_bu, 2024)) == (403, 200, 200)
 
     # Tahun: data tahun lain terpisah; akun BU hanya melihat BU-nya.
+    assert 2025 not in client.get("/api/auth/me", headers=pegawai).json()["years"]   # isi cache tahun; impor 2025 harus membatalkannya
     assert client.post("/api/admin/import", headers=admin, json={"tahun": 2025, "jenis": "tagihan", "sheets": [{"bulan": "Maret", "rows": [bu(nominal=7)]}]}).status_code == 200
     assert [r["tagihan"] for r in client.get("/api/data?tahun=2025", headers=pegawai).json()["data"]] == [7]
     assert 2025 in client.get("/api/auth/me", headers=pegawai).json()["years"]

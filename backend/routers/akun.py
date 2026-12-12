@@ -8,7 +8,7 @@ from ..auth import (
     can_admin, current_user, hak_codes, hak_dict, issue_token, login_user, need, new_password, revoke_token, rights, session_user,
     allow_admin, check_lock, hash_password, record_failure, refresh_token, release, verify_password,
 )
-from ..db import connect, this_year
+from ..db import connect, data_version, this_year
 from . import QText, year
 from ..services.normalize import normalize_kode, normalize_name
 from ..users import password_problem, username_problem
@@ -21,8 +21,18 @@ YEAR_TABLES = ("tagihan", "pembayaran", "karyawan", "ppu_pn", "bu_l2", "bu_l3")
 USER_COLUMNS = "id, username, nama, jenis, kode_bu, skpd, satker, pic_nama, pic_wa, hak, batas_hak, aktif, must_change_password, created_at"
 
 
+# DISTINCT tahun dari 6 tabel (karyawan ±195 rb baris) ±130 ms CPU DB, dipanggil tiap buka halaman (/me). Tahun hanya berubah
+# lewat upload/workspace yang menulis import_log, jadi di-cache per versi data seperti /api/data.
+_years: dict[tuple[int, int], set[int]] = {}
+
+
 def available_years(conn) -> list[int]:
-    found = {row["tahun"] for row in conn.execute(" UNION ".join(f"SELECT DISTINCT tahun FROM {t}" for t in YEAR_TABLES))}
+    key = data_version(conn)
+    found = _years.get(key)
+    if found is None:
+        found = {row["tahun"] for row in conn.execute(" UNION ".join(f"SELECT DISTINCT tahun FROM {t}" for t in YEAR_TABLES))}
+        _years.clear()
+        _years[key] = found
     return sorted(found | {this_year()}, reverse=True)
 
 

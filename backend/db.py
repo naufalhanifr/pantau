@@ -264,6 +264,12 @@ def this_year() -> int:
     return datetime.now(WIB).year
 
 
+def data_version(conn: psycopg.Connection) -> tuple[int, int]:
+    """Versi data upload/workspace untuk kunci cache. COUNT ikut: dua upload serentak bisa commit tidak urut id."""
+    row = conn.execute("SELECT COALESCE(MAX(id), 0) AS v, COUNT(*) AS n FROM import_log").fetchone()
+    return row["v"], row["n"]
+
+
 def log_change(conn: psycopg.Connection, action: str, source: str, jenis: str, tahun: int, bulan: str, written: int, deleted: int,
                detail: dict | None = None) -> None:
     conn.execute(
