@@ -88,10 +88,10 @@ function renderBuMonitoring(content, params) {
             {key: "nama_bu", label: "Nama Badan Usaha", strong: true},
             {key: "kategori", label: "Kategori", width: 130, sortable: false, render: r => kategoriBadges(r.kategori)},
             {key: "tunggakan", label: "Total Tunggakan", num: true, width: 190, render: r => formatRupiah(r.tunggakan)},
-            {key: "aktivitas", label: "Jumlah aktivitas", num: true, width: 160, render: r => formatNumber(r.aktivitas)},
+            {key: "terakhir", label: "Aktivitas Terakhir", width: 280, sortable: false, render: r => r.aktivitas_terakhir ? html`<span class="p-truncate" title="${r.terakhir}">${r.terakhir}</span>` : "-"},
         ], emptyTitle: "Belum ada data pada periode ini"});
         body.append(card({title: `10 ${name} dengan Total Tunggakan Tertinggi`, desc: "Urut dari Total Tunggakan tertinggi. 5 baris per halaman.", body: top}));
-        top.setRows((d.top || []).map(r => ({...r, tunggakan: Number(r.tunggakan) || 0, aktivitas: Number(r.aktivitas) || 0})));
+        top.setRows((d.top || []).map(r => ({...r, tunggakan: Number(r.tunggakan) || 0, terakhir: r.aktivitas_terakhir ? `${jenisLabel(r.aktivitas_terakhir.jenis)}, ${formatDate(r.aktivitas_terakhir.tanggal)}` : ""})));
     }
     load();
     return cleanCharts;

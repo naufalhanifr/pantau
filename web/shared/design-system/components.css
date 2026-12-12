@@ -200,3 +200,11 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .p-radio-group { margin: 0; padding: 0; border: 0; min-width: 0; }
 .p-radio-row { display: flex; flex-wrap: wrap; gap: 8px 24px; min-height: 24px; align-items: center; }
 .p-badges { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.p-inline-form { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; }
+.p-inline-form > .p-field { width: 200px; }
+.p-inline-form > .p-btn { margin-top: 26px; }
+.p-surat-foot { display: flex; align-items: center; justify-content: flex-end; gap: 16px; border-top: 1px solid var(--pantau-border-default); }
+.p-surat-foot > .p-error-text { flex: 1; margin: 0; }
+.p-dl-row { display: flex; flex-wrap: wrap; gap: 16px 48px; margin: 0; }
+.p-dl-row dt { color: var(--pantau-text-tertiary); }
+.p-dl-row dd { margin: 4px 0 0; color: var(--pantau-text-primary); font-weight: 500; }

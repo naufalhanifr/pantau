@@ -13,6 +13,7 @@ App.init({
             {route: "bu/l2", label: "BU L2", icon: "building-l2"},
             {route: "bu/l3", label: "BU L3", icon: "building-l3"},
             {label: "Aktivitas", icon: "clipboard", children: Object.entries(AKT).map(([j, a]) => ({route: "aktivitas/" + j, label: a.title}))},
+            {label: "Surat", icon: "mail", children: [{route: "surat/riktor", label: "Riktor"}, {route: "surat/riklap", label: "Riklap"}, {route: "surat/lphp", label: "LPHP"}]},
         ]},
     ],
     routes: {
@@ -25,6 +26,8 @@ App.init({
         "bu/monitoring": {title: "Monitoring BU", visible: () => internal() && (Session.can("bu_l2") || Session.can("bu_l3")), render: renderBuMonitoring},
         "bu/l2": {title: "BU L2", visible: () => internal() && Session.can("bu_l2"), render: renderBuList("l2")},
         "bu/l3": {title: "BU L3", visible: () => internal() && Session.can("bu_l3"), render: renderBuList("l3")},
+        ...Object.fromEntries(Object.entries(SURAT).map(([j, a]) => ["surat/" + j, {title: a.title, visible: () => internal() && Session.can("surat"), render: renderSurat(j)}])),
+        "surat/lphp": {title: "LPHP", visible: () => internal() && Session.can("surat"), render: renderLphp},
         ...Object.fromEntries(Object.entries(AKT).map(([j, a]) => ["aktivitas/" + j, {title: a.title, visible: () => internal() && Session.can("aktivitas"), render: renderAktivitas(j)}])),
     },
     home: () => ["monitoring", "ppu-bu/karyawan", "ppu-pn/karyawan", "bu/monitoring", "bu/l2", "bu/l3", "aktivitas/lapangan"].find(r => App.allowed(r)),

@@ -55,9 +55,11 @@ function renderAktivitas(jenis) {
         ];
         const table = dataTable({columns: cols, sort: "tanggal", dir: "desc", lazy: true,
             emptyTitle: `Belum ada ${A.title} di bulan ini`, emptyDesc: "Pilih bulan lain atau ubah kata kunci.",
-            fetch: ({page, size, sort, dir}) => api("/api/aktivitas", {query: {jenis, tahun: App.year, bulan, q, sort, dir, page, size}})});
+            fetch: ({page, size, sort, dir}) => api("/api/aktivitas", {query: {jenis, tahun: App.year, bulan, q, kategori, sort, dir, page, size}})});
         const search = searchField({placeholder: "Cari nama BU atau Kode BU", value: q, onInput: v => { q = v; table.reload(); }});
-        content.append(head, card({title: `Daftar ${A.title}`, desc: grouped ? "Satu baris per BU. Pilih Lihat untuk rincian, ubah, atau hapus." : "Terbaru di atas.", toolbar: toolbar([search]), body: table}));
+        let kategori = "";
+        const katSel = selectField({label: "Kategori", options: ["L2", "L3", "Lainnya"], placeholder: "Semua kategori", onChange: v => { kategori = v; table.reload(); }});
+        content.append(head, card({title: `Daftar ${A.title}`, desc: grouped ? "Satu baris per BU. Pilih Lihat untuk rincian, ubah, atau hapus." : "Terbaru di atas.", toolbar: toolbar([search, katSel]), body: table}));
         table.reload();
     };
 }

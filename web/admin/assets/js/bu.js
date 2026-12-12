@@ -23,12 +23,12 @@ function renderBuUpload(content, jenis) {
     const pick = bulan => { pending = bulan; picker.click(); };
     content.append(picker, pageHead(`Upload Excel — ${B.label}`, B.desc, [button("Unduh template", {kind: "secondary", onClick: () => templateModal(jenis, B.label)})]));
 
-    // L2: tabel 12 bulan (jumlah BU per bulan dari /api/bu/l2 bila akun punya hak Lihat). L3: pilih bulan pencatatan lalu file.
+    // L2: tabel 12 bulan (Upload/Ganti). L3: pilih bulan pencatatan lalu file.
     let months = null, bulanSel = null;
     if (l2) {
         months = dataTable({pagination: false, pageSize: 12, sizes: [12], columns: [
             {key: "bulan", label: "Bulan", strong: true, sortable: false, render: r => `${r.bulan} ${App.year}`},
-            {key: "n", label: "Jumlah BU", num: true, width: 160, sortable: false, render: r => r.n == null ? "?" : r.n ? formatNumber(r.n) : "-"},
+            {key: "n", label: "Jumlah BU", num: true, width: 160, sortable: false, render: r => r.n ? formatNumber(r.n) : "-"},
             {key: "_aksi", label: "Aksi", center: true, width: 88, sortable: false,
                 render: r => rowActions([{label: `${r.n ? "Ganti" : "Upload"} BU L2 ${r.bulan}`, icon: r.n ? "refresh" : "upload"}]),
                 mount: (td, r) => bindRowActions(td, [{onClick: () => pick(r.bulan)}])},
@@ -44,12 +44,12 @@ function renderBuUpload(content, jenis) {
         sec.append(row, info);
         content.append(card({title: `Upload daftar L3 ${App.year}`, desc: "Pilih bulan pencatatan, lalu pilih file. Isi file mengganti daftar L3 tahun ini.", body: sec}));
     }
+    // Jumlah BU dari /api/admin/summary (L2: bu_l2_rows per bulan; L3: satu daftar per tahun).
     async function loadCounts() {
-        if (!Session.can(B.menu)) { months?.setRows(MONTHS.map(bulan => ({bulan, n: null}))); return; }
         try {
-            const r = await api(`/api/bu/${B.level}`, {query: {tahun: App.year, dari: "Januari", sampai: "Desember"}});
-            if (l2) { const c = {}; r.rows.forEach(x => { c[x.bulan] = (c[x.bulan] || 0) + 1; }); months.setRows(MONTHS.map(bulan => ({bulan, n: c[bulan] || 0}))); }
-            else $("[data-l3info]", content).textContent = r.rows.length ? `Daftar L3 ${App.year} sekarang berisi ${formatNumber(r.rows.length)} BU.` : `Daftar L3 ${App.year} belum ada.`;
+            const r = await api("/api/admin/summary", {query: {tahun: App.year}});
+            if (l2) months.setRows(r.per_bulan.map(m => ({bulan: m.bulan, n: m.bu_l2_rows || 0})));
+            else $("[data-l3info]", content).textContent = r.bu_l3?.rows ? `Daftar L3 ${App.year} sekarang berisi ${formatNumber(r.bu_l3.rows)} BU (tunggakan ${formatRupiah(r.bu_l3.total)}${r.bu_l3.bulan ? `, dicatat ${r.bu_l3.bulan}` : ""}).` : `Daftar L3 ${App.year} belum ada.`;
         } catch (e) { months ? months.setError(e) : ($("[data-l3info]", content).textContent = e.message); }
     }
     months?.setLoading();
