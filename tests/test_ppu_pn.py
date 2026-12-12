@@ -7,7 +7,7 @@ from openpyxl import Workbook
 
 from backend.db import connect, init_db
 from backend.services.ppu_pn import (
-    available_months, detail, history, import_rows, month_from_filename, peserta_page, read_workbook, satker_summary, scope_params, summary,
+    available_months, detail, history, import_rows, month_from_filename, peserta_page, read_workbook, satker_summary, scope_params, spread, summary,
 )
 
 workbook = Workbook()
@@ -84,6 +84,13 @@ assert [r["satker"] for r in satker_summary(conn, 2026, "Oktober", satker_a2)] =
 assert detail(conn, 2026, "Oktober", "DINAS B", "", skpd_a) is None
 assert detail(conn, 2026, "Oktober", "DINAS A", "SATKER A1", satker_a2) is None
 assert names(scope=satker_a2) == ["ANDI"] and names(scope=skpd_a, skpd="DINAS B") == []
+# Sebaran lama menunggak: 1, 2, 3+ bulan; total termasuk bulan_menunggak 0; lingkup akun tetap berlaku.
+assert spread(conn, 2026, "Oktober", "", "") == {"peserta": 4, "tunggakan": 1700, "rata_rata_bulan": 4.75, "rows": [
+    {"urut": 1, "label": "1 bulan", "peserta": 0, "tunggakan": 0}, {"urut": 2, "label": "2 bulan", "peserta": 1, "tunggakan": 200},
+    {"urut": 3, "label": "3 bulan atau lebih", "peserta": 2, "tunggakan": 1500}]}
+assert (spread(conn, 2026, "Oktober", "", "", skpd_a)["peserta"], spread(conn, 2026, "Oktober", "", "", skpd_a)["rata_rata_bulan"]) == (3, 6.33)
+assert spread(conn, 2026, "Oktober", "DINAS B", "", skpd_a)["peserta"] == 0 and spread(conn, 2026, "Oktober", "", "", satker_a2)["tunggakan"] == 200
+assert spread(conn, 2026, "Maret", "", "")["rata_rata_bulan"] == 0
 
 # Riwayat: semua bulan peserta itu di tahun yang sama (lewat nokapst), kontak dari bulan terakhir; di luar lingkup = None.
 budi = next(r["id"] for r in peserta_page(conn, 2026, "Oktober", "", "", "BUDI", 1, 10)["rows"])

@@ -105,7 +105,7 @@ with TestClient(app) as client:
     protected = [
         ("POST", "/api/karyawan/search", pegawai, {"bulan": "Januari"}), ("POST", "/api/karyawan/riwayat", pegawai, {"noka": "1", "bulan": "Januari"}),
         ("GET", "/api/karyawan/meta", pegawai, None), ("GET", "/api/data", pegawai, None), ("POST", "/api/ppu-pn/peserta", ppu, {"bulan": "Januari"}),
-        ("GET", "/api/ppu-pn/satker", ppu, None),
+        ("GET", "/api/ppu-pn/satker", ppu, None), ("GET", "/api/ppu-pn/sebaran?bulan=Januari", ppu, None),
         ("GET", "/api/admin/summary", admin, None), ("POST", "/api/admin/import", admin, {"tahun": 2026, "jenis": "tagihan", "sheets": [{"bulan": "Januari", "rows": [bu()]}]}),
         ("GET", "/api/admin/users", root, None),
     ]
@@ -115,7 +115,7 @@ with TestClient(app) as client:
         others = [token for token in (admin, pegawai, ppu, akun_bu, akun_skpd) if token is not owner]
         allowed = {
             "/api/karyawan/search": [akun_bu], "/api/karyawan/riwayat": [akun_bu], "/api/karyawan/meta": [akun_bu], "/api/data": [akun_bu],
-            "/api/ppu-pn/peserta": [akun_skpd], "/api/ppu-pn/satker": [akun_skpd],
+            "/api/ppu-pn/peserta": [akun_skpd], "/api/ppu-pn/satker": [akun_skpd], "/api/ppu-pn/sebaran?bulan=Januari": [akun_skpd],
         }.get(path, [])
         for headers in others:
             expected = 200 if headers in allowed else 403
@@ -243,6 +243,9 @@ with TestClient(app) as client:
     assert {row["label"]: row["tunggakan"] for row in detail["per_jenis"]}["PPPK"] == 4000
     peserta = client.post("/api/ppu-pn/peserta", headers=akun_skpd, json={"bulan": "Oktober", "skpd": "DINAS B"}).json()
     assert peserta["total"] == 0
+    sebaran = lambda headers, **params: client.get("/api/ppu-pn/sebaran", headers=headers, params={"bulan": "Oktober", **params}).json()
+    assert sebaran(akun_skpd)["tunggakan"] == 28000 and sebaran(ppu)["tunggakan"] == 39000 and sebaran(akun_skpd, skpd="DINAS B")["peserta"] == 0
+    assert [r["label"] for r in sebaran(ppu)["rows"]] == ["1 bulan", "2 bulan", "3 bulan atau lebih"]
     first = client.post("/api/ppu-pn/peserta", headers=ppu, json={"bulan": "Oktober", "skpd": "DINAS B"}).json()["rows"][0]
     assert client.post("/api/ppu-pn/riwayat", headers=akun_skpd, json={"id": first["id"]}).status_code == 404
     assert client.post("/api/ppu-pn/riwayat", headers=ppu, json={"id": first["id"]}).json()["rows"] == [{"bulan": "Oktober", "bulan_menunggak": 1, "saldo": 8000}]
@@ -290,6 +293,7 @@ with TestClient(app) as client:
     assert client.post("/api/admin/upload", headers=admin, params={"jenis": "karyawan", "bulan": "Maret"}, files={"file": ("k.xlsx", BytesIO(blank), "x")}).status_code == 422
     tagihan_blank = client.get("/api/admin/template?jenis=tagihan&bulan=Maret", headers=admin).content
     contoh = client.post("/api/admin/upload", headers=admin, params={"jenis": "tagihan"}, files={"file": ("Tagihan.xlsx", BytesIO(tagihan_blank), "x")}).json()["sheets"][0]
+    assert contoh["rows"] == [], contoh["rows"]   # baris CONTOH dibuang server sejak pratinjau
     assert client.post("/api/admin/import", headers=admin, json={"tahun": 2026, "jenis": "tagihan", "sheets": [{"bulan": "Maret", "rows": [
         {field: row[index] for field, index in contoh["mapping"].items()} for row in contoh["rows"]]}]}).status_code == 422
     ppu_blank = client.get("/api/admin/template?jenis=ppu_pn&bulan=Maret", headers=admin).content

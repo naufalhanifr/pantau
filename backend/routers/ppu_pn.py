@@ -57,6 +57,12 @@ def detail(bulan: str = Query(min_length=1), skpd: str = Query(min_length=1), sa
     return result
 
 
+@api.get("/sebaran")
+def spread(bulan: str = Query(min_length=1), skpd: str = "", satker: str = "", tahun: int = Depends(year), user: dict = Depends(allow("ppu_pn"))):
+    with connect() as conn:
+        return ppu_pn.spread(conn, tahun, bulan, skpd.strip(), satker.strip(), scope(user))
+
+
 @api.post("/peserta")
 def peserta(body: PesertaBody, user: dict = Depends(allow("ppu_pn"))):
     if body.sort and body.sort not in ppu_pn.SORT_COLUMNS:

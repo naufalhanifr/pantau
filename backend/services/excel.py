@@ -5,7 +5,7 @@ from typing import Any
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font, PatternFill
 
-from .normalize import normalize_month
+from .normalize import normalize_kode, normalize_month
 
 # Kolom yang dikenali otomatis dari header Excel (huruf kecil, cocok jika semua kata ada).
 FIELD_PATTERNS = {
@@ -102,6 +102,8 @@ def parse_workbook(content: bytes, filename: str) -> list[dict[str, Any]]:
                 rows.append([_json_value(v) for v in padded[: len(headers)]])
 
             mapping = detect_columns(headers)
+            if "kode_bu" in mapping:   # baris contoh template tidak ikut pratinjau maupun simpan
+                rows = [row for row in rows if normalize_kode(row[mapping["kode_bu"]]) != "CONTOH"]
             bulan = normalize_month(worksheet.title)
             if not bulan and "periode" in mapping and rows:
                 bulan = normalize_month(rows[0][mapping["periode"]])

@@ -122,6 +122,28 @@ def summary(conn: Any, tahun: int, bulan: str, scope: dict | None = None) -> dic
     return {"rows": rows, "skpd_totals": skpd_totals, "total_tunggakan": sum(skpd_totals.values())}
 
 
+SEBARAN = ((1, "1 bulan"), (2, "2 bulan"), (3, "3 bulan atau lebih"))
+
+
+def spread(conn: Any, tahun: int, bulan: str, skpd: str, satker: str, scope: dict | None = None) -> dict[str, Any]:
+    """Sebaran lama menunggak (1, 2, 3+ bulan) di lingkup akun; skpd/satker kosong = semua di lingkup."""
+    found = conn.execute(
+        "SELECT LEAST(bulan_menunggak, 3) AS urut, COUNT(*) AS peserta, COALESCE(SUM(saldo), 0)::bigint AS tunggakan, "
+        "COALESCE(SUM(bulan_menunggak), 0)::bigint AS bulan FROM ppu_pn "
+        f"WHERE tahun = %(tahun)s AND bulan = %(bulan)s AND {SCOPE_SQL} AND (%(skpd)s = '' OR skpd = %(skpd)s) "
+        "AND (%(satker)s = '' OR satker = %(satker)s) GROUP BY 1",
+        {"tahun": tahun, "bulan": bulan, "skpd": skpd, "satker": satker, **(scope or scope_params())},
+    ).fetchall()
+    by = {row["urut"]: row for row in found}
+    peserta = sum(row["peserta"] for row in found)
+    return {
+        "peserta": peserta, "tunggakan": sum(row["tunggakan"] for row in found),
+        "rata_rata_bulan": round(sum(row["bulan"] for row in found) / peserta, 2) if peserta else 0,
+        "rows": [{"urut": urut, "label": label, "peserta": by.get(urut, {}).get("peserta", 0), "tunggakan": by.get(urut, {}).get("tunggakan", 0)}
+                 for urut, label in SEBARAN],
+    }
+
+
 def detail(conn: Any, tahun: int, bulan: str, skpd: str, satker: str, scope: dict | None = None) -> dict[str, Any] | None:
     """Rincian satu SKPD (satker kosong) atau satu Satker pada satu bulan. Hanya angka agregat, tanpa nama orang."""
     clause = f"WHERE tahun = %(tahun)s AND bulan = %(bulan)s AND skpd = %(skpd)s AND {SCOPE_SQL}" + (" AND satker = %(satker)s" if satker else "")
