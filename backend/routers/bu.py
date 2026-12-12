@@ -71,7 +71,7 @@ class L2Body(BaseModel):
 
 class L3Body(BaseModel):
     nama_bu: str = Field(min_length=1)
-    jml_bulan_menunggak: int = Amount
+    jml_bulan_menunggak: int = Field(ge=0, le=999)
     nilai_piutang: int = Amount
     piutang_terbayar: int = Amount
     status_kepatuhan: str | None = None

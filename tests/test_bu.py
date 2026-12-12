@@ -123,6 +123,8 @@ with TestClient(app) as client:
     assert over.status_code == 422 and "Nominal Piutang Terbayarkan tidak boleh melebihi" in over.json()["detail"], over.text
     beda = l3([["00000001", "PT SATU", 1, 100, 30, 0, "Selesai", "", None], ["00000002", "  ", 1, 1, 0, 1, "Selesai", "", None]])
     assert beda.status_code == 422 and "Badan Usaha wajib diisi" in beda.json()["detail"], beda.text
+    beda = l3([["00000001", "PT SATU", 1000, 100, 30, 0, "Selesai", "", None]])
+    assert beda.status_code == 422 and "Jumlah Bulan Menunggak maksimal 999" in beda.json()["detail"], beda.text
     beda = l3([["00000001", "PT SATU", 1, 100, 30, 0, "Selesai", "x" * 5001, None]])
     assert beda.status_code == 422 and "Keterangan maksimal 5000" in beda.json()["detail"], beda.text
     beda = l3([["00000001", "PT SATU", 1, 100, 30, 0, "Selesai", "", None]]).json()
@@ -167,6 +169,8 @@ with TestClient(app) as client:
     l3_id = l3_list[0]["id"]
     assert client.put(f"/api/bu/l3/{l3_id}", headers=root, json={"nama_bu": "PT SATU", "jml_bulan_menunggak": 1, "nilai_piutang": 1,
                                                                  "piutang_terbayar": 0, "keterangan": "x" * 5001}).status_code == 422
+    assert client.put(f"/api/bu/l3/{l3_id}", headers=root, json={"nama_bu": "PT SATU", "jml_bulan_menunggak": 10 ** 15, "nilai_piutang": 1,
+                                                                 "piutang_terbayar": 0}).status_code == 422
     edited = client.put(f"/api/bu/l3/{l3_id}", headers=root, json={"nama_bu": "PT SATU", "jml_bulan_menunggak": 12, "nilai_piutang": 20000,
                                                                    "piutang_terbayar": 8000, "status_kepatuhan": "Selesai", "keterangan": " Lunas sebagian "}).json()["row"]
     assert (edited["sisa_piutang"], edited["keterangan"]) == (12000, "Lunas sebagian")

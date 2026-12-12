@@ -126,6 +126,8 @@ def read_workbook(content: Any, level: str, tahun: int) -> tuple[list[dict[str, 
                 paid, total = ("jumlah_bayar", "total_piutang") if level == "l2" else ("piutang_terbayar", "nilai_piutang")
                 if not row["nama_bu"]:
                     errors.append(f"{columns['nama_bu']} wajib diisi.")
+                if row["jml_bulan_menunggak"] > 999:
+                    errors.append(f"{columns['jml_bulan_menunggak']} maksimal 999 ({row['jml_bulan_menunggak']}).")
                 if (row[paid] or 0) > (row[total] or 0):
                     errors.append(f"{columns[paid]} tidak boleh melebihi {columns[total]}.")
                 sisa = (row[total] or 0) - (row[paid] or 0)
@@ -143,8 +145,6 @@ def read_workbook(content: Any, level: str, tahun: int) -> tuple[list[dict[str, 
                             errors.append(f"Tanggal Bayar harus di antara tahun 2000 dan 2100 ({row['tanggal_bayar']}).")
                     except ValueError:
                         errors.append(f"Tanggal Bayar harus tanggal atau dd/mm/yyyy ({str(cell['tanggal_bayar'])[:40]}).")
-                    if row["jml_bulan_menunggak"] > 999:
-                        errors.append(f"Jml Bulan Menunggak maksimal 999 ({row['jml_bulan_menunggak']}).")
                     try:
                         status = _choice(cell["status"], STATUS_L2)
                     except ValueError:

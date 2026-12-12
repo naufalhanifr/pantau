@@ -190,6 +190,7 @@ with TestClient(app) as client:
     bad = buat([(tiga, 1), (satu, 2), (dua, 2), (empat, 0)]).json()["detail"]
     assert any("bukan Panggilan" in e for e in bad) and any("2/V-03/0126 sudah dipakai" in e for e in bad) and any("bilangan bulat" in e for e in bad), bad
     assert "tahun 2000" in buat([(satu, 1)], tanggal_surat="1900-01-05", batas_kirim="1900-01-20").json()["detail"][0]
+    assert "tahun 2000" in buat([(satu, 1)], batas_kirim="2101-01-01").json()["detail"][0]
     assert "sebelum Tanggal surat" in buat([(satu, 1)], batas_kirim="2026-01-04").json()["detail"][0]
     assert all(any("1–9999" in e for e in buat([(satu, n)]).json()["detail"]) for n in (10000, 2**31, 2**70))   # dulu 500 di query
 
