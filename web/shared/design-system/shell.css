@@ -16,8 +16,8 @@
 .p-nav-item[aria-current="page"]:hover { background: var(--pantau-bg-brand-soft-hover); }
 .p-nav-item[aria-current="page"] > .p-icon { color: var(--pantau-fg-brand); }
 /* Parent dengan sub menu aktif: teks dan ikon biru tanpa latar */
-.p-nav-group.has-active > .p-nav-item:not(.is-sub) { color: var(--pantau-fg-brand); font-weight: 600; }
-.p-nav-group.has-active > .p-nav-item:not(.is-sub) > .p-icon { color: var(--pantau-fg-brand); }
+.p-nav-group.has-active > .p-nav-item { color: var(--pantau-fg-brand); font-weight: 600; }
+.p-nav-group.has-active > .p-nav-item > .p-icon { color: var(--pantau-fg-brand); }
 .p-nav-chevron { width: 16px; height: 16px; color: var(--pantau-fg-secondary); transition: transform .15s; }
 .p-nav-group[data-open="false"] .p-nav-chevron { transform: rotate(-90deg); }
 .p-nav-group[data-open="false"] > .p-nav-sub { display: none; }

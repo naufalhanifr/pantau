@@ -26,6 +26,10 @@ function formatDateTime(value) {
     const d = new Date(naive ? text.replace(" ", "T") + "+07:00" : text);
     return isNaN(d) ? text : d.toLocaleString("id-ID", {day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta"}).replace(/\./g, ".") + " WIB";
 }
+// Alamat dua web: produksi beda subdomain, dev (localhost/IP) satu host dengan admin di /admin.
+const APP_URL = location.hostname.endsWith(".evora-studio.com")
+    ? {pantau: "https://pantau.evora-studio.com/", admin: "https://admin-pantau.evora-studio.com/"}
+    : {pantau: "/", admin: "/admin"};
 function icon(name, cls = "") { return raw(`<svg class="p-icon ${cls}" aria-hidden="true" focusable="false"><use href="/shared/icons.svg#i-${name}"></use></svg>`); }
 function initials(name) { return String(name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase(); }
 function debounce(fn, ms = 300) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
@@ -537,7 +541,7 @@ const App = {
         $$(".p-nav-item[data-route]").forEach(a => a.toggleAttribute("aria-current", false));
         const link = $(`.p-nav-item[data-route="${path}"]`);
         if (link) link.setAttribute("aria-current", "page");
-        $$(".p-nav-group").forEach(g => { const has = !!g.querySelector('[aria-current="page"]'); g.classList.toggle("has-active", has); if (has) { g.dataset.open = "true"; g.firstElementChild.setAttribute("aria-expanded", "true"); } });
+        $$(".p-nav-group").forEach(g => { const has = !!g.querySelector('[aria-current="page"]'); g.classList.toggle("has-active", has); g.dataset.open = String(has); g.firstElementChild.setAttribute("aria-expanded", String(has)); });
         $(".p-app")?.classList.remove("is-nav-open");
         this.cleanup?.(); this.cleanup = null;
         const content = $("#pContent");
@@ -558,8 +562,8 @@ const App = {
             if (it.children) {
                 const kids = it.children.map(c => item(c, depth + 1)).join("");
                 if (!kids) return "";
-                const open = String(!depth); // grup bersarang tertutup, dibuka otomatis bila berisi menu aktif
-                return html`<div class="p-nav-group" data-open="${open}"><button type="button" class="p-nav-item${depth ? " is-sub" : ""}" data-depth="${depth}" aria-expanded="${open}" title="${it.label}">${depth ? "" : icon(it.icon)}<span>${it.label}</span>${icon("chevron-down", "p-nav-chevron")}</button><div class="p-nav-sub">${raw(kids)}</div></div>`;
+                // Semua grup tertutup; route() membuka grup yang berisi menu aktif.
+                return html`<div class="p-nav-group" data-open="false"><button type="button" class="p-nav-item${depth ? " is-sub" : ""}" data-depth="${depth}" aria-expanded="false" title="${it.label}">${depth ? "" : icon(it.icon)}<span>${it.label}</span>${icon("chevron-down", "p-nav-chevron")}</button><div class="p-nav-sub">${raw(kids)}</div></div>`;
             }
             return this.allowed(it.route) ? html`<a class="p-nav-item${depth ? " is-sub" : ""}" data-depth="${depth}" title="${it.label}" href="#/${it.route}" data-route="${it.route}">${depth ? "" : icon(it.icon)}<span>${it.label}</span></a>` : "";
         };
@@ -588,8 +592,8 @@ const App = {
         }));
         $(".p-user").addEventListener("click", e => openMenu(e.currentTarget, [
             {label: "Ganti kata sandi", onClick: () => this.changePasswordModal()},
-            this.web === "pantau" && Session.internal && Object.keys(u.hak || {}).some(m => Session.canEdit(m)) ? {label: "Buka admin-pantau", onClick: () => { location.href = "/admin"; }} : null,
-            this.web === "admin" ? {label: "Buka pantau", onClick: () => { location.href = "/"; }} : null,
+            this.web === "pantau" && Session.internal && Object.keys(u.hak || {}).some(m => Session.canEdit(m)) ? {label: "Buka admin-pantau", onClick: () => { location.href = APP_URL.admin; }} : null,
+            this.web === "admin" ? {label: "Buka pantau", onClick: () => { location.href = APP_URL.pantau; }} : null,
             {label: "Keluar", danger: true, onClick: () => this.logout()},
         ].filter(Boolean)));
         const fmt = new Intl.DateTimeFormat("id-ID", {timeZone: "Asia/Jakarta", weekday: "long", day: "numeric", month: "long", year: "numeric"});
