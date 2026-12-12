@@ -139,7 +139,7 @@ function aktForm(jenis, r, done) {
     const setJamErr = msg => { jamErr.hidden = !msg; jamErr.textContent = msg || ""; [mulai, selesai].forEach(f => f && $(".p-control", f).classList.toggle("is-error", !!msg)); };
     const form = document.createElement("div");
     form.className = "p-form";
-    const row = Object.assign(document.createElement("div"), {className: "p-form-grid", style: A.jam ? "grid-template-columns:repeat(3,minmax(0,1fr))" : ""});
+    const row = Object.assign(document.createElement("div"), {className: A.jam ? "p-form-grid p-form-grid-3" : "p-form-grid"});
     row.append(tanggal, ...(A.jam ? [mulai, selesai] : []));
     form.append(buField, kategori, row, ...(A.jam ? [jamErr] : []), ...(hasil ? [hasil] : []), catatan);
     openModal({title: `${r ? "Ubah" : "Tambah"} ${A.title}`, size: "md", body: form, footer: [

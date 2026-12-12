@@ -195,7 +195,8 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 /* Form: grid 2 kolom, radio sebaris, badge berderet */
 .p-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .p-form-grid > .p-span-2 { grid-column: 1 / -1; }
-@media (max-width: 640px) { .p-form-grid { grid-template-columns: 1fr; } }
+.p-form-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 640px) { .p-form-grid, .p-form-grid-3 { grid-template-columns: 1fr; } }
 .p-form { display: flex; flex-direction: column; gap: 16px; }
 .p-radio-group { margin: 0; padding: 0; border: 0; min-width: 0; }
 .p-radio-row { display: flex; flex-wrap: wrap; gap: 8px 24px; min-height: 24px; align-items: center; }
