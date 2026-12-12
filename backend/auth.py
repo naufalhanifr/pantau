@@ -6,21 +6,70 @@ import secrets
 import threading
 import time
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from pydantic import BaseModel
+from fastapi import Depends, Header, HTTPException, Request
 
-from .config import LOGIN_LOCK_SECONDS, LOGIN_MAX_FAILURES, SECRET_KEY, TOKEN_TTL_SECONDS
+from .config import LOGIN_LOCK_SECONDS, LOGIN_MAX_FAILURES, SECRET_KEY, SESSION_IDLE_SECONDS
+from .db import connect
 
 
 log = logging.getLogger("pantau.auth")
 
+# Hak akses: menu x aksi, disimpan di users.hak sebagai teks "menu:aksi".
+MENUS = ("ppu_bu", "ppu_pn", "bu_l2", "bu_l3", "aktivitas", "surat", "user")
+AKSI = ("lihat", "tambah", "ubah", "hapus")
+ALL_HAK = frozenset(f"{menu}:{aksi}" for menu in MENUS for aksi in AKSI)
+# Akun luar hanya melihat segmennya sendiri; hak mereka tetap, tidak bisa diberi lewat Kelola User.
+EXTERNAL_HAK = {"bu": frozenset({"ppu_bu:lihat"}), "skpd": frozenset({"ppu_pn:lihat"}), "satker": frozenset({"ppu_pn:lihat"})}
+CHANGE_FIRST = "Ganti kata sandi sebelum melanjutkan."
 
-def _sign(payload: str) -> str:
-    return hmac.new(SECRET_KEY.encode(), payload.encode(), hashlib.sha256).hexdigest()
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    digest = hashlib.scrypt(password.encode(), salt=salt, n=2 ** 14, r=8, p=1)
+    return f"scrypt${salt.hex()}${digest.hex()}"
 
 
-def check_password(password: str, expected: str) -> bool:
-    return hmac.compare_digest(password.encode(), expected.encode())
+def verify_password(password: str, stored: str) -> bool:
+    try:
+        _, salt, digest = stored.split("$")
+        actual = hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=2 ** 14, r=8, p=1)
+    except ValueError:
+        return False
+    return hmac.compare_digest(actual.hex(), digest)
+
+
+def new_password() -> str:
+    return secrets.token_urlsafe(9)   # 12 karakter acak
+
+
+def rights(user: dict) -> frozenset[str]:
+    if user["jenis"] == "superadmin":
+        return ALL_HAK
+    return EXTERNAL_HAK.get(user["jenis"]) or frozenset(user["hak"] or ())
+
+
+def hak_dict(codes) -> dict:
+    return {menu: {aksi: f"{menu}:{aksi}" in codes for aksi in AKSI} for menu in MENUS}
+
+
+def hak_codes(value: dict) -> list[str]:
+    """{menu: {aksi: bool}} dari API -> daftar "menu:aksi"; menu/aksi tak dikenal ditolak."""
+    codes = [f"{menu}:{aksi}" for menu, actions in value.items() for aksi, on in (actions or {}).items() if on]
+    unknown = [code for code in codes if code not in ALL_HAK]
+    if unknown:
+        raise HTTPException(status_code=422, detail=f"Hak tidak dikenal: {', '.join(unknown)}")
+    return sorted(codes)
+
+
+def can_admin(user: dict) -> bool:
+    """admin-pantau hanya untuk akun yang punya hak Tambah/Ubah/Hapus di salah satu menu."""
+    return any(not code.endswith(":lihat") for code in rights(user))
+
+
+def need(user: dict, menu: str, *aksi: str) -> None:
+    """403 bila user tidak punya SEMUA aksi yang disebut di menu itu."""
+    if not all(f"{menu}:{a}" in rights(user) for a in aksi):
+        raise HTTPException(status_code=403, detail="Anda tidak punya hak untuk tindakan ini.")
 
 
 # shortcut: hitungan gagal login dan token yang dicabut disimpan di memori satu proses, jadi multi-worker butuh penyimpanan
@@ -30,27 +79,40 @@ _failed_logins: dict[tuple[str, str], list[float]] = {}
 _login_lock = threading.Lock()
 
 
-def check_login(request: Request, scope: str, password: str, expected: str) -> None:
-    """Salah kata sandi LOGIN_MAX_FAILURES kali dari satu IP mengunci login scope itu selama LOGIN_LOCK_SECONDS."""
-    # Tanpa ini, kata sandi kosong cocok dengan variabel yang belum di-set.
-    if not expected:
-        raise HTTPException(status_code=503, detail="Login menu ini belum bisa dipakai karena kata sandinya belum diatur di server. Hubungi admin PANTAU.")
-    key = (scope, request.client.host if request.client else "")
+def _failures(key: tuple[str, str], now: float) -> list[float]:
+    return [t for t in _failed_logins.get(key, []) if now - t < LOGIN_LOCK_SECONDS]
+
+
+def login_user(request: Request, username: str, password: str) -> dict:
+    """LOGIN_MAX_FAILURES kali salah dari satu IP, atau untuk satu akun, mengunci login selama LOGIN_LOCK_SECONDS."""
+    ip = request.client.host if request.client else ""
+    keys = [("ip", ip), ("akun", username.strip().lower())]
     now = time.time()
     with _login_lock:
-        # IP yang berhenti mencoba tidak menumpuk di memori.
+        # IP/akun yang berhenti mencoba tidak menumpuk di memori.
         for stale in [k for k, times in _failed_logins.items() if now - times[-1] >= LOGIN_LOCK_SECONDS]:
             del _failed_logins[stale]
-        failures = [t for t in _failed_logins.get(key, []) if now - t < LOGIN_LOCK_SECONDS]
-        if len(failures) >= LOGIN_MAX_FAILURES:
-            log.warning("login ditolak (terkunci) scope=%s ip=%s", scope, key[1])
+        if any(len(_failures(key, now)) >= LOGIN_MAX_FAILURES for key in keys):
+            log.warning("login ditolak (terkunci) user=%s ip=%s", keys[1][1], ip)
             raise HTTPException(status_code=429, detail="Terlalu banyak percobaan. Coba lagi dalam 15 menit.")
-        if not check_password(password, expected):
-            _failed_logins[key] = [*failures, now]
-            log.warning("login gagal scope=%s ip=%s", scope, key[1])
-            raise HTTPException(status_code=401, detail="Kata sandi tidak sesuai.")
-        _failed_logins.pop(key, None)
-    log.info("login berhasil scope=%s ip=%s", scope, key[1])
+    with connect() as conn:
+        user = conn.execute("SELECT * FROM users WHERE LOWER(username) = %s", (keys[1][1],)).fetchone()
+    if not user or not verify_password(password, user["password_hash"]):
+        with _login_lock:
+            for key in keys:
+                _failed_logins[key] = [*_failures(key, now), now]
+        log.warning("login gagal user=%s ip=%s", keys[1][1], ip)
+        raise HTTPException(status_code=401, detail="Username atau kata sandi tidak sesuai.")
+    with _login_lock:
+        _failed_logins.pop(keys[1], None)
+    if not user["aktif"]:
+        raise HTTPException(status_code=403, detail="Akun dinonaktifkan. Hubungi admin PANTAU.")
+    log.info("login berhasil user=%s ip=%s", user["username"], ip)
+    return user
+
+
+def _sign(payload: str) -> str:
+    return hmac.new(SECRET_KEY.encode(), payload.encode(), hashlib.sha256).hexdigest()
 
 
 # Tanda tangan token yang sudah keluar -> waktu kedaluwarsanya.
@@ -58,12 +120,12 @@ _revoked: dict[str, int] = {}
 
 
 def _parse(authorization: str) -> list[str]:
-    """Header "Bearer <token>" -> [peran, kedaluwarsa, nonce, tanda tangan]; ValueError bila bentuknya salah."""
+    """Header "Bearer <token>" -> [user, kedaluwarsa, nonce, tanda tangan]; ValueError bila bentuknya salah."""
     return base64.urlsafe_b64decode(authorization.removeprefix("Bearer ").strip().encode()).decode().split(":")
 
 
 def revoke_token(authorization: str) -> None:
-    """Token yang sudah ditandai keluar ditolak _verify walau belum kedaluwarsa. Pemanggil sudah memverifikasi tokennya."""
+    """Token yang sudah ditandai keluar ditolak walau belum kedaluwarsa. Pemanggil sudah memverifikasi tokennya."""
     _, expires, _, signature = _parse(authorization)
     now = time.time()
     with _login_lock:
@@ -72,58 +134,47 @@ def revoke_token(authorization: str) -> None:
         _revoked[signature] = int(expires)
 
 
-def issue_token(role: str = "admin", ttl: int = TOKEN_TTL_SECONDS) -> str:
+def issue_token(user_id: int, ttl: int = SESSION_IDLE_SECONDS) -> str:
     expires = str(int(time.time()) + ttl)
     # Nonce: dua login di detik yang sama mendapat token berbeda, jadi mencabut yang satu tidak mengeluarkan yang lain.
-    raw = f"{role}:{expires}:{secrets.token_hex(8)}"
+    raw = f"u{user_id}:{expires}:{secrets.token_hex(8)}"
     return base64.urlsafe_b64encode(f"{raw}:{_sign(raw)}".encode()).decode()
 
 
-def _verify(authorization: str, role: str, label: str) -> None:
-    """Token hanya berlaku untuk perannya: token karyawan tidak bisa membuka API admin, dan sebaliknya."""
+def session_user(authorization: str = Header(default="")) -> dict:
+    """Akun pemilik token, dibaca ulang dari database: hak yang diubah dan akun yang dinonaktifkan langsung berlaku."""
+    expired = HTTPException(status_code=401, detail="Sesi berakhir. Silakan masuk kembali.")
     try:
-        token_role, expires, nonce, signature = _parse(authorization)
+        subject, expires, nonce, signature = _parse(authorization)
+        user_id = int(subject.removeprefix("u"))
     except Exception:
-        raise HTTPException(status_code=401, detail=f"Sesi {label} tidak valid. Silakan masuk kembali.")
-    raw = f"{token_role}:{expires}:{nonce}"
+        raise HTTPException(status_code=401, detail="Sesi tidak valid. Silakan masuk kembali.")
+    raw = f"{subject}:{expires}:{nonce}"
     # Bandingkan bytes: compare_digest menolak str non-ASCII dengan TypeError (jadi 500, bukan 401).
-    if token_role != role or not hmac.compare_digest(signature.encode(), _sign(raw).encode()) or int(expires) < time.time() or signature in _revoked:
-        raise HTTPException(status_code=401, detail=f"Sesi {label} berakhir. Silakan masuk kembali.")
+    if not subject.startswith("u") or not hmac.compare_digest(signature.encode(), _sign(raw).encode()) or int(expires) < time.time() or signature in _revoked:
+        raise expired
+    with connect() as conn:
+        user = conn.execute("SELECT * FROM users WHERE id = %s", (user_id,)).fetchone()
+    if not user or not user["aktif"]:
+        raise expired
+    return user
 
 
-def require_admin(authorization: str = Header(default="")) -> None:
-    _verify(authorization, "admin", "admin")
+def current_user(user: dict = Depends(session_user)) -> dict:
+    if user["must_change_password"]:
+        raise HTTPException(status_code=403, detail=CHANGE_FIRST)
+    return user
 
 
-def require_karyawan(authorization: str = Header(default="")) -> None:
-    _verify(authorization, "karyawan", "data karyawan")
+def allow(menu: str, *aksi: str):
+    """Dependency: user yang punya salah satu aksi di menu itu (default lihat)."""
+    def dependency(user: dict = Depends(current_user)) -> dict:
+        if not any(f"{menu}:{a}" in rights(user) for a in (aksi or ("lihat",))):
+            raise HTTPException(status_code=403, detail="Anda tidak punya akses ke menu ini.")
+        return user
+    return dependency
 
 
-def require_ppu_pn(authorization: str = Header(default="")) -> None:
-    _verify(authorization, "ppu_pn", "data karyawan PPU PN")
-
-
-class LoginBody(BaseModel):
-    password: str
-
-
-def session_routes(prefix: str, role: str, password: str, ttl: int, require, refresh: bool = True) -> APIRouter:
-    """POST login, refresh (perpanjang sesi selama pengguna aktif), dan logout untuk satu peran."""
-    router = APIRouter(prefix=prefix)
-
-    @router.post("/login")
-    def login(body: LoginBody, request: Request):
-        check_login(request, role, body.password, password)
-        return {"token": issue_token(role, ttl)}
-
-    if refresh:
-        @router.post("/refresh", dependencies=[Depends(require)])
-        def refresh_token():
-            return {"token": issue_token(role, ttl)}
-
-    @router.post("/logout", dependencies=[Depends(require)])
-    def logout(authorization: str = Header(default="")):
-        revoke_token(authorization)
-        return {"ok": True}
-
-    return router
+# Membuka data menu di admin-pantau: salah satu Tambah/Ubah/Hapus.
+def allow_admin(menu: str):
+    return allow(menu, "tambah", "ubah", "hapus")

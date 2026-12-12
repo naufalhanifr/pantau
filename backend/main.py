@@ -10,9 +10,9 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from .config import ADMIN_PASSWORD, KARYAWAN_PASSWORD, PPU_PN_PASSWORD, WEB_DIR
+from .config import WEB_DIR
 from .db import init_db
-from .routers import admin, karyawan, monitoring, ppu_pn
+from .routers import admin, akun, karyawan, monitoring, ppu_pn
 from .templating import render_error
 
 
@@ -31,9 +31,6 @@ CSP = (
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
-    for name, value in (("ADMIN", ADMIN_PASSWORD), ("KARYAWAN", KARYAWAN_PASSWORD), ("PPU_PN", PPU_PN_PASSWORD)):
-        if value and len(value) < 12:
-            log.warning("PANTAU_%s_PASSWORD kurang dari 12 karakter; pakai kata sandi yang lebih panjang.", name)
     yield
 
 
@@ -128,7 +125,7 @@ async def server_error(request: Request, exc: Exception):
     return error_response(request, 500)
 
 
-for route in (monitoring.router, admin.router, admin.session, admin.api, karyawan.session, karyawan.api, ppu_pn.session, ppu_pn.api):
+for route in (monitoring.router, akun.auth, akun.users, admin.router, admin.api, karyawan.api, ppu_pn.api):
     app.include_router(route)
 
 app.mount("/assets", StaticFiles(directory=WEB_DIR / "monitoring" / "assets"), name="monitoring-assets")

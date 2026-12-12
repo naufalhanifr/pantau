@@ -9,9 +9,9 @@ JENIS_TABLE = {"tagihan": "tagihan", "pembayaran": "pembayaran"}
 # Semua bulan sekaligus; BU yang hanya ada di tagihan atau hanya di pembayaran tetap muncul.
 MONITORING_SQL = """
 WITH keys AS (
-    SELECT kode_bu, bulan FROM tagihan
+    SELECT kode_bu, bulan FROM tagihan WHERE tahun = %(tahun)s
     UNION
-    SELECT kode_bu, bulan FROM pembayaran
+    SELECT kode_bu, bulan FROM pembayaran WHERE tahun = %(tahun)s
 )
 SELECT k.kode_bu,
        COALESCE(t.nama_bu, b.nama_bu, p.nama_bu, '') AS nama_bu,
@@ -21,27 +21,27 @@ SELECT k.kode_bu,
        COALESCE(b.nominal, 0) AS bayar
 FROM keys k
 LEFT JOIN perusahaan p ON p.kode_bu = k.kode_bu
-LEFT JOIN tagihan t ON t.kode_bu = k.kode_bu AND t.bulan = k.bulan
-LEFT JOIN pembayaran b ON b.kode_bu = k.kode_bu AND b.bulan = k.bulan
-WHERE k.bulan = ANY(%(months)s)
+LEFT JOIN tagihan t ON t.tahun = %(tahun)s AND t.kode_bu = k.kode_bu AND t.bulan = k.bulan
+LEFT JOIN pembayaran b ON b.tahun = %(tahun)s AND b.kode_bu = k.kode_bu AND b.bulan = k.bulan
+WHERE k.bulan = ANY(%(months)s) AND (%(kode_bu)s::text IS NULL OR k.kode_bu = %(kode_bu)s)
 ORDER BY month, tagihan DESC, k.kode_bu
 """
 
 
-def monitoring_rows(conn: Any) -> list[dict[str, Any]]:
-    """Baris per BU per bulan untuk web monitoring (format yang dipakai dashboard)."""
-    return conn.execute(MONITORING_SQL, {"months": MONTHS}).fetchall()
+def monitoring_rows(conn: Any, tahun: int, kode_bu: str | None = None) -> list[dict[str, Any]]:
+    """Baris per BU per bulan untuk web monitoring (format yang dipakai dashboard); kode_bu untuk akun BU."""
+    return conn.execute(MONITORING_SQL, {"months": MONTHS, "tahun": tahun, "kode_bu": kode_bu}).fetchall()
 
 
-def month_rows(conn: Any, jenis: str, bulan: str) -> list[dict[str, Any]]:
+def month_rows(conn: Any, jenis: str, tahun: int, bulan: str) -> list[dict[str, Any]]:
     """Baris satu jenis (tagihan/pembayaran) pada satu bulan untuk workspace admin."""
     table = JENIS_TABLE[jenis]
     sql = (
         "SELECT t.kode_bu, COALESCE(t.nama_bu, p.nama_bu, '') AS nama_bu, t.peserta, t.nominal "
         f"FROM {table} t LEFT JOIN perusahaan p ON p.kode_bu = t.kode_bu "
-        "WHERE t.bulan = %s ORDER BY t.nominal DESC, t.kode_bu"
+        "WHERE t.tahun = %s AND t.bulan = %s ORDER BY t.nominal DESC, t.kode_bu"
     )
-    return conn.execute(sql, (bulan,)).fetchall()
+    return conn.execute(sql, (tahun, bulan)).fetchall()
 
 
 # Ringkasan per bulan di halaman Upload admin: awalan kunci hasil -> (tabel, kolom nominal).
@@ -51,11 +51,11 @@ SUMMARY_SOURCES = {
 }
 
 
-def month_summary(conn: Any) -> list[dict[str, Any]]:
+def month_summary(conn: Any, tahun: int) -> list[dict[str, Any]]:
     summary = {bulan: {"bulan": bulan} for bulan in MONTHS}
     for key, (table, column) in SUMMARY_SOURCES.items():   # konstanta, bukan input
         found = {row["bulan"]: row for row in conn.execute(
-            f"SELECT bulan, COUNT(*) AS n, SUM({column})::bigint AS total FROM {table} GROUP BY bulan"
+            f"SELECT bulan, COUNT(*) AS n, SUM({column})::bigint AS total FROM {table} WHERE tahun = %s GROUP BY bulan", (tahun,)
         )}
         for bulan, item in summary.items():
             row = found.get(bulan)
@@ -67,6 +67,8 @@ def clean_rows(rows: Iterable[dict[str, Any]]) -> tuple[list[dict[str, Any]], li
     cleaned, errors, seen = [], [], set()
     for position, row in enumerate(rows, start=1):
         kode = normalize_kode(row.get("kode_bu"))
+        if kode == "CONTOH":   # baris contoh template
+            continue
         if not kode:
             errors.append(f"Baris {position}: KODE BU kosong.")
             continue
@@ -90,7 +92,7 @@ def clean_rows(rows: Iterable[dict[str, Any]]) -> tuple[list[dict[str, Any]], li
     return cleaned, errors
 
 
-def _save(conn: Any, table: str, bulan: str, cleaned: list[dict[str, Any]]) -> None:
+def _save(conn: Any, table: str, tahun: int, bulan: str, cleaned: list[dict[str, Any]]) -> None:
     """Baris dari clean_rows (KODE BU unik). Perusahaan dulu: tabel jumlah merujuk ke sana."""
     with conn.cursor() as cur:
         cur.executemany(
@@ -105,35 +107,40 @@ def _save(conn: Any, table: str, bulan: str, cleaned: list[dict[str, Any]]) -> N
         )
         # Nama ikut disimpan per bulan: BU yang berganti nama tidak mengubah tampilan bulan-bulan sebelumnya.
         cur.executemany(
-            f"INSERT INTO {table} (kode_bu, bulan, periode, peserta, nominal, nama_bu) "
-            "VALUES (%(kode_bu)s, %(bulan)s, %(bulan)s, %(peserta)s, %(nominal)s, NULLIF(%(nama_bu)s, '')) "
-            "ON CONFLICT (kode_bu, bulan) DO UPDATE SET peserta = excluded.peserta, nominal = excluded.nominal, "
+            f"INSERT INTO {table} (tahun, kode_bu, bulan, periode, peserta, nominal, nama_bu) "
+            "VALUES (%(tahun)s, %(kode_bu)s, %(bulan)s, %(bulan)s, %(peserta)s, %(nominal)s, NULLIF(%(nama_bu)s, '')) "
+            "ON CONFLICT (tahun, kode_bu, bulan) DO UPDATE SET peserta = excluded.peserta, nominal = excluded.nominal, "
             f"nama_bu = COALESCE(excluded.nama_bu, {table}.nama_bu)",
-            [{**row, "bulan": bulan} for row in cleaned],
+            [{**row, "tahun": tahun, "bulan": bulan} for row in cleaned],
         )
 
 
-def import_rows(conn: Any, jenis: str, bulan: str, cleaned: list[dict[str, Any]], replace: bool, source: str) -> dict[str, int]:
+def has_rows(conn: Any, jenis: str, tahun: int, bulan: str) -> bool:
+    table = {"karyawan": "karyawan", "ppu_pn": "ppu_pn", **JENIS_TABLE}[jenis]
+    return conn.execute(f"SELECT 1 FROM {table} WHERE tahun = %s AND bulan = %s LIMIT 1", (tahun, bulan)).fetchone() is not None
+
+
+def import_rows(conn: Any, jenis: str, tahun: int, bulan: str, cleaned: list[dict[str, Any]], replace: bool, source: str) -> dict[str, int]:
     """Simpan hasil upload satu jenis (tagihan | pembayaran) pada satu bulan; baris dari clean_rows."""
     table = JENIS_TABLE[jenis]
-    deleted = conn.execute(f"DELETE FROM {table} WHERE bulan = %s", (bulan,)).rowcount if replace else 0
-    _save(conn, table, bulan, cleaned)
-    log_change(conn, "upload", source, jenis, bulan, len(cleaned), deleted)
+    deleted = conn.execute(f"DELETE FROM {table} WHERE tahun = %s AND bulan = %s", (tahun, bulan)).rowcount if replace else 0
+    _save(conn, table, tahun, bulan, cleaned)
+    log_change(conn, "upload", source, jenis, tahun, bulan, len(cleaned), deleted)
     return {"written": len(cleaned), "deleted": deleted}
 
 
-def save_workspace(conn: Any, jenis: str, bulan: str, cleaned: list[dict[str, Any]], deletes: list[str]) -> dict[str, int]:
+def save_workspace(conn: Any, jenis: str, tahun: int, bulan: str, cleaned: list[dict[str, Any]], deletes: list[str]) -> dict[str, int]:
     """Simpan perubahan dari workspace spreadsheet satu jenis: baris diubah/ditambah (dari clean_rows) dan baris dihapus."""
     table = JENIS_TABLE[jenis]
     kodes = [normalize_kode(k) for k in deletes if k]
-    deleted = conn.execute(f"DELETE FROM {table} WHERE bulan = %s AND kode_bu = ANY(%s)", (bulan, kodes)).rowcount
-    _save(conn, table, bulan, cleaned)
-    log_change(conn, "workspace", "Workspace admin", jenis, bulan, len(cleaned), deleted)
+    deleted = conn.execute(f"DELETE FROM {table} WHERE tahun = %s AND bulan = %s AND kode_bu = ANY(%s)", (tahun, bulan, kodes)).rowcount
+    _save(conn, table, tahun, bulan, cleaned)
+    log_change(conn, "workspace", "Workspace admin", jenis, tahun, bulan, len(cleaned), deleted)
     return {"written": len(cleaned), "deleted": deleted}
 
 
-def import_log(conn: Any, jenis: str, limit: int = 100) -> list[dict[str, Any]]:
-    """Riwayat satu jenis, termasuk upload rekap yang mengubah tagihan dan pembayaran sekaligus."""
+def import_log(conn: Any, jenis: str, tahun: int, limit: int = 100) -> list[dict[str, Any]]:
+    """Riwayat satu jenis pada satu tahun, termasuk upload rekap yang mengubah tagihan dan pembayaran sekaligus."""
     rekap = "rekap" if jenis in JENIS_TABLE else jenis
-    sql = "SELECT * FROM import_log WHERE jenis IN (%s, %s) ORDER BY id DESC LIMIT %s"
-    return conn.execute(sql, (jenis, rekap, limit)).fetchall()
+    sql = "SELECT * FROM import_log WHERE jenis IN (%s, %s) AND tahun = %s ORDER BY id DESC LIMIT %s"
+    return conn.execute(sql, (jenis, rekap, tahun, limit)).fetchall()

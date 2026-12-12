@@ -9,10 +9,7 @@ from io import BytesIO
 from pathlib import Path
 
 tmp = Path(tempfile.mkdtemp())
-os.environ.update(
-    PANTAU_BACKUP_DIR=str(tmp / "backup"), PANTAU_SECRET_KEY="kunci-uji",
-    PANTAU_ADMIN_PASSWORD="uji-admin", PANTAU_KARYAWAN_PASSWORD="uji-karyawan", PANTAU_PPU_PN_PASSWORD="uji-ppu",
-)
+os.environ.update(PANTAU_BACKUP_DIR=str(tmp / "backup"), PANTAU_SECRET_KEY="kunci-uji")
 
 from datetime import datetime, timedelta, timezone
 
@@ -20,6 +17,8 @@ import psycopg
 from fastapi.testclient import TestClient
 from openpyxl import Workbook, load_workbook
 
+from backend.auth import hash_password
+from backend.db import connect, init_db
 from backend.main import app
 
 
@@ -53,9 +52,26 @@ def bu(kode="00000001", peserta=1, nominal=1000, nama="PT UJI"):
     return {"kode_bu": kode, "nama_bu": nama, "peserta": peserta, "nominal": nominal}
 
 
+def make_user(username, jenis="pegawai", hak=(), **scope):
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO users (username, jenis, hak, password_hash, must_change_password, kode_bu, skpd, satker) VALUES (%s, %s, %s, %s, FALSE, %s, %s, %s)",
+            (username, jenis, list(hak), hash_password("sandi-uji-1"), scope.get("kode_bu"), scope.get("skpd"), scope.get("satker")),
+        )
+
+
+TUH = [f"{menu}:{aksi}" for menu in ("ppu_bu", "ppu_pn") for aksi in ("tambah", "ubah", "hapus")]
+init_db()
+make_user("root@contoh.id", "superadmin")
+make_user("lihat-bu", hak=["ppu_bu:lihat"])
+make_user("lihat-pn", hak=["ppu_pn:lihat"])
+make_user("admin-data", hak=TUH)
+make_user("00000001", "bu", kode_bu="00000001")
+make_user("skpd-a", "skpd", skpd="DINAS A")
+
 with TestClient(app) as client:
-    def login(path, password):
-        response = client.post(path, json={"password": password})
+    def login(username, password="sandi-uji-1", web="pantau"):
+        response = client.post("/api/auth/login", json={"username": username, "password": password, "web": web})
         assert response.status_code == 200, response.text
         return {"Authorization": f"Bearer {response.json()['token']}"}
 
@@ -66,30 +82,88 @@ with TestClient(app) as client:
     assert "default-src 'self'" in page.headers["content-security-policy"] and "https://" not in page.text.split("</head>")[0]
     assert client.get("/api/health").json() == {"status": "ok"}
 
-    admin = login("/api/admin/login", "uji-admin")
-    pegawai = login("/api/karyawan/login", "uji-karyawan")
-    ppu = login("/api/ppu-pn/login", "uji-ppu")
+    admin = login("admin-data", web="admin")
+    pegawai = login("lihat-bu")
+    ppu = login("lihat-pn")
+    akun_bu = login("00000001")
+    akun_skpd = login("skpd-a")
+    root = login("root@contoh.id", web="admin")
 
-    # Token kosong dan token peran lain ditolak di semua endpoint berisi data pribadi atau perubahan data.
+    # admin-pantau hanya untuk akun dengan hak Tambah/Ubah/Hapus; akun luar tidak pernah.
+    for name in ("lihat-bu", "00000001", "skpd-a"):
+        assert client.post("/api/auth/login", json={"username": name, "password": "sandi-uji-1", "web": "admin"}).status_code == 403, name
+    assert client.post("/api/auth/login", json={"username": "lihat-bu", "password": "salah"}).status_code == 401
+
+    # /me: hak per menu, lingkup akun luar, tahun tersedia.
+    me = client.get("/api/auth/me", headers=akun_skpd).json()
+    assert me["jenis"] == "skpd" and me["scope"] == {"kode_bu": None, "skpd": "DINAS A", "satker": None}
+    assert me["hak"]["ppu_pn"] == {"lihat": True, "tambah": False, "ubah": False, "hapus": False} and not me["hak"]["ppu_bu"]["lihat"]
+    assert me["years"][0] == datetime.now(timezone(timedelta(hours=7))).year and me["batas_hak"] is None
+    assert all(all(v.values()) for v in client.get("/api/auth/me", headers=root).json()["hak"].values())
+
+    # Tanpa token, token rusak, dan akun tanpa hak menu ditolak di semua endpoint data dan perubahan data.
     protected = [
         ("POST", "/api/karyawan/search", pegawai, {"bulan": "Januari"}), ("POST", "/api/karyawan/riwayat", pegawai, {"noka": "1", "bulan": "Januari"}),
-        ("GET", "/api/karyawan/meta", pegawai, None), ("POST", "/api/ppu-pn/peserta", ppu, {"bulan": "Januari"}),
+        ("GET", "/api/karyawan/meta", pegawai, None), ("GET", "/api/data", pegawai, None), ("POST", "/api/ppu-pn/peserta", ppu, {"bulan": "Januari"}),
+        ("GET", "/api/ppu-pn/satker", ppu, None),
         ("GET", "/api/admin/summary", admin, None), ("POST", "/api/admin/import", admin, {"jenis": "tagihan", "sheets": [{"bulan": "Januari", "rows": [bu()]}]}),
+        ("GET", "/api/admin/users", root, None),
     ]
     for method, path, owner, body in protected:
-        others = [token for token in (admin, pegawai, ppu) if token is not owner]
-        for headers in ({}, *others):
-            assert client.request(method, path, headers=headers, json=body).status_code == 401, (path, headers)
+        assert client.request(method, path, json=body).status_code == 401, path
+        assert client.request(method, path, headers={"Authorization": "Bearer rusak"}, json=body).status_code == 401, path
+        others = [token for token in (admin, pegawai, ppu, akun_bu, akun_skpd) if token is not owner]
+        allowed = {
+            "/api/karyawan/search": [akun_bu], "/api/karyawan/riwayat": [akun_bu], "/api/karyawan/meta": [akun_bu], "/api/data": [akun_bu],
+            "/api/ppu-pn/peserta": [akun_skpd], "/api/ppu-pn/satker": [akun_skpd],
+        }.get(path, [])
+        for headers in others:
+            expected = 200 if headers in allowed else 403
+            assert client.request(method, path, headers=headers, json=body).status_code == expected, (path, headers)
         assert client.request(method, path, headers=owner, json=body).status_code == 200, path
 
     # Keluar mencabut token di server.
-    temp = login("/api/karyawan/login", "uji-karyawan")
-    assert client.post("/api/karyawan/logout", headers=temp).status_code == 200
+    temp = login("lihat-bu")
+    assert client.post("/api/auth/logout", headers=temp).status_code == 200
     assert client.get("/api/karyawan/meta", headers=temp).status_code == 401
-    temp = login("/api/admin/login", "uji-admin")
-    assert client.post("/api/admin/logout", headers=temp).status_code == 200
-    assert client.get("/api/admin/summary", headers=temp).status_code == 401
     assert client.get("/api/admin/summary", headers=admin).status_code == 200
+
+    # Kelola User: akun pegawai baru wajib ganti kata sandi dulu; hak di luar batas pengelola ditolak.
+    created = client.post("/api/admin/users", headers=root, json={"username": "petugas@contoh.id", "nama": "Petugas", "hak": {"ppu_bu": {"lihat": True}},
+                                                                   "batas_hak": {"ppu_bu": {"lihat": True}, "user": {"tambah": True, "ubah": True}}}).json()
+    assert created["user"]["hak"]["ppu_bu"]["lihat"] and created["user"]["must_change_password"]
+    assert client.post("/api/admin/users", headers=root, json={"username": "PETUGAS@contoh.id"}).status_code == 422   # username unik tanpa beda huruf
+    assert client.post("/api/admin/users", headers=root, json={"username": "ada spasi"}).status_code == 422
+    petugas = login("petugas@contoh.id", created["password"])
+    assert client.get("/api/karyawan/meta", headers=petugas).status_code == 403   # wajib ganti dulu
+    assert client.post("/api/auth/password", headers=petugas, json={"old": created["password"], "new": "pendek"}).status_code == 422
+    assert client.post("/api/auth/password", headers=petugas, json={"old": "salah", "new": "sandi-baru-1"}).status_code == 422
+    assert client.post("/api/auth/password", headers=petugas, json={"old": created["password"], "new": "sandi-baru-1"}).status_code == 200
+    assert client.get("/api/karyawan/meta", headers=petugas).status_code == 200
+    user_id = created["user"]["id"]
+    # Superadmin memberi hak Kelola User dalam batas; pengelola itu tidak bisa memberi hak di luar batas atau mengubah superadmin.
+    assert client.put(f"/api/admin/users/{user_id}", headers=root, json={"hak": {"ppu_bu": {"lihat": True}, "user": {"tambah": True, "ubah": True}}}).status_code == 200
+    pengelola = login("petugas@contoh.id", "sandi-baru-1", web="admin")
+    assert client.post("/api/admin/users", headers=pengelola, json={"username": "x", "hak": {"surat": {"lihat": True}}}).status_code == 403
+    assert client.put(f"/api/admin/users/{user_id}", headers=pengelola, json={"batas_hak": None}).status_code == 403
+    root_id = next(r["id"] for r in client.get("/api/admin/users", headers=root, params={"jenis": "superadmin"}).json()["rows"])
+    assert client.post(f"/api/admin/users/{root_id}/reset", headers=pengelola).status_code == 403
+    assert "password_hash" not in client.get("/api/admin/users", headers=pengelola).json()["rows"][0]
+    # Reset: kata sandi lama tidak berlaku lagi, wajib ganti. Nonaktif: token yang masih ada langsung ditolak.
+    reset = client.post(f"/api/admin/users/{user_id}/reset", headers=root).json()["password"]
+    assert client.post("/api/auth/login", json={"username": "petugas@contoh.id", "password": "sandi-baru-1"}).status_code == 401
+    assert client.post("/api/auth/login", json={"username": "petugas@contoh.id", "password": reset}).json()["must_change_password"]
+    assert client.put(f"/api/admin/users/{user_id}", headers=root, json={"aktif": False}).json()["user"]["aktif"] is False
+    assert client.get("/api/auth/me", headers=pengelola).status_code == 401
+    # Akun luar sekaligus: satu item salah = semua ditolak; username BU = Kode BU; kata sandi hanya tampil sekali.
+    bulk = lambda body: client.post("/api/admin/users/bulk", headers=root, json=body)
+    assert bulk({"jenis": "bu", "items": [{"kode_bu": "2"}, {"kode_bu": "x"}]}).status_code == 422
+    assert bulk({"jenis": "bu", "items": [{"kode_bu": "00000001"}]}).status_code == 422   # sudah ada
+    assert bulk({"jenis": "satker", "items": [{"username": "s1", "skpd": "DINAS A"}]}).status_code == 422   # Satker kosong
+    made = bulk({"jenis": "bu", "items": [{"kode_bu": 2, "pic_nama": "Pak A", "pic_wa": "0812"}, {"kode_bu": "00000003"}]}).json()["akun"]
+    assert [a["username"] for a in made] == ["00000002", "00000003"] and all(len(a["password"]) >= 12 for a in made)
+    assert client.post("/api/auth/login", json={"username": "00000002", "password": made[0]["password"]}).json()["must_change_password"]
+    assert client.put(f"/api/admin/users/{root_id}", headers=root, json={"hak": {"ppu_bu": {"lihat": True}}}).status_code == 422   # hak hanya untuk pegawai
 
     # Nilai rusak ditolak utuh: tidak ada baris yang tersimpan.
     def upload_status(rows, jenis="tagihan", bulan="Februari"):
@@ -123,18 +197,22 @@ with TestClient(app) as client:
     assert upload_status([bu(nominal=2000)]).status_code == 200
     assert len(backups()) == before + 1
     dump = subprocess.run(["pg_restore", "--data-only", "--table=tagihan", "-f", "-", str(backups()[-1])], check=True, capture_output=True, text=True).stdout
-    assert "00000123\tFebruari\tFebruari\t1\t1234567" in dump, dump   # isi sebelum diganti
+    assert "2026\t00000123\tFebruari\tFebruari\t1\t1234567" in dump, dump   # isi sebelum diganti
     assert oct(backups()[-1].stat().st_mode)[-3:] == "600"
 
     # Nama BU berganti di bulan baru: bulan lama tetap memakai nama lamanya.
     assert upload_status([bu(nominal=3000, nama="PT BARU")], bulan="Maret").status_code == 200
-    data = client.get("/api/data").json()
+    data = client.get("/api/data", headers=pegawai).json()
     names = {row["bulan"]: row["nama_bu"] for row in data["data"]}
-    assert names["Februari"] == "PT UJI" and names["Maret"] == "PT BARU" and data["year"] == 2026
+    assert names["Februari"] == "PT UJI" and names["Maret"] == "PT BARU" and data["year"] == datetime.now().year
 
-    # ETag: tanpa perubahan data, /api/data tidak dikirim ulang.
-    etag = client.get("/api/data").headers["etag"]
-    assert client.get("/api/data", headers={"If-None-Match": etag}).status_code == 304
+    # Tahun: data tahun lain terpisah; akun BU hanya melihat BU-nya.
+    assert client.post("/api/admin/import", headers=admin, json={"tahun": 2025, "jenis": "tagihan", "sheets": [{"bulan": "Maret", "rows": [bu(nominal=7)]}]}).status_code == 200
+    assert [r["tagihan"] for r in client.get("/api/data?tahun=2025", headers=pegawai).json()["data"]] == [7]
+    assert 2025 in client.get("/api/auth/me", headers=pegawai).json()["years"]
+    assert client.get("/api/data?tahun=1999", headers=pegawai).status_code == 422
+    own_rows = client.get("/api/data", headers=akun_bu).json()["data"]
+    assert own_rows and {r["kode_bu"] for r in own_rows} == {"00000001"}   # 00000123 tidak terlihat
 
     # Upload PPU PN: pratinjau tidak mengubah data, simpan mengganti bulan itu dan tercatat di riwayat dengan bulannya.
     rows = [
@@ -147,7 +225,7 @@ with TestClient(app) as client:
     url = "/api/admin/ppu-pn/upload?bulan=Oktober"
     preview = client.post(url, headers=admin, files={"file": ppu_file(rows)}).json()
     assert preview == {"filename": "PPU PN sd Oktober 2026.xlsx", "rows": 11, "total": 39000, "bulan_file": "Oktober"}, preview
-    assert client.get("/api/ppu-pn/satker").json()["months"] == []
+    assert client.get("/api/ppu-pn/satker", headers=ppu).json()["months"] == []
     assert client.post(url + "&simpan=true", headers=admin, files={"file": ppu_file(rows)}).json() == {"written": 11, "deleted": 0}
     assert client.post(url + "&simpan=true", files={"file": ppu_file(rows)}).status_code == 401
     bad = client.post(url + "&simpan=true", headers=admin, files={"file": ppu_file([["DINAS A", "SATKER A1", "X", "P", "PNS", 1, "abc"]])})
@@ -155,19 +233,19 @@ with TestClient(app) as client:
     log = client.get("/api/admin/history?jenis=ppu_pn", headers=admin).json()["rows"]
     assert log[0]["bulan"] == "Oktober" and log[0]["rows_written"] == 11
 
-    # Ringkasan terbuka: Satker di bawah 3 peserta tanpa nominal, dan satu yang tersembunyi tidak bisa dihitung dari total.
-    public = client.get("/api/ppu-pn/satker").json()
-    by_name = {row["satker"]: row["tunggakan"] for row in public["rows"]}
-    assert by_name["SATKER A2"] is None and by_name["SATKER B1"] is None
-    assert sum(value is None for value in by_name.values()) >= 2
-    assert public["total_tunggakan"] == 39000
-    # DINAS B satu peserta; DINAS C (terkecil berikutnya) ikut disembunyikan, juga Satker di dalamnya, agar B tidak bisa dihitung dari total.
-    assert public["skpd_totals"] == {"DINAS A": 28000, "DINAS B": None, "DINAS C": None}
-    assert by_name["SATKER C1"] is None and by_name["SATKER A3"] == 18000
-    detail = client.get("/api/ppu-pn/detail", params={"bulan": "Oktober", "skpd": "DINAS A"}).json()
-    assert {row["label"]: row["tunggakan"] for row in detail["per_jenis"]}["PPPK"] is None
-    hidden = client.get("/api/ppu-pn/detail", params={"bulan": "Oktober", "skpd": "DINAS C"}).json()
-    assert hidden["tunggakan"] is None and all(row["tunggakan"] is None for row in hidden["per_jenis"])
+    # Ringkasan PPU PN: nominal lengkap untuk pegawai; akun SKPD hanya SKPD-nya, SKPD lain 404.
+    summary = client.get("/api/ppu-pn/satker", headers=ppu).json()
+    assert summary["skpd_totals"] == {"DINAS A": 28000, "DINAS B": 8000, "DINAS C": 3000} and summary["total_tunggakan"] == 39000
+    own = client.get("/api/ppu-pn/satker", headers=akun_skpd).json()
+    assert own["skpd_totals"] == {"DINAS A": 28000} and {r["skpd"] for r in own["rows"]} == {"DINAS A"}
+    assert client.get("/api/ppu-pn/detail", headers=akun_skpd, params={"bulan": "Oktober", "skpd": "DINAS B"}).status_code == 404
+    detail = client.get("/api/ppu-pn/detail", headers=akun_skpd, params={"bulan": "Oktober", "skpd": "DINAS A"}).json()
+    assert {row["label"]: row["tunggakan"] for row in detail["per_jenis"]}["PPPK"] == 4000
+    peserta = client.post("/api/ppu-pn/peserta", headers=akun_skpd, json={"bulan": "Oktober", "skpd": "DINAS B"}).json()
+    assert peserta["total"] == 0
+    first = client.post("/api/ppu-pn/peserta", headers=ppu, json={"bulan": "Oktober", "skpd": "DINAS B"}).json()["rows"][0]
+    assert client.post("/api/ppu-pn/riwayat", headers=akun_skpd, json={"id": first["id"]}).status_code == 404
+    assert client.post("/api/ppu-pn/riwayat", headers=ppu, json={"id": first["id"]}).json()["rows"] == [{"bulan": "Oktober", "bulan_menunggak": 1, "saldo": 8000}]
     assert client.get("/api/ppu-pn/peserta").status_code == 405   # nama peserta hanya lewat POST
     # Upload banyak bulan: satu backup, dan satu bulan yang salah membatalkan semuanya.
     many = lambda sheets: client.post("/api/admin/import", headers=admin, json={"jenis": "tagihan", "sheets": sheets})
@@ -196,17 +274,30 @@ with TestClient(app) as client:
     stamp = datetime.strptime(client.get("/api/admin/history?jenis=tagihan", headers=admin).json()["rows"][0]["created_at"], "%Y-%m-%d %H:%M:%S")
     assert abs(stamp - datetime.now(timezone(timedelta(hours=7))).replace(tzinfo=None)) < timedelta(minutes=2), stamp
 
-    # Perpanjang sesi: hanya untuk peran sendiri; admin tidak punya refresh.
-    fresh = client.post("/api/karyawan/refresh", headers=pegawai).json()["token"]
+    # Perpanjang sesi: token baru untuk akun yang sama.
+    fresh = client.post("/api/auth/refresh", headers=pegawai).json()["token"]
     assert client.get("/api/karyawan/meta", headers={"Authorization": f"Bearer {fresh}"}).status_code == 200
-    assert client.post("/api/ppu-pn/refresh", headers=ppu).status_code == 200
-    assert client.post("/api/ppu-pn/refresh", headers=pegawai).status_code == 401
-    assert client.post("/api/admin/refresh", headers=admin).status_code == 404
 
-    # Template: 12 sheet bulan.
-    for jenis in ("tagihan", "karyawan"):
-        template = client.get(f"/api/admin/template?jenis={jenis}", headers=admin)
-        assert template.status_code == 200 and load_workbook(BytesIO(template.content)).sheetnames[0] == "Januari", jenis
+    # Template per bulan: satu sheet, baris contoh CONTOH; template yang diupload kembali tanpa diubah tidak menyimpan apa pun.
+    for jenis, sheet_name, filename in (("tagihan", "Maret", "Template Tagihan Maret 2026.xlsx"), ("karyawan", "Maret", "Template Karyawan Maret 2026.xlsx"),
+                                        ("ppu_pn", "Gabungan", "PPU PN sd Maret 2026.xlsx")):
+        template = client.get(f"/api/admin/template?jenis={jenis}&bulan=Maret&tahun=2026", headers=admin)
+        assert template.status_code == 200 and filename in template.headers["content-disposition"], jenis
+        book = load_workbook(BytesIO(template.content))
+        assert book.sheetnames == [sheet_name] and "CONTOH" in [c.value for c in book.active[2]], jenis
+    assert client.get("/api/admin/template?jenis=tagihan&bulan=Maret", headers=pegawai).status_code == 403
+    blank = client.get("/api/admin/template?jenis=karyawan&bulan=Maret", headers=admin).content
+    assert client.post("/api/admin/upload", headers=admin, params={"jenis": "karyawan", "bulan": "Maret"}, files={"file": ("k.xlsx", BytesIO(blank), "x")}).status_code == 422
+    tagihan_blank = client.get("/api/admin/template?jenis=tagihan&bulan=Maret", headers=admin).content
+    contoh = client.post("/api/admin/upload", headers=admin, params={"jenis": "tagihan"}, files={"file": ("Tagihan.xlsx", BytesIO(tagihan_blank), "x")}).json()["sheets"][0]
+    assert client.post("/api/admin/import", headers=admin, json={"jenis": "tagihan", "sheets": [{"bulan": "Maret", "rows": [
+        {field: row[index] for field, index in contoh["mapping"].items()} for row in contoh["rows"]]}]}).status_code == 422
+    ppu_blank = client.get("/api/admin/template?jenis=ppu_pn&bulan=Maret", headers=admin).content
+    assert client.post("/api/admin/ppu-pn/upload?bulan=Maret", headers=admin, files={"file": ("PPU PN sd Maret 2026.xlsx", BytesIO(ppu_blank), "x")}).status_code == 422
+    # Karyawan: kolom wajib hilang ditolak dengan nama kolomnya.
+    missing = client.post("/api/admin/upload", headers=admin, params={"jenis": "karyawan", "bulan": "Maret"},
+                          files={"file": xlsx({"Maret": [["Kode BU", "Nama BU"]]}, "k.xlsx")})
+    assert missing.status_code == 422 and "Noka Peserta" in missing.json()["detail"], missing.text
 
     # Baca Excel Tagihan/Pembayaran: kolom dan bulan dikenali dari header, format rekap dikenali.
     upload = lambda file, **params: client.post("/api/admin/upload", headers=admin, params=params, files={"file": file})
@@ -234,11 +325,11 @@ with TestClient(app) as client:
     import backend.services.records as records_service
     original_summary, original_page = records_service.month_summary, monitoring_router.render_page
 
-    def locked(conn):
+    def locked(*_):
         raise psycopg.OperationalError("database tidak tersedia")
     try:
         with TestClient(app, raise_server_exceptions=False) as quiet:
-            records_service.month_summary = lambda conn: 1 / 0
+            records_service.month_summary = lambda *_: 1 / 0
             crash = quiet.get("/api/admin/summary", headers=admin)
             assert crash.status_code == 500 and crash.json()["detail"].startswith("Terjadi kesalahan di server"), crash.text
             records_service.month_summary = locked

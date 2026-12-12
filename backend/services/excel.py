@@ -20,30 +20,33 @@ FIELD_PATTERNS = {
 
 
 TEMPLATE_HEADERS = ["NO", "KODE BU", "NAMA BU", "Periode", "Peserta", "Nominal"]
-TEMPLATE_WIDTHS = [6, 14, 44, 14, 12, 18]
-TEMPLATE_ROWS = 2000  # baris yang diberi format teks/angka
 
 
-def build_template(months: list[str]) -> bytes:
-    """Template upload: satu sheet per bulan, header sesuai FIELD_PATTERNS, KODE BU berformat teks."""
+def template_workbook(title: str, headers: list[str], example: list[Any], text_columns: tuple[int, ...] = (1,)) -> bytes:
+    """Template upload per bulan: satu sheet, header satu baris, baris 2 contoh (miring, abu-abu) yang dilewati saat upload.
+    text_columns: kolom 0-based berformat teks, agar nol di depan kode tidak hilang."""
     workbook = Workbook()
-    workbook.remove(workbook.active)
-    header_font = Font(bold=True, color="FFFFFF")
-    header_fill = PatternFill("solid", fgColor="059669")
-    for month in months:
-        sheet = workbook.create_sheet(month)
-        sheet.append(TEMPLATE_HEADERS)
-        for column, width in enumerate(TEMPLATE_WIDTHS, start=1):
-            cell = sheet.cell(row=1, column=column)
-            cell.font, cell.fill = header_font, header_fill
-            sheet.column_dimensions[cell.column_letter].width = width
-        for row in range(2, TEMPLATE_ROWS + 2):
-            sheet.cell(row=row, column=2).number_format = "@"        # nol di depan KODE BU tidak hilang
-            sheet.cell(row=row, column=6).number_format = "#,##0"
-        sheet.freeze_panes = "A2"
+    sheet = workbook.active
+    sheet.title = title
+    sheet.append(headers)
+    sheet.append(example)
+    for index, header in enumerate(headers, start=1):
+        cell = sheet.cell(row=1, column=index)
+        cell.font, cell.fill = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor="059669")
+        sheet.cell(row=2, column=index).font = Font(italic=True, color="808080")
+        sheet.column_dimensions[cell.column_letter].width = max(12, len(header) + 4)
+    for column in text_columns:
+        for row in range(2, 2002):
+            sheet.cell(row=row, column=column + 1).number_format = "@"
+    sheet.freeze_panes = "A2"
     buffer = BytesIO()
     workbook.save(buffer)
     return buffer.getvalue()
+
+
+def build_template(bulan: str) -> bytes:
+    """Template Tagihan/Pembayaran satu bulan, header sesuai FIELD_PATTERNS."""
+    return template_workbook(bulan, TEMPLATE_HEADERS, [1, "CONTOH", "PT CONTOH", bulan, 10, 1000000])
 
 
 def _json_value(value: Any) -> Any:

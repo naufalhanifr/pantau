@@ -1,4 +1,4 @@
-"""Aturan berisiko: token per peran, kunci login, parsing nominal, status bayar. Jalankan: .venv/bin/python -m tests.test_aturan"""
+"""Aturan berisiko: token, kunci login per IP dan per akun, hak, parsing nominal, status bayar. Jalankan: .venv/bin/python -m tests.test_aturan"""
 from tests import pg  # noqa: F401  (database uji, sebelum backend)
 
 import base64
@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from fastapi import HTTPException
 
 from backend import auth
-from backend.auth import check_login, issue_token, require_admin, require_karyawan, require_ppu_pn
+from backend.auth import ALL_HAK, allow, current_user, hak_codes, hak_dict, hash_password, issue_token, login_user, need, session_user, verify_password
 from backend.config import LOGIN_LOCK_SECONDS
 from backend.db import connect, init_db
 from backend.services.karyawan import _insert, employee_page, pay_summary
@@ -23,34 +23,67 @@ def status(call) -> int | None:
     return None
 
 
-# Token hanya berlaku untuk perannya dan sampai kedaluwarsa.
-assert status(lambda: require_admin(f"Bearer {issue_token()}")) is None
-assert status(lambda: require_admin(f"Bearer {issue_token('karyawan')}")) == 401
-assert status(lambda: require_karyawan(f"Bearer {issue_token()}")) == 401
-# Sesi PPU BU dan PPU PN terpisah: token yang satu tidak membuka yang lain.
-assert status(lambda: require_ppu_pn(f"Bearer {issue_token('ppu_pn')}")) is None
-assert status(lambda: require_ppu_pn(f"Bearer {issue_token('karyawan')}")) == 401
-assert status(lambda: require_karyawan(f"Bearer {issue_token('ppu_pn')}")) == 401
-assert status(lambda: require_admin(f"Bearer {issue_token('ppu_pn')}")) == 401
-assert status(lambda: require_admin(f"Bearer {issue_token(ttl=-1)}")) == 401
-forged = base64.urlsafe_b64encode("admin:9999999999:abc:é".encode()).decode()   # signature non-ASCII: 401, bukan 500
-assert status(lambda: require_admin(f"Bearer {forged}")) == 401
+init_db()
+conn = connect()
+conn.autocommit = True
 
-# 10x salah dari satu IP: kata sandi benar pun ditolak; scope lain tidak ikut terkunci.
+
+def make_user(username, jenis="pegawai", hak=(), password="rahasia-uji", **extra):
+    return conn.execute(
+        "INSERT INTO users (username, jenis, hak, password_hash, must_change_password, kode_bu, skpd, satker) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING *",
+        (username, jenis, list(hak), hash_password(password), extra.get("must_change", False), extra.get("kode_bu"), extra.get("skpd"), extra.get("satker")),
+    ).fetchone()
+
+
+# Hash kata sandi: scrypt bergaram, bukan teks asli.
+stored = hash_password("abc")
+assert stored != hash_password("abc") and verify_password("abc", stored) and not verify_password("abd", stored) and not verify_password("abc", "rusak")
+
+pegawai = make_user("pegawai@contoh.id", hak=["ppu_bu:lihat"])
+bu = make_user("00000001", "bu", kode_bu="00000001")
+baru = make_user("baru", must_change=True)
+nonaktif = make_user("nonaktif")
+conn.execute("UPDATE users SET aktif = FALSE WHERE id = %s", (nonaktif["id"],))
+
+# Token hanya berlaku sampai kedaluwarsa, untuk akun aktif, dan tidak bisa dipalsukan.
+assert session_user(f"Bearer {issue_token(pegawai['id'])}")["username"] == "pegawai@contoh.id"
+assert status(lambda: session_user(f"Bearer {issue_token(pegawai['id'], ttl=-1)}")) == 401
+assert status(lambda: session_user(f"Bearer {issue_token(nonaktif['id'])}")) == 401
+assert status(lambda: session_user("Bearer bukan-token")) == 401
+forged = base64.urlsafe_b64encode(f"u{pegawai['id']}:9999999999:abc:é".encode()).decode()   # signature non-ASCII: 401, bukan 500
+assert status(lambda: session_user(f"Bearer {forged}")) == 401
+# Wajib ganti kata sandi: hanya sesi (me/password/logout) yang jalan.
+assert status(lambda: current_user(session_user(f"Bearer {issue_token(baru['id'])}"))) == 403
+
+# Hak: pegawai sesuai daftarnya, akun luar tetap segmennya, superadmin semua.
+assert status(lambda: allow("ppu_bu")(pegawai)) is None and status(lambda: allow("ppu_pn")(pegawai)) == 403
+assert status(lambda: allow("ppu_bu")(bu)) is None and status(lambda: allow("bu_l2")(bu)) == 403
+bu_bebas = {**bu, "hak": sorted(ALL_HAK)}   # hak tersimpan di akun luar diabaikan
+assert status(lambda: need(bu_bebas, "user", "tambah")) == 403
+assert status(lambda: need({**pegawai, "jenis": "superadmin"}, "surat", "hapus")) is None
+assert hak_codes(hak_dict({"ppu_bu:lihat", "surat:ubah"})) == ["ppu_bu:lihat", "surat:ubah"]
+assert status(lambda: hak_codes({"lain": {"lihat": True}})) == 422
+
+# 10x salah dari satu IP: kata sandi benar pun ditolak; IP lain tetap bisa masuk.
 request = SimpleNamespace(client=SimpleNamespace(host="10.0.0.1"))
+other_ip = SimpleNamespace(client=SimpleNamespace(host="10.0.0.2"))
 for _ in range(10):
-    assert status(lambda: check_login(request, "test", "salah", "benar")) == 401
-assert status(lambda: check_login(request, "test", "benar", "benar")) == 429
-assert status(lambda: check_login(request, "test-lain", "benar", "benar")) is None
+    assert status(lambda: login_user(request, "tidak-ada", "salah")) == 401
+assert status(lambda: login_user(request, "pegawai@contoh.id", "rahasia-uji")) == 429
+assert login_user(other_ip, "PEGAWAI@contoh.id", "rahasia-uji")["id"] == pegawai["id"]   # username tanpa beda huruf
+# 10x salah untuk satu akun dari IP berbeda: akun itu terkunci, akun lain tidak.
+auth._failed_logins.clear()
+for index in range(10):
+    assert status(lambda: login_user(SimpleNamespace(client=SimpleNamespace(host=f"10.1.0.{index}")), "00000001", "salah")) == 401
+assert status(lambda: login_user(other_ip, "00000001", "rahasia-uji")) == 429
+assert status(lambda: login_user(other_ip, "pegawai@contoh.id", "rahasia-uji")) is None
+assert status(lambda: login_user(other_ip, "nonaktif", "rahasia-uji")) == 403
 
 # Hitungan gagal yang sudah kedaluwarsa dibuang, jadi IP yang berhenti mencoba tidak menumpuk di memori.
-auth._failed_logins[("lama", "10.0.0.9")] = [time.time() - LOGIN_LOCK_SECONDS - 1]
-check_login(request, "test-lain", "benar", "benar")
-assert ("lama", "10.0.0.9") not in auth._failed_logins
-
-# Variabel kata sandi belum di-set: semua login ditolak, termasuk kata sandi kosong.
-assert status(lambda: check_login(request, "belum-diatur", "", "")) == 503
-assert status(lambda: check_login(request, "belum-diatur", "apa-saja", "")) == 503
+auth._failed_logins[("ip", "10.0.0.9")] = [time.time() - LOGIN_LOCK_SECONDS - 1]
+login_user(other_ip, "pegawai@contoh.id", "rahasia-uji")
+assert ("ip", "10.0.0.9") not in auth._failed_logins
 
 # Pemisah yang muncul terakhir adalah desimal.
 assert parse_amount("Rp 1.234.567") == parse_amount("1,234,567") == 1234567
@@ -63,25 +96,30 @@ assert amount_error("lima juta", "Nominal") and amount_error(-1, "Nominal") and 
 assert amount_error("Rp 1.234.567", "Nominal") is None and amount_error(None, "Nominal") is None
 
 # Status bayar: lunas jika bayar >= sisa tagihan, nyicil jika kurang, belum jika tidak ada pembayaran.
-init_db()
-conn = connect()
 person = ("Januari", "Januari", "00000001", "PT A", "1", "A", None, "A", "PST", 1, 100)
-_insert(conn, [
+_insert(conn, 2026, [
     (*person[:6], "1", *person[7:], "2026-01-05", 100),
     (*person[:6], "2", *person[7:], None, 50),        # bayar tanpa tanggal tetap dihitung
     (*person[:6], "3", *person[7:], None, 0),         # sel kosong di grid admin = 0 = belum bayar
 ])
-rows = employee_page(conn, "Januari", "", "", "", 1, 10)["rows"]
+rows = employee_page(conn, 2026, "Januari", "", "", "", 1, 10)["rows"]
 assert {r["noka_keluarga"]: r["status_bayar"] for r in rows} == {"1": "lunas", "2": "nyicil", "3": "belum"}, rows
-assert pay_summary(conn, "Januari") == {"lunas": 1, "nyicil": 1, "belum": 1}
+assert pay_summary(conn, 2026, "Januari") == {"lunas": 1, "nyicil": 1, "belum": 1}
 
 # Pembayaran terakhir = bulan tagih terbaru, walau tanpa tanggal (bukan pembayaran Januari yang bertanggal).
-_insert(conn, [("Februari", "Februari", *person[2:6], "1", *person[7:], None, 70)])
-row = employee_page(conn, "Februari", "", "", "", 1, 10)["rows"][0]
+_insert(conn, 2026, [("Februari", "Februari", *person[2:6], "1", *person[7:], None, 70)])
+row = employee_page(conn, 2026, "Februari", "", "", "", 1, 10)["rows"][0]
 assert (row["tanggal_bayar"], row["jumlah_bayar"]) == (None, 70), row
 
 # Simpan ulang baris yang sudah ada (workspace) tidak memindahkan urutannya ke akhir.
-_insert(conn, [(*person[:6], "1", *person[7:9], 5, 100, "2026-01-05", 100)])
+_insert(conn, 2026, [(*person[:6], "1", *person[7:9], 5, 100, "2026-01-05", 100)])
 assert [r["noka_keluarga"] for r in conn.execute("SELECT noka_keluarga FROM karyawan WHERE bulan = 'Januari' ORDER BY urutan")] == ["1", "2", "3"]
 assert conn.execute("SELECT bulan_menunggak FROM karyawan WHERE bulan = 'Januari' AND noka_keluarga = '1'").fetchone()["bulan_menunggak"] == 5
+
+# Tahun disimpan terpisah: bulan yang sama di tahun lain tidak bercampur. Akun BU hanya melihat BU-nya.
+_insert(conn, 2025, [(*person[:6], "1", *person[7:], None, 0)])
+assert employee_page(conn, 2025, "Januari", "", "", "", 1, 10)["total"] == 1
+assert employee_page(conn, 2026, "Januari", "", "", "", 1, 10)["total"] == 3
+assert employee_page(conn, 2026, "Januari", "", "", "", 1, 10, kode_bu="00000002")["total"] == 0
+assert pay_summary(conn, 2026, "Januari", "00000002") == {"lunas": 0, "nyicil": 0, "belum": 0}
 print("ok")

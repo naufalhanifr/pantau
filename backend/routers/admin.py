@@ -6,24 +6,32 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, Field
 
-from ..auth import require_admin, session_routes
-from ..config import ADMIN_PASSWORD, MONTHS, TOKEN_TTL_SECONDS, WEB_DIR
-from ..db import connect
+from ..auth import current_user, need, rights
+from ..config import MONTHS, WEB_DIR
+from ..db import connect, this_year
 from ..services import karyawan, ppu_pn, records
 from ..services.backup import backup_db
 from ..services.excel import build_template, parse_workbook
 from ..services.normalize import ExcelError
 from ..templating import render_page
-from . import check_month
+from . import check_month, year
 
 router = APIRouter()
-session = session_routes("/api/admin", "admin", ADMIN_PASSWORD, TOKEN_TTL_SECONDS, require_admin, refresh=False)
-api = APIRouter(prefix="/api/admin", dependencies=[Depends(require_admin)])
+api = APIRouter(prefix="/api/admin")
 log = logging.getLogger("pantau.admin")
 
 Jenis = Literal["tagihan", "pembayaran", "karyawan"]
 # PPU PN hanya punya upload dan riwayat: berkasnya ±3 ribu baris dan langsung dari sumber, tanpa workspace.
 JenisRiwayat = Literal["tagihan", "pembayaran", "karyawan", "ppu_pn"]
+# Menu hak akses tiap jenis data.
+MENU = {"tagihan": "ppu_bu", "pembayaran": "ppu_bu", "karyawan": "ppu_bu", "ppu_pn": "ppu_pn"}
+
+
+def manager(user: dict, jenis: str) -> None:
+    """Membuka data menu di admin-pantau: salah satu Tambah/Ubah/Hapus menu jenis itu."""
+    menu = MENU[jenis]
+    if not any(f"{menu}:{aksi}" in rights(user) for aksi in ("tambah", "ubah", "hapus")):
+        raise HTTPException(status_code=403, detail="Anda tidak punya akses ke menu ini.")
 
 
 class Sheet(BaseModel):
@@ -34,12 +42,14 @@ class Sheet(BaseModel):
 
 class ImportBody(BaseModel):
     """Semua sheet satu upload disimpan dalam satu transaksi: gagal di satu bulan = tidak ada yang tersimpan."""
+    tahun: int = Field(default_factory=this_year)
     jenis: Jenis
     replace: bool = True
     sheets: list[Sheet] = Field(min_length=1)
 
 
 class WorkspaceBody(BaseModel):
+    tahun: int = Field(default_factory=this_year)
     jenis: Jenis
     bulan: str
     upserts: list[dict[str, Any]] = Field(default_factory=list)
@@ -75,27 +85,34 @@ def admin_page():
 
 
 @api.get("/summary")
-def summary():
+def summary(tahun: int = Depends(year), user: dict = Depends(current_user)):
+    if not any(f"{menu}:{aksi}" in rights(user) for menu in ("ppu_bu", "ppu_pn") for aksi in ("tambah", "ubah", "hapus")):
+        raise HTTPException(status_code=403, detail="Anda tidak punya akses ke menu ini.")
     with connect() as conn:
-        return {"months": MONTHS, "per_bulan": records.month_summary(conn)}
+        return {"months": MONTHS, "per_bulan": records.month_summary(conn, tahun)}
 
 
 @api.post("/ppu-pn/upload")
-def upload_ppu_pn(file: UploadFile = File(...), bulan: str = "", simpan: bool = False):
+def upload_ppu_pn(file: UploadFile = File(...), bulan: str = "", simpan: bool = False, tahun: int = Depends(year), user: dict = Depends(current_user)):
     """simpan=False hanya membaca berkas dan melaporkan isinya, untuk ditampilkan di dialog konfirmasi."""
+    need(user, "ppu_pn", "tambah")
     check_month(bulan)
     rows = _read_excel(file, lambda content: ppu_pn.read_workbook(BytesIO(content)))
     if not rows:
         raise HTTPException(status_code=422, detail="Tidak ada baris peserta di file; data lama tidak diubah.")
     if not simpan:
         return {"filename": file.filename, "rows": len(rows), "total": sum(row[6] for row in rows), "bulan_file": ppu_pn.month_from_filename(file.filename or "")}
+    with connect() as conn:
+        if records.has_rows(conn, "ppu_pn", tahun, bulan):
+            need(user, "ppu_pn", "ubah")
     backup_db("sebelum-ganti")
     with connect() as conn:
-        return ppu_pn.import_rows(conn, rows, file.filename or "", bulan)
+        return ppu_pn.import_rows(conn, rows, file.filename or "", tahun, bulan)
 
 
 @api.post("/upload")
-def upload(file: UploadFile = File(...), jenis: str = "", bulan: str = ""):
+def upload(file: UploadFile = File(...), jenis: str = "", bulan: str = "", user: dict = Depends(current_user)):
+    need(user, "ppu_bu", "tambah")
     if jenis == "karyawan":
         # File setahun ±26 MB JSON ke browser: Karyawan hanya lewat tombol Upload per bulan, dan hanya baris bulan itu yang dikirim.
         if bulan not in MONTHS:
@@ -109,51 +126,70 @@ def upload(file: UploadFile = File(...), jenis: str = "", bulan: str = ""):
     return {"filename": file.filename, "sheets": sheets}
 
 
+# Nama jenis di nama file template.
+TEMPLATE_NAMES = {"tagihan": "Tagihan", "pembayaran": "Pembayaran", "karyawan": "Karyawan", "ppu_pn": "PPU PN"}
+
+
 @api.get("/template")
-def template(jenis: Jenis):
+def template(jenis: JenisRiwayat, bulan: str, tahun: int = Depends(year), user: dict = Depends(current_user)):
+    manager(user, jenis)
+    check_month(bulan)
+    if jenis == "ppu_pn":
+        content, filename = ppu_pn.build_template(bulan, tahun), f"PPU PN sd {bulan} {tahun}.xlsx"
+    else:
+        content = karyawan.build_template(bulan, tahun) if jenis == "karyawan" else build_template(bulan)
+        filename = f"Template {TEMPLATE_NAMES[jenis]} {bulan} {tahun}.xlsx"
     return Response(
-        karyawan.build_template() if jenis == "karyawan" else build_template(MONTHS),
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="Template {jenis.title()}.xlsx"'},
+        content, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 
 @api.post("/import")
-def import_data(body: ImportBody):
+def import_data(body: ImportBody, user: dict = Depends(current_user)):
+    need(user, "ppu_bu", "tambah")
     prefix = len(body.sheets) > 1
     cleaned = []
     for sheet in body.sheets:
-        if not sheet.rows:
+        rows = _clean(body.jenis, sheet.bulan, sheet.rows, f"{sheet.bulan}: " if prefix else "") if sheet.rows else []
+        if not rows:   # termasuk file yang hanya berisi baris CONTOH
             raise HTTPException(status_code=422, detail="Tidak ada baris untuk disimpan.")
-        cleaned.append((sheet, _clean(body.jenis, sheet.bulan, sheet.rows, f"{sheet.bulan}: " if prefix else "")))
-    # Divalidasi dulu: percobaan yang pasti ditolak tidak membuat backup yang menggeser backup lama.
+        cleaned.append((sheet, rows))
     if body.replace:
+        with connect() as conn:
+            if any(records.has_rows(conn, body.jenis, body.tahun, sheet.bulan) for sheet, _ in cleaned):
+                need(user, "ppu_bu", "ubah")
+        # Divalidasi dulu: percobaan yang pasti ditolak tidak membuat backup yang menggeser backup lama.
         backup_db("sebelum-ganti")
     with connect() as conn:
         return {"per_bulan": [{"bulan": sheet.bulan, **(
-            karyawan.import_month(conn, sheet.bulan, rows, body.replace, sheet.source) if body.jenis == "karyawan"
-            else records.import_rows(conn, body.jenis, sheet.bulan, rows, body.replace, sheet.source)
+            karyawan.import_month(conn, body.tahun, sheet.bulan, rows, body.replace, sheet.source) if body.jenis == "karyawan"
+            else records.import_rows(conn, body.jenis, body.tahun, sheet.bulan, rows, body.replace, sheet.source)
         )} for sheet, rows in cleaned]}
 
 
 @api.get("/records")
-def get_records(jenis: Jenis, bulan: str):
+def get_records(jenis: Jenis, bulan: str, tahun: int = Depends(year), user: dict = Depends(current_user)):
+    manager(user, jenis)
     check_month(bulan)
     with connect() as conn:
-        rows = karyawan.month_rows(conn, bulan) if jenis == "karyawan" else records.month_rows(conn, jenis, bulan)
+        rows = karyawan.month_rows(conn, tahun, bulan) if jenis == "karyawan" else records.month_rows(conn, jenis, tahun, bulan)
     return {"jenis": jenis, "bulan": bulan, "rows": rows}
 
 
 @api.put("/records")
-def save_records(body: WorkspaceBody):
+def save_records(body: WorkspaceBody, user: dict = Depends(current_user)):
+    need(user, "ppu_bu", *(["ubah"] if body.upserts else []), *(["hapus"] if body.deletes else []))
+    manager(user, body.jenis)
     rows = _clean(body.jenis, body.bulan, body.upserts)
     with connect() as conn:
         if body.jenis == "karyawan":
-            return karyawan.save_workspace(conn, body.bulan, rows, body.deletes)
-        return records.save_workspace(conn, body.jenis, body.bulan, rows, body.deletes)
+            return karyawan.save_workspace(conn, body.tahun, body.bulan, rows, body.deletes)
+        return records.save_workspace(conn, body.jenis, body.tahun, body.bulan, rows, body.deletes)
 
 
 @api.get("/history")
-def history(jenis: JenisRiwayat):
+def history(jenis: JenisRiwayat, tahun: int = Depends(year), user: dict = Depends(current_user)):
+    manager(user, jenis)
     with connect() as conn:
-        return {"rows": records.import_log(conn, jenis)}
+        return {"rows": records.import_log(conn, jenis, tahun)}

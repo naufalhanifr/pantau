@@ -15,24 +15,30 @@ Kata sandi dan kunci sesi dibaca dari file `.env` di folder ini (format `NAMA='n
 
 | Variabel | Default | Keterangan |
 |---|---|---|
-| `PANTAU_ADMIN_PASSWORD` | wajib diisi | Kata sandi web admin |
-| `PANTAU_KARYAWAN_PASSWORD` | wajib diisi | Kata sandi menu Karyawan PPU BU (dicek server) |
-| `PANTAU_PPU_PN_PASSWORD` | wajib diisi | Kata sandi menu Karyawan PPU PN (dicek server, sesi terpisah dari PPU BU) |
 | `PANTAU_SECRET_KEY` | acak tiap start | Kunci tanda tangan token. Tanpa env, semua sesi berakhir saat server restart. Nilai di `.env` dan `server.env` harus berbeda, supaya token lokal tidak berlaku di server |
 | `PANTAU_DATABASE_URL` | dari `POSTGRES_*` | Koneksi PostgreSQL (libpq conninfo atau URL). Tanpa ini disusun dari `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, database `pantau`; lihat `POSTGRESQL-MIGRATION.md` |
-| `PANTAU_TOKEN_TTL` | `28800` | Masa berlaku sesi admin (detik); keluar lebih awal setelah 30 menit tanpa aktivitas |
 | `PANTAU_BACKUP_DIR` | `backups/` | Lokasi backup database |
-| `PANTAU_YEAR` | `2026` | Tahun data di database ini, lihat "Pergantian tahun" |
+| `PANTAU_YEAR` | `2026` | Hanya untuk migrasi database lama (sebelum kolom tahun): baris lamanya diberi tahun ini |
 
-Tidak ada kata sandi bawaan: login menu yang variabelnya kosong selalu ditolak, juga di lokal. Di server, kata sandi diisi lewat `/etc/pantau.env` (hanya bisa dibaca root, dipasang dari `server.env`). Kata sandi di bawah 12 karakter memberi peringatan di log saat start.
+### Akun
 
-### Keamanan menu Karyawan (data pribadi)
+Satu akun per orang (pegawai, superadmin) dan akun luar (BU, SKPD, Satker); tidak ada kata sandi bersama di env. Superadmin pertama dibuat di server:
 
-- Kata sandi dicek server; salah 10× dari satu IP dikunci 15 menit (login admin juga). Browser tidak menawarkan simpan kata sandi. Login berhasil dan gagal tercatat di log service beserta IP-nya. Karena satu kata sandi dipakai bersama, log tidak bisa menunjukkan siapa orangnya.
+```bash
+.venv/bin/python -m backend.users superadmin <username>            # kata sandi acak dicetak sekali, wajib diganti saat login
+.venv/bin/python -m backend.users superadmin <username> --prompt   # ketik kata sandi sendiri (dua kali, tidak tampil)
+```
+
+Kata sandi tidak pernah diterima lewat argumen, env, atau berkas. Akun lain dibuat lewat admin-pantau, menu Kelola User.
+
+### Keamanan (data pribadi)
+
+- Seluruh pantau di balik login. Kata sandi disimpan sebagai hash scrypt. Salah 10× dari satu IP atau untuk satu akun dikunci 15 menit. Login berhasil dan gagal tercatat di log service beserta username dan IP-nya.
+- Hak per menu (Lihat/Tambah/Ubah/Hapus) dan lingkup akun luar (BU, SKPD, Satker) dicek server di setiap endpoint, dibaca ulang dari database tiap permintaan.
 - Token hanya di memori halaman: tombol Keluar, tutup tab, reload, atau pindah halaman = keluar, dan tokennya dicabut di server. Data di layar dihapus saat keluar.
 - Keluar otomatis setelah 30 menit tanpa aktivitas atau saat koneksi terputus. Token dari server juga hanya berlaku 30 menit dan diperpanjang selama pengguna aktif.
-- Nama dan No. JKN dikirim lewat body POST, bukan URL, supaya tidak tercatat di log nginx. Respons `/api/*` memakai `Cache-Control: no-store`, kecuali `/api/data` (data publik, ber-ETag); semua respons memakai header `Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`. Pustaka (Chart.js, Tabulator, Font Awesome) di-host sendiri di `web/shared/vendor/`.
-- Ringkasan PPU PN terbuka tanpa login, tetapi nominal kelompok di bawah 3 peserta tidak dikirim server (`MIN_PUBLIC_PESERTA` di `services/ppu_pn.py`), karena tunggakannya menunjuk ke orang tertentu.
+- Nama dan No. JKN dikirim lewat body POST, bukan URL, supaya tidak tercatat di log nginx. Respons `/api/*` memakai `Cache-Control: no-store`; semua respons memakai header `Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`. Pustaka (Chart.js, Tabulator, Font Awesome) di-host sendiri di `web/shared/vendor/`.
+- No. JKN peserta PPU PN (`nokapst`) disimpan hanya sebagai kunci riwayat dan tidak pernah dikirim ke browser.
 - Jalankan di balik HTTPS. Hitungan gagal login dan token yang dicabut disimpan di memori satu proses: jalankan uvicorn satu worker (seperti `run.sh` dan `pantau.service`).
 - `nginx-admin.conf`, `nginx-main.conf`, dan `pantau.service` tidak ikut `deploy.sh`. Dua yang terakhir adalah contoh yang belum pernah dibandingkan dengan server: bandingkan dulu dengan yang terpasang. Setelah mengubah nginx, salin ke `/etc/nginx/sites-available/` lalu `sudo nginx -t && sudo systemctl reload nginx`.
 - nginx domain utama wajib meneruskan IP pengunjung: `proxy_set_header Host $host;` dan `proxy_set_header X-Forwarded-For $remote_addr;`. Tanpa itu semua pengunjung terhitung satu IP dan satu orang salah ketik bisa mengunci semua orang.
@@ -51,9 +57,9 @@ Semua error memakai pesan berbahasa Indonesia yang menyebut langkah berikutnya, 
 
 Catatan: `deploy.sh` masih untuk VPS lama berbasis SQLite dan sengaja dinonaktifkan selama migrasi PostgreSQL (lihat `POSTGRESQL-MIGRATION.md`). Waktu di Riwayat Perubahan selalu WIB, apa pun zona waktu server.
 
-Checklist deploy pertama versi ini (skrip memeriksa nomor 1 sampai 3 dan menulis `PERINGATAN` bila belum):
+Checklist deploy pertama versi ini (skrip memeriksa nomor 1 dan 2 dan menulis `PERINGATAN` bila belum):
 
-1. `/etc/pantau.env` berisi `PANTAU_ADMIN_PASSWORD`, `PANTAU_KARYAWAN_PASSWORD`, `PANTAU_PPU_PN_PASSWORD`, `PANTAU_SECRET_KEY`. Ambil dari `server.env`, lalu `sudo systemctl restart pantau`.
+1. `/etc/pantau.env` berisi `PANTAU_SECRET_KEY` (ambil dari `server.env`), lalu `sudo systemctl restart pantau`. Superadmin pertama dibuat dengan `backend.users` (lihat Akun).
 2. `nginx-admin.conf` terbaru terpasang. Tanpanya, upload/simpan file besar gagal 413 karena batas bawaan nginx 1 MB.
 3. Data PPU PN terisi: web admin, menu PPU PN, Upload Excel.
 4. nginx domain utama: lihat bagian Keamanan di atas dan `nginx-main.conf`, dan pastikan port 8000 tidak terbuka ke internet.
@@ -69,31 +75,29 @@ Database disalin otomatis ke `backups/` (di luar `Data/`, tidak ikut `deploy.sh`
 
 Backup berupa `pg_dump` format custom (`*.dump`), jadi `pg_dump` (paket postgresql-client) wajib terpasang: tanpanya upload yang mengganti data ditolak. Memulihkan: `sudo systemctl stop pantau`, `pg_restore --clean --if-exists --no-owner --dbname="$PANTAU_DATABASE_URL" FILE.dump`, `sudo systemctl start pantau`.
 
-## Pergantian tahun
+## Tahun
 
-Database menyimpan nama bulan tanpa tahun, jadi satu database = satu tahun. Upload "Januari" tahun baru dengan opsi ganti akan menghapus Januari tahun lalu. Sebelum upload pertama tahun baru:
-
-1. Arsipkan database: `ALTER DATABASE pantau RENAME TO pantau_2026; CREATE DATABASE pantau;` (tabel dibuat ulang kosong saat restart).
-2. Tambahkan `PANTAU_YEAR=<tahun baru>` di `/etc/pantau.env`, lalu `sudo systemctl restart pantau`.
-3. Data lama tetap bisa dilihat dengan instance kedua: `PANTAU_DATABASE_URL="... dbname=pantau_2026" PANTAU_YEAR=2026 PORT=8001 ./run.sh`.
+Satu database untuk semua tahun: tabel data punya kolom `tahun`, semua endpoint data menerima `?tahun=` (default tahun berjalan WIB). Tidak ada langkah pergantian tahun. Database lama (sebelum kolom tahun) dimigrasi otomatis saat start; barisnya diberi tahun `PANTAU_YEAR`.
 
 ## Struktur
 
 ```
 backend/                     FastAPI
   main.py                    app, static mount
-  config.py  db.py  auth.py  konfigurasi; koneksi, skema & catatan riwayat (WIB); token, kunci login & rute login/refresh/logout
+  config.py  db.py  auth.py  konfigurasi; koneksi, skema, migrasi & catatan riwayat (WIB); hash kata sandi, token, kunci login, hak akses
+  users.py                   CLI superadmin pertama
   templating.py              penyusun HTML: <!-- @include file.html -->
   routers/monitoring.py      GET /, /api/data, /api/health
-  routers/__init__.py        check_month (dipakai semua router)
-  routers/karyawan.py        POST /api/karyawan/login, /refresh, /logout; GET /meta; POST /search, /riwayat (perlu token)
-  routers/ppu_pn.py          GET /api/ppu-pn/satker dan /detail (terbuka), POST /login, /refresh, /logout, /peserta (token PPU PN)
-  routers/admin.py           GET /admin, /api/admin/* (login, logout, upload, ppu-pn/upload, import, records, history)
+  routers/__init__.py        check_month, year (dipakai semua router)
+  routers/akun.py            /api/auth/* (login, refresh, logout, password, me) dan /api/admin/users (Kelola User)
+  routers/karyawan.py        GET /api/karyawan/meta; POST /search, /riwayat (hak ppu_bu; akun BU hanya BU-nya)
+  routers/ppu_pn.py          GET /api/ppu-pn/satker, /detail; POST /peserta, /riwayat (hak ppu_pn; akun SKPD/Satker hanya miliknya)
+  routers/admin.py           GET /admin, /api/admin/* (summary, template, upload, ppu-pn/upload, import, records, history)
   services/excel.py          baca Excel + deteksi kolom/bulan/jenis
   services/records.py        query & simpan tagihan/pembayaran
   services/normalize.py      parsing angka, KODE BU 8 digit, nama bulan
   services/karyawan.py       import Excel Karyawan + query Daftar Karyawan per bulan tagih
-  services/ppu_pn.py         import Excel PPU PN + query SKPD/Satker/peserta + ringkasan terbuka
+  services/ppu_pn.py         import Excel PPU PN + query SKPD/Satker/peserta/riwayat
   services/backup.py         backup database harian dan sebelum data diganti
 
 web/shared/design-system/    komponen CSS bersama (monitoring + admin)
@@ -149,7 +153,7 @@ Semua sheet dalam satu upload disimpan sekaligus: bila satu bulan gagal, tidak a
 
 ## Data Karyawan
 
-Excel Karyawan berisi satu sheet per bulan tagih (header 2 baris: Kode BU .. Bulan Tagih, lalu Tanggal Bayar | Jumlah Bayar bulan itu).
+Excel Karyawan berisi satu sheet per bulan tagih (template: header satu baris Kode BU .. Bulan Tagih, Tanggal Bayar, Jumlah Bayar; file lama berheader 2 baris tetap terbaca).
 Di database disimpan sebagai:
 
 - `karyawan`: satu baris per peserta/keluarga per bulan tagih.
@@ -159,18 +163,18 @@ Di database disimpan sebagai:
 Diisi lewat web admin menu **Karyawan** (Upload Excel per bulan, Workspace, Riwayat) atau, untuk file setahun, dari terminal:
 
 ```bash
-.venv/bin/python -m backend.services.karyawan Data/Karyawan.xlsx   # ±5 detik; bulan yang ada di file diganti
+.venv/bin/python -m backend.services.karyawan Data/Karyawan.xlsx 2026   # ±5 detik; bulan tahun 2026 yang ada di file diganti
 ```
 
 ## Data PPU PN
 
-Menu **PPU PN** di monitoring: SKPD terbuka tanpa login, Karyawan memakai kata sandi dan sesi sendiri (`PANTAU_PPU_PN_PASSWORD`). Dashboard punya tab PPU PN berisi ringkasan serta SKPD dan Satker tunggakan tertinggi, juga tanpa login karena tidak memuat nama peserta. Filternya rentang bulan seperti tab PPU BU, tetapi angkanya posisi pada bulan akhir rentang karena saldo tidak boleh dijumlahkan antarbulan.
+Menu **PPU PN** di monitoring butuh hak Lihat PPU PN (akun SKPD/Satker hanya datanya sendiri). Dashboard punya tab PPU PN berisi ringkasan serta SKPD dan Satker tunggakan tertinggi. Filternya rentang bulan seperti tab PPU BU, tetapi angkanya posisi pada bulan akhir rentang karena saldo tidak boleh dijumlahkan antarbulan.
 Sumbernya sheet `Gabungan` di file `PPU PN sd <bulan> <tahun>.xlsx`: satu baris per peserta/keluarga dengan kolom `SKPD`, `Satker`, `nmpst`, `pisapst`, `ketjnspeserta`, `bulan_menunggak`, `saldo`.
 Total Tunggakan = jumlah `saldo`, sama dengan sheet `SKPD` dan `Satker` di file itu. Tabel menu berisi ringkasan; rincian per jenis peserta dan daftar Satker ada di popup Detail.
-Disimpan di tabel `ppu_pn` (kolom di atas saja; nomor HP, email, dan alamat tidak disimpan). Diisi lewat web admin menu **PPU PN** (tombol Upload per bulan), atau dari terminal:
+Disimpan di tabel `ppu_pn` (kolom di atas, ditambah `nokapst`, `nomor_hp`, `email`, `nohp_mobjkn`, `email_mobjkn` bila ada; alamat tidak disimpan). Diisi lewat web admin menu **PPU PN** (tombol Upload per bulan), atau dari terminal:
 
 ```bash
-.venv/bin/python -m backend.services.ppu_pn "Data/PPU PN sd Oktober 2026.xlsx"   # hanya data bulan Oktober yang diganti
+.venv/bin/python -m backend.services.ppu_pn "Data/PPU PN sd Oktober 2026.xlsx" 2026   # hanya data Oktober 2026 yang diganti
 ```
 
 Bulan data diambil dari nama file, dan filter Bulan di ketiga menu hanya menampilkan bulan yang sudah diimport. Tahun tidak disimpan, sama dengan Daftar Karyawan.
