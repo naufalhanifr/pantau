@@ -85,16 +85,26 @@ const Session = {
         ["click", "keydown", "scroll"].forEach(ev => addEventListener(ev, () => { this.lastActivity = Date.now(); }, {passive: true}));
         this.timer = setInterval(async () => {
             if (!this.token || Date.now() - this.lastActivity > 25 * 60 * 1000) return;
-            try { const r = await api("/api/auth/refresh", {method: "POST"}); if (r?.token) this.token = r.token; } catch {}
+            try { await this.refresh(); } catch {}
         }, 10 * 60 * 1000);
+    },
+    // Satu refresh sekaligus: pemanggil lain dan request baru menunggu promise yang sama (refresh mencabut token lama).
+    refreshing: null,
+    refresh() {
+        return this.refreshing ??= api("/api/auth/refresh", {method: "POST"})
+            .then(r => { if (r?.token) this.token = r.token; })
+            .finally(() => { this.refreshing = null; });
     },
 };
 
-async function apiRaw(path, {method = "GET", body, query, form} = {}) {
+async function apiRaw(path, opts = {}) {
+    const {method = "GET", body, query, form, retried} = opts;
+    const authPath = /^\/api\/auth\/(login|refresh)\b/.test(path); // tidak pernah menunggu/mengulang: tanpa loop
+    if (!authPath && Session.refreshing) await Session.refreshing.catch(() => {});
     const url = new URL(path, location.origin);
     Object.entries(query || {}).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== "") url.searchParams.set(k, v); });
-    const headers = {};
-    if (Session.token) headers.Authorization = `Bearer ${Session.token}`;
+    const headers = {}, sent = Session.token;
+    if (sent) headers.Authorization = `Bearer ${sent}`;
     if (body !== undefined) headers["Content-Type"] = "application/json";
     // Batas upload server (413): template surat .docx 10 MB, berkas lain 50 MB. Dicek dulu agar tidak menunggu upload yang pasti ditolak.
     const maxMb = /\/surat\/template/.test(path) ? 10 : 50, tooBig = `Berkas terlalu besar (maks. ${maxMb} MB).`;
@@ -105,12 +115,17 @@ async function apiRaw(path, {method = "GET", body, query, form} = {}) {
     } catch {
         throw Object.assign(new TypeError(PANTAU_ERROR_MESSAGES[0]), {status: 0});
     }
+    if (response.status === 401 && sent && !authPath && !retried) {
+        // Token dipakai lalu dicabut oleh refresh yang berjalan bersamaan: ulang SEKALI dengan token baru.
+        if (Session.refreshing) await Session.refreshing.catch(() => {});
+        if (Session.token && Session.token !== sent) return apiRaw(path, {...opts, retried: true});
+    }
     if (!response.ok) {
         const text = await response.text();
         const msg = response.status === 413 && !/setelah dibuka/.test(text) ? tooBig : pantauErrorMessage(response.status, text);
         const err = Object.assign(new Error(msg), {status: response.status});
         try { err.detail = JSON.parse(text)?.detail; } catch {}
-        if (response.status === 401 && Session.token && !path.startsWith("/api/auth/login")) { Session.token = null; App.showLogin("Sesi berakhir. Silakan masuk kembali."); }
+        if (response.status === 401 && Session.token && !path.startsWith("/api/auth/login") && Session.token === sent) { Session.token = null; App.showLogin("Sesi berakhir. Silakan masuk kembali."); }
         if (response.status === 403 && /Ganti kata sandi/.test(err.message)) App.showPassword();
         throw err;
     }
