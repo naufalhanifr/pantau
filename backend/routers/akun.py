@@ -269,6 +269,9 @@ def update_user(user_id: int, body: UpdateBody, actor: dict = Depends(current_us
             if actor["jenis"] != "superadmin":
                 raise HTTPException(status_code=403, detail="Batas hak hanya bisa diatur superadmin.")
             changes["batas_hak"] = None if body.batas_hak is None else hak_codes(body.batas_hak)
+        # Superadmin hanya bisa dinonaktifkan superadmin lain yang aktif, jadi superadmin aktif terakhir selalu tersisa.
+        if changes.get("aktif") is False and user_id == actor["id"]:
+            raise HTTPException(status_code=422, detail="Akun sendiri tidak bisa dinonaktifkan.")
         for key in ("nama", "pic_nama"):
             if key in changes:
                 changes[key] = normalize_name(changes[key])

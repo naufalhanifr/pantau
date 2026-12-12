@@ -79,6 +79,8 @@ class L3Body(BaseModel):
 
 
 def _edit(table: str, row_id: int, values: dict, user: dict) -> dict:
+    if not values["nama_bu"]:
+        raise HTTPException(status_code=422, detail="Nama BU wajib diisi.")
     with connect() as conn:
         assignments = ", ".join(f"{key} = %({key})s" for key in values)   # kunci dari model, bukan input bebas
         row = conn.execute(f"UPDATE {table} SET {assignments} WHERE id = %(id)s RETURNING *", {**values, "id": row_id}).fetchone()

@@ -189,6 +189,7 @@ with TestClient(app) as client:
     # Validasi: aktivitas bukan kantor, nomor ganda di permintaan, nomor < 1.
     bad = buat([(tiga, 1), (satu, 2), (dua, 2), (empat, 0)]).json()["detail"]
     assert any("bukan Panggilan" in e for e in bad) and any("2/V-03/0126 sudah dipakai" in e for e in bad) and any("bilangan bulat" in e for e in bad), bad
+    assert all(any("1–9999" in e for e in buat([(satu, n)]).json()["detail"]) for n in (10000, 2**31, 2**70))   # dulu 500 di query
 
     # Buat 2 surat -> zip berisi PDF per BU; 1 surat -> PDF.
     made = buat([(satu, 12), (dua, 13)], pembuat)

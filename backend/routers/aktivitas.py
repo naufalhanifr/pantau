@@ -35,6 +35,8 @@ def _values(conn, jenis: str, body: AktivitasBody) -> dict:
     nama = aktivitas.bu_name(conn, kode)
     errors = ([] if nama else [f"BU {kode[:20]} tidak ada di daftar L2, L3, atau Tagihan PPU BU."]) + aktivitas.problems(
         jenis, body.hasil or None, body.jam_mulai or None, body.jam_selesai or None)
+    if not 2000 <= body.tanggal.year <= 2100:
+        errors.append("Tanggal harus di antara tahun 2000 dan 2100.")
     if errors:
         raise HTTPException(status_code=422, detail=errors)
     return {"kode_bu": kode, "nama_bu": nama, "tanggal": body.tanggal, "jam_mulai": body.jam_mulai or None,

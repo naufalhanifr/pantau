@@ -71,6 +71,7 @@ make_user("root@contoh.id", "superadmin")
 make_user("lihat-bu", hak=["ppu_bu:lihat"])
 make_user("lihat-pn", hak=["ppu_pn:lihat"])
 make_user("admin-data", hak=TUH)
+make_user("tambah-bu", hak=["ppu_bu:tambah"])
 make_user("00000001", "bu", kode_bu="00000001")
 make_user("skpd-a", "skpd", skpd="DINAS A")
 
@@ -155,6 +156,7 @@ with TestClient(app) as client:
     assert client.post("/api/admin/users", headers=pengelola, json={"username": "x", "hak": {"surat": {"lihat": True}}}).status_code == 403
     assert client.put(f"/api/admin/users/{user_id}", headers=pengelola, json={"batas_hak": None}).status_code == 403
     root_id = next(r["id"] for r in client.get("/api/admin/users", headers=root, params={"jenis": "superadmin"}).json()["rows"])
+    assert client.put(f"/api/admin/users/{root_id}", headers=root, json={"aktif": False}).status_code == 422   # akun sendiri
     assert client.post(f"/api/admin/users/{root_id}/reset", headers=pengelola).status_code == 403
     assert "password_hash" not in client.get("/api/admin/users", headers=pengelola).json()["rows"][0]
     # Reset: kata sandi lama tidak berlaku lagi, wajib ganti. Nonaktif: token yang masih ada langsung ditolak.
@@ -267,6 +269,11 @@ with TestClient(app) as client:
     data = client.get("/api/data", headers=pegawai).json()
     names = {row["bulan"]: row["nama_bu"] for row in data["data"]}
     assert names["Februari"] == "PT UJI" and names["Maret"] == "PT BARU" and data["year"] == datetime.now().year
+    # Tambah saja (replace=false): baris baru (di sini tahun lain, supaya data Maret tetap) cukup hak Tambah; menimpa Kode BU yang sudah ada di bulan itu butuh Ubah.
+    tambah_bu = login("tambah-bu", web="admin")
+    tambah = lambda kode, headers, tahun=2026: client.post("/api/admin/import", headers=headers, json={
+        "tahun": tahun, "jenis": "tagihan", "replace": False, "sheets": [{"bulan": "Maret", "rows": [bu(kode=kode, nominal=3000, nama="PT BARU")]}]}).status_code
+    assert (tambah("00000001", tambah_bu), tambah("00000001", admin), tambah("00000077", tambah_bu, 2024)) == (403, 200, 200)
 
     # Tahun: data tahun lain terpisah; akun BU hanya melihat BU-nya.
     assert client.post("/api/admin/import", headers=admin, json={"tahun": 2025, "jenis": "tagihan", "sheets": [{"bulan": "Maret", "rows": [bu(nominal=7)]}]}).status_code == 200

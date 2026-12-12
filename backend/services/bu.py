@@ -97,12 +97,13 @@ def _choice(value: Any, choices: tuple[str, ...]) -> str | None:
     raise ValueError(text)
 
 
-def read_workbook(content: Any, level: str, tahun: int) -> list[dict[str, Any]]:
-    """level 'l2' | 'l3'. Semua sheet yang punya header dibaca; satu baris salah = ExcelError dengan pesan per baris."""
+def read_workbook(content: Any, level: str, tahun: int) -> tuple[list[dict[str, Any]], list[str]]:
+    """level 'l2' | 'l3'. Semua sheet yang punya header dibaca; satu baris salah = ExcelError dengan pesan per baris.
+    Sisa Piutang (dan Status L2) dihitung server seperti Ubah BU; nilai Excel yang berbeda jadi peringatan, bukan galat."""
     columns = L2_COLUMNS if level == "l2" else L3_COLUMNS
     workbook = load_workbook(content, read_only=True, data_only=True)
     try:
-        parsed, problems, seen, found = [], [], set(), False
+        parsed, problems, warnings, seen, found = [], [], [], set(), False
         for sheet in workbook.worksheets:
             rows = list(sheet.iter_rows(values_only=True))
             header = _header(rows, columns)
@@ -123,8 +124,14 @@ def read_workbook(content: Any, level: str, tahun: int) -> list[dict[str, Any]]:
                 row = {"kode_bu": kode, "nama_bu": normalize_name(cell["nama_bu"]),
                        **{field: parse_amount(cell[field]) for field in (L2_AMOUNTS if level == "l2" else L3_AMOUNTS)}}
                 paid, total = ("jumlah_bayar", "total_piutang") if level == "l2" else ("piutang_terbayar", "nilai_piutang")
+                if not row["nama_bu"]:
+                    errors.append(f"{columns['nama_bu']} wajib diisi.")
                 if (row[paid] or 0) > (row[total] or 0):
                     errors.append(f"{columns[paid]} tidak boleh melebihi {columns[total]}.")
+                sisa = (row[total] or 0) - (row[paid] or 0)
+                if cell["sisa_piutang"] not in (None, "") and row["sisa_piutang"] != sisa:
+                    warnings.append(f"{where}: Sisa Piutang di file {row['sisa_piutang']}, dihitung {sisa}.")
+                row["sisa_piutang"] = sisa
                 if level == "l2":
                     periode = _periode(cell["periode"], tahun)
                     if not periode:
@@ -135,9 +142,13 @@ def read_workbook(content: Any, level: str, tahun: int) -> list[dict[str, Any]]:
                     except ValueError:
                         errors.append(f"Tanggal Bayar harus tanggal atau dd/mm/yyyy ({str(cell['tanggal_bayar'])[:40]}).")
                     try:
-                        row["status"] = _choice(cell["status"], STATUS_L2) or status_l2(row["sisa_piutang"])
+                        status = _choice(cell["status"], STATUS_L2)
                     except ValueError:
+                        status = None
                         errors.append(f"Status harus Lunas atau Belum Bayar ({str(cell['status'])[:40]}).")
+                    row["status"] = status_l2(sisa)
+                    if status and status != row["status"]:
+                        warnings.append(f"{where}: Status di file {status}, dihitung {row['status']}.")
                     unique = (row["tahun"], row["bulan"], kode)
                 else:
                     try:
@@ -155,7 +166,7 @@ def read_workbook(content: Any, level: str, tahun: int) -> list[dict[str, Any]]:
             raise ExcelError("Kolom tidak ditemukan: Kode Entitas. Pakai template BU " + level.upper() + ".")
         if problems:
             raise ExcelError("Data lama tidak diubah. Perbaiki dulu:\n" + "\n".join(problems[:50]))
-        return parsed
+        return parsed, warnings
     finally:
         workbook.close()
 

@@ -126,7 +126,7 @@ def _upload_bu(level: str, file: UploadFile, tahun: int, bulan: str, simpan: boo
     """Pratinjau (simpan=False) menjalankan import di transaksi yang dibatalkan, jadi masuk/keluar sama persis dengan saat disimpan."""
     menu = f"bu_{level}"
     need(user, menu, "tambah")
-    rows = _read_excel(file, lambda content: bu.read_workbook(BytesIO(content), level, tahun))
+    rows, warnings = _read_excel(file, lambda content: bu.read_workbook(BytesIO(content), level, tahun))
     if not rows:
         raise HTTPException(status_code=422, detail="Tidak ada baris BU di file; data lama tidak diubah.")
     run = lambda conn: (bu.import_l2(conn, rows, file.filename or "", tahun) if level == "l2"
@@ -135,7 +135,7 @@ def _upload_bu(level: str, file: UploadFile, tahun: int, bulan: str, simpan: boo
         result = run(conn)
         conn.rollback()
     if not simpan:
-        return {"filename": file.filename, "rows": len(rows), **{k: v for k, v in result.items() if k not in ("written", "deleted")}}
+        return {"filename": file.filename, "rows": len(rows), "peringatan": warnings[:50], **{k: v for k, v in result.items() if k not in ("written", "deleted")}}
     if result["deleted"]:
         need(user, menu, "ubah")
     backup_db("sebelum-ganti")
@@ -202,10 +202,14 @@ def import_data(body: ImportBody, user: dict = Depends(current_user)):
         if not rows:   # termasuk file yang hanya berisi baris CONTOH
             raise HTTPException(status_code=422, detail="Tidak ada baris untuk disimpan.")
         cleaned.append((sheet, rows))
+    with connect() as conn:
+        # Mengganti bulan berisi data, atau tambah saja yang menimpa baris dengan kunci sama = Ubah.
+        overwrite = any(records.has_rows(conn, body.jenis, body.tahun, sheet.bulan) if body.replace else records.has_keys(
+            conn, body.jenis, body.tahun, sheet.bulan, [row[6] if body.jenis == "karyawan" else row["kode_bu"] for row in rows])
+            for sheet, rows in cleaned)
+    if overwrite:
+        need(user, "ppu_bu", "ubah")
     if body.replace:
-        with connect() as conn:
-            if any(records.has_rows(conn, body.jenis, body.tahun, sheet.bulan) for sheet, _ in cleaned):
-                need(user, "ppu_bu", "ubah")
         # Divalidasi dulu: percobaan yang pasti ditolak tidak membuat backup yang menggeser backup lama.
         backup_db("sebelum-ganti")
     with connect() as conn:

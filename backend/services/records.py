@@ -120,6 +120,12 @@ def has_rows(conn: Any, jenis: str, tahun: int, bulan: str) -> bool:
     return conn.execute(f"SELECT 1 FROM {table} WHERE tahun = %s AND bulan = %s LIMIT 1", (tahun, bulan)).fetchone() is not None
 
 
+def has_keys(conn: Any, jenis: str, tahun: int, bulan: str, keys: list[str]) -> bool:
+    """Ada baris bulan itu dengan kunci yang sama (upload tambah saja akan menimpanya)."""
+    table, column = ("karyawan", "noka_keluarga") if jenis == "karyawan" else (JENIS_TABLE[jenis], "kode_bu")
+    return conn.execute(f"SELECT 1 FROM {table} WHERE tahun = %s AND bulan = %s AND {column} = ANY(%s) LIMIT 1", (tahun, bulan, keys)).fetchone() is not None
+
+
 def import_rows(conn: Any, jenis: str, tahun: int, bulan: str, cleaned: list[dict[str, Any]], replace: bool, source: str) -> dict[str, int]:
     """Simpan hasil upload satu jenis (tagihan | pembayaran) pada satu bulan; baris dari clean_rows."""
     table = JENIS_TABLE[jenis]

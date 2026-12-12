@@ -33,7 +33,7 @@ Kata sandi tidak pernah diterima lewat argumen, env, atau berkas. Akun lain dibu
 
 ### Keamanan (data pribadi)
 
-- Seluruh pantau di balik login. Kata sandi disimpan sebagai hash scrypt. Salah 10× dari satu IP atau untuk satu akun dikunci 15 menit. Login berhasil dan gagal tercatat di log service beserta username dan IP-nya.
+- Seluruh pantau di balik login. Kata sandi disimpan sebagai hash scrypt. Salah 10× dari satu IP: login dan ganti kata sandi dari IP itu dikunci 15 menit (tidak ada kunci per akun, supaya akun admin tidak bisa dikunci orang luar). Login berhasil dan gagal tercatat di log service beserta username dan IP-nya.
 - Hak per menu (Lihat/Tambah/Ubah/Hapus) dan lingkup akun luar (BU, SKPD, Satker) dicek server di setiap endpoint, dibaca ulang dari database tiap permintaan.
 - Token hanya di memori halaman: tombol Keluar, tutup tab, reload, atau pindah halaman = keluar, dan tokennya dicabut di server. Data di layar dihapus saat keluar.
 - Keluar otomatis setelah 30 menit tanpa aktivitas atau saat koneksi terputus. Token dari server juga hanya berlaku 30 menit dan diperpanjang selama pengguna aktif.
