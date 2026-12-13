@@ -11,7 +11,6 @@
 .p-nav-item > .p-icon { color: var(--pantau-fg-primary); }
 .p-nav-item > span { flex: 1; min-width: 0; }
 .p-nav-item.is-sub { padding-left: 44px; }
-.p-nav-item[data-depth="2"] { padding-left: 60px; }
 /* Menu aktif (DS Nav item State=Active): latar blue/50, teks dan ikon blue/600 */
 .p-nav-item[aria-current="page"] { background: var(--pantau-bg-brand-soft); color: var(--pantau-fg-brand); font-weight: 600; }
 .p-nav-item[aria-current="page"]:hover { background: var(--pantau-bg-brand-soft-hover); }
@@ -22,7 +21,9 @@
 .p-nav-chevron { width: 16px; height: 16px; color: var(--pantau-fg-secondary); transition: transform .15s; }
 .p-nav-group[data-open="false"] .p-nav-chevron { transform: rotate(-90deg); }
 .p-nav-group[data-open="false"] > .p-nav-sub { display: none; }
-.p-nav-sub { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+/* Figma Nav: jarak antar item 4px; tiap tingkat anak menjorok 16px, Sub item padding kiri 44px. */
+.p-sidebar nav { display: flex; flex-direction: column; gap: 4px; }
+.p-nav-sub { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; padding-left: 16px; }
 
 .p-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .p-topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 16px; height: var(--pantau-topbar-height); padding: 16px 24px; background: var(--pantau-bg-primary); border-bottom: 1px solid var(--pantau-border-default); }
