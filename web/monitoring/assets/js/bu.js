@@ -95,7 +95,7 @@ function renderBuMonitoring(content, params) {
             {key: "kategori", label: "Kategori", width: 130, sortable: false, render: r => kategoriBadges(r.kategori)},
             {key: "tunggakan", label: "Total Tunggakan", num: true, width: 170, render: r => formatRupiah(r.tunggakan)},
             {key: "terakhir", label: "Aktivitas Terakhir", width: 260, sortable: false, render: r => r.aktivitas_terakhir ? html`<span class="p-truncate" title="${r.terakhir}">${r.terakhir}</span>` : "-"},
-            ...lihatColumn(tab === "l2" || tab === "l3" ? "bu_" + tab : "aktivitas", r => buTopLihat(tab, r, from, to, load)),
+            ...lihatColumn(tab === "l3" || (tab !== "l2" && !Session.can("bu_l2")) ? "bu_l3" : "bu_l2", r => buTopLihat(tab, r, from, to)),
         ], emptyTitle: "Belum ada data pada periode ini"});
         body.append(card({title: `10 ${name} dengan Total Tunggakan Tertinggi`, body: top}));
         top.setRows((d.top || []).map(r => ({...r, tunggakan: Number(r.tunggakan) || 0, terakhir: r.aktivitas_terakhir ? `${jenisLabel(r.aktivitas_terakhir.jenis)}, ${formatDate(r.aktivitas_terakhir.tanggal)}` : ""})));
@@ -104,20 +104,16 @@ function renderBuMonitoring(content, params) {
     return cleanCharts;
 }
 
-// Aksi Lihat tabel 10 BU teratas: buka modal Lihat milik halaman asal. Baris Monitoring ringkas, jadi baris lengkapnya dibentuk/diambil dulu.
-async function buTopLihat(tab, r, from, to, reload) {
+// Aksi Lihat tabel 10 BU teratas: semua tab membuka buAktivitasModal. Baris Monitoring ringkas, jadi baris lengkapnya dibentuk/diambil dulu.
+async function buTopLihat(tab, r, from, to) {
     try {
-        if (tab === "l2") return buAktivitasModal({kode_bu: r.kode_bu, nama_bu: r.nama_bu, bulan: periodShort(from, to, App.year), sisa_piutang: r.tunggakan, status: r.tunggakan > 0 ? "Belum Bayar" : "Lunas", aktivitas: Number(r.aktivitas) || 0}, from, to);
         if (tab === "l3") {
             const found = (await api("/api/bu/l3", {query: {tahun: App.year, q: r.kode_bu}})).rows.find(x => x.kode_bu === r.kode_bu);
             return found ? buAktivitasModal({...found, sisa_piutang: Number(found.sisa_piutang) || 0, aktivitas: Number(found.aktivitas) || 0, jml_bulan_menunggak: Number(found.jml_bulan_menunggak) || 0}, from, to) : toast("Data BU tidak ditemukan.", "error");
         }
-        if (tab === "skk") return aktRincianModal("skk", {kode_bu: r.kode_bu, nama_bu: r.nama_bu, kategori: r.kategori}, reload);
-        const rows = (await api("/api/aktivitas/rincian", {query: {jenis: "lapse", kode_bu: r.kode_bu, tahun: App.year}})).rows;
-        const month = x => MONTHS[Number(x.tanggal.slice(5, 7)) - 1];
-        const inRange = rows.find(x => MONTHS.indexOf(month(x)) >= MONTHS.indexOf(from) && MONTHS.indexOf(month(x)) <= MONTHS.indexOf(to)) || rows[0];
-        if (inRange) aktDetailModal("lapse", {...inRange, kategori: inRange.kategori || r.kategori});
-        else toast("Data Lapse tidak ditemukan.", "error");
+        const base = {kode_bu: r.kode_bu, nama_bu: r.nama_bu, aktivitas: Number(r.aktivitas) || 0};
+        if (tab === "l2") return buAktivitasModal({...base, bulan: periodShort(from, to, App.year), sisa_piutang: r.tunggakan, status: r.tunggakan > 0 ? "Belum Bayar" : "Lunas"}, from, to);
+        buAktivitasModal({...base, kategori: r.kategori, tunggakan: r.tunggakan}, from, to);
     } catch (e) { toast(e.message, "error"); }
 }
 
@@ -198,7 +194,9 @@ function buAktivitasModal(bu, from, to) {
     const info = l3
         ? [["Kode BU", bu.kode_bu], ["Nama BU", bu.nama_bu], ["Jml Bulan Menunggak", formatNumber(bu.jml_bulan_menunggak)], ["Sisa Piutang", formatRupiah(bu.sisa_piutang)],
             ["Tgl Terakhir Bayar", formatDateShort(bu.tanggal_terakhir_bayar)], ["Status Kepatuhan", bu.status_kepatuhan || "-"], ["Kondisi BU", bu.kondisi_bu || "-"], ["Jumlah Aktivitas", formatNumber(bu.aktivitas)]]
-        : [["Kode BU", bu.kode_bu], ["Nama BU", bu.nama_bu], ["Bulan Tagih", bu.bulan || "-"], ["Sisa Piutang", formatRupiah(bu.sisa_piutang)], ["Status", bu.status || "-"], ["Jumlah Aktivitas", formatNumber(bu.aktivitas)]];
+        : "bulan" in bu
+            ? [["Kode BU", bu.kode_bu], ["Nama BU", bu.nama_bu], ["Bulan Tagih", bu.bulan || "-"], ["Sisa Piutang", formatRupiah(bu.sisa_piutang)], ["Status", bu.status || "-"], ["Jumlah Aktivitas", formatNumber(bu.aktivitas)]]
+            : [["Kode BU", bu.kode_bu], ["Nama BU", bu.nama_bu], ["Kategori", kategoriText(bu.kategori)], ["Total Tunggakan", formatRupiah(bu.tunggakan)], ["Jumlah Aktivitas", formatNumber(bu.aktivitas)]];
     body.innerHTML = descGrid(info);
     body.append(card({body: t}));
     t.setLoading();
