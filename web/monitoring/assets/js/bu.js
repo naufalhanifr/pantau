@@ -132,7 +132,9 @@ function renderBuList(level) {
             {key: "nama_bu", label: "Nama BU", strong: true},
             {key: "jml_bulan_menunggak", label: "Jml Bulan Menunggak", num: true, width: 170, render: r => formatNumber(r.jml_bulan_menunggak)},
             {key: "sisa_piutang", label: "Tunggakan", num: true, width: 160, render: r => formatRupiah(r.sisa_piutang)},
+            {key: "tanggal_terakhir_bayar", label: "Tgl Terakhir Bayar", width: 160, render: r => r.tanggal_terakhir_bayar ? formatDate(r.tanggal_terakhir_bayar) : "-"},
             {key: "status_kepatuhan", label: "Status Kepatuhan", width: 170, render: r => statusBadge(r.status_kepatuhan || "-", r.status_kepatuhan === "Lunas" ? "success" : "brand")},
+            {key: "kondisi_bu", label: "Kondisi BU", width: 160, render: kondisiBadge},
             {key: "aktivitas", label: "Jumlah Aktivitas", num: true, width: 150, render: r => formatNumber(r.aktivitas)},
         ];
         const table = dataTable({sort: "sisa_piutang", columns: [...cols,
@@ -172,11 +174,14 @@ function buAktivitasModal(bu, from, to) {
     const body = document.createElement("div");
     body.className = "p-form";
     body.innerHTML = html`<p class="p-page-desc">${bu.kode_bu} · ${bu.nama_bu} · ${periodLabel(from, to, App.year)}</p>`;
+    if ("status_kepatuhan" in bu) body.insertAdjacentHTML("beforeend", String(html`<dl class="p-dl"><dt>Tgl Terakhir Bayar</dt><dd>${bu.tanggal_terakhir_bayar ? formatDate(bu.tanggal_terakhir_bayar) : "-"}</dd><dt>Kondisi BU</dt><dd>${kondisiBadge(bu)}</dd></dl>`));
     body.append(t);
     t.setLoading();
     openModal({title: "Riwayat Aktivitas", size: "lg", body});
     api("/api/bu/aktivitas", {query: {kode_bu: bu.kode_bu, tahun: App.year, dari: from, sampai: to}}).then(r => t.setRows(r.rows)).catch(e => t.setError(e));
 }
+// Kondisi BU L3: Ditemukan hijau, Tidak Ditemukan merah, kosong "-".
+const kondisiBadge = r => r.kondisi_bu ? statusBadge(r.kondisi_bu, r.kondisi_bu === "Ditemukan" ? "success" : "error") : "-";
 // Badge hasil aktivitas; null = Belum diisi (peringatan bila tanggal sudah lewat).
 function hasilBadge(r) {
     if (r.jenis === "lapse") return "-";
@@ -202,8 +207,10 @@ function buEditModal(level, r, done) {
     } else {
         f = {total: moneyField("Nilai Piutang per 31 Des", r.nilai_piutang), bayar: moneyField("Piutang Terbayar", r.piutang_terbayar),
             sisa: textField("Sisa Piutang", "", {disabled: true}),
-            status: selectField({label: "Status Kepatuhan", options: ["Dalam Pemantauan", "Lunas"], value: r.status_kepatuhan || "Dalam Pemantauan"})};
-        form.append(kode, nama, jml, f.total, f.bayar, f.sisa, f.status);
+            tgl: textField("Tanggal Terakhir Bayar", r.tanggal_terakhir_bayar || "", {type: "date"}),
+            status: selectField({label: "Status Kepatuhan", options: ["Dalam Pemantauan", "Lunas"], value: r.status_kepatuhan || "Dalam Pemantauan"}),
+            kondisi: selectField({label: "Kondisi Badan Usaha", options: ["Ditemukan", "Tidak Ditemukan"], placeholder: "Belum diisi", value: r.kondisi_bu || ""})};
+        form.append(kode, nama, jml, f.total, f.bayar, f.sisa, f.tgl, f.status, f.kondisi);
     }
     nama.classList.add("p-span-2"); if (level === "l3") kode.classList.add("p-span-2");
     const calc = () => { const s = numVal(f.total) - numVal(f.bayar); f.sisa.input.value = isNaN(s) ? "-" : formatRupiah(Math.max(0, s)) + (level === "l2" ? (s <= 0 ? " · Lunas" : " · Belum Bayar") : ""); };
@@ -219,7 +226,7 @@ function buEditModal(level, r, done) {
             if (bad) return false;
             const body = level === "l2"
                 ? {nama_bu: nama.input.value.trim(), jml_bulan_menunggak: numVal(jml), total_piutang: numVal(f.total), jumlah_bayar: numVal(f.bayar), tanggal_bayar: f.tgl.input.value || null}
-                : {nama_bu: nama.input.value.trim(), jml_bulan_menunggak: numVal(jml), nilai_piutang: numVal(f.total), piutang_terbayar: numVal(f.bayar), status_kepatuhan: $("select", f.status).value};
+                : {nama_bu: nama.input.value.trim(), jml_bulan_menunggak: numVal(jml), nilai_piutang: numVal(f.total), piutang_terbayar: numVal(f.bayar), tanggal_terakhir_bayar: f.tgl.input.value || null, status_kepatuhan: $("select", f.status).value, kondisi_bu: $("select", f.kondisi).value || null};
             try { await api(`/api/bu/${level}/${r.id}`, {method: "PUT", body}); }
             catch (e) {
                 if (e.status === 422 && /Bayar|Terbayar/.test(e.message)) f.bayar.error(e.message);
