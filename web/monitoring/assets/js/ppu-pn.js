@@ -81,7 +81,7 @@ function pnDetail(bulan, skpd, satker) {
         {key: "tunggakan", label: "Tunggakan", num: true, width: 200, render: r => formatRupiah(r.tunggakan)},
     ]});
     jenis.setLoading();
-    body.append(metrics, card({title: "Rincian per Jenis Peserta", body: jenis}));
+    body.append(metrics, satker ? card({body: jenis}) : sectionBlock({title: "Rincian per Jenis Peserta", body: jenis}));
     let satkerTable;
     if (!satker) {
         satkerTable = dataTable({pagination: false, pageSize: 500, sizes: [500], sort: "tunggakan", columns: [
@@ -89,7 +89,7 @@ function pnDetail(bulan, skpd, satker) {
             {key: "peserta", label: "Peserta", num: true, width: 140, render: r => formatNumber(r.peserta)},
             {key: "tunggakan", label: "Tunggakan", num: true, width: 200, render: r => formatRupiah(r.tunggakan)},
         ]});
-        body.append(card({title: "Daftar Satker", desc: "Tekan nama Satker untuk membuka menu Satker dengan Satker itu.", body: satkerTable}));
+        body.append(sectionBlock({title: "Daftar Satker", desc: "Tekan nama Satker untuk membuka menu Satker dengan Satker itu.", body: satkerTable}));
         PnData.satker(bulan).then(d => satkerTable.setRows((d.rows || []).filter(r => r.skpd === skpd).map(r => ({...r, peserta: Number(r.peserta) || 0, tunggakan: Number(r.tunggakan) || 0})))).catch(e => satkerTable.setError(e));
     }
     api("/api/ppu-pn/detail", {query: {tahun: App.year, bulan, skpd, satker}}).then(d => {
@@ -154,11 +154,11 @@ function karyawanPnDetail(r) {
     fill(r);
     const t = dataTable({pagination: false, pageSize: 12, sizes: [12], columns: [
         {key: "bulan", label: "Bulan", strong: true, sortable: false},
-        {key: "bulan_menunggak", label: "Bulan Menunggak", num: true, sortable: false, render: h => formatNumber(h.bulan_menunggak)},
-        {key: "saldo", label: "Tunggakan", num: true, sortable: false, render: h => formatRupiah(h.saldo)},
+        {key: "bulan_menunggak", label: "Bulan Menunggak", num: true, width: 172, sortable: false, render: h => formatNumber(h.bulan_menunggak)},
+        {key: "saldo", label: "Tunggakan", num: true, width: 140, sortable: false, render: h => formatRupiah(h.saldo)},
     ], emptyTitle: "Belum ada riwayat"});
     t.setLoading();
-    body.append(info, card({title: "Riwayat Tunggakan", desc: `Tunggakan per bulan tahun ${App.year}.`, body: t}));
+    body.append(info, card({body: t}));
     api("/api/ppu-pn/riwayat", {method: "POST", body: {tahun: App.year, id: r.id}}).then(d => { if (d.peserta) fill(d.peserta); t.setRows(d.rows); }).catch(e => t.setError(e));
     openModal({title: r.nama_peserta, size: "md", body});
 }

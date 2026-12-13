@@ -45,7 +45,7 @@ function openBusinessDetail(bu, _rows, from, to) {
         {key: "bayar", label: "Pembayaran", num: true, width: 170, render: r => formatRupiah(r.bayar)},
         {key: "sisa", label: "Sisa Tagihan", num: true, width: 170, render: r => formatRupiah(r.sisa)},
     ], emptyTitle: "Belum ada data pada periode ini"});
-    body.append(card({title: "Riwayat per Periode", desc: "Tagihan, pembayaran, dan sisa tagihan tiap bulan.", body: t}));
+    body.append(card({body: t}));
     Promise.resolve(all).then(rows => t.setRows(BuData.perMonth(rows, from, to, bu.kode_bu).filter(r => r.has))).catch(e => t.setError(e));
     openModal({title: "Detail Badan Usaha", size: "lg", body, footer: [
         {label: "Tutup", kind: "secondary"},

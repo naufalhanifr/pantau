@@ -154,6 +154,6 @@ function buRiwayatDetail(B, r) {
     const body = document.createElement("div"); body.className = "p-form";
     body.innerHTML = html`${descGrid([["Waktu (WIB)", formatDateTime(r.created_at)], ["Jenis", BU_AKSI[r.action] || "Upload"], ["Bulan", /^[A-Za-z]+$/.test(r.bulan || "") ? `${r.bulan} ${r.tahun || App.year}` : r.bulan || "-"], ["Nama File", r.source || "-"]])}<p>${formatNumber(masuk.length)} BU masuk, ${formatNumber(keluar.length)} BU keluar dibanding data sebelumnya. Baris disimpan ${formatNumber(r.rows_written)}, baris dihapus ${formatNumber(r.rows_deleted)}.</p>`;
     const l2 = B.level === "l2";
-    body.append(card({title: `BU Masuk (${masuk.length})`, body: buKodeTable(masuk, l2)}), card({title: `BU Keluar (${keluar.length})`, body: buKodeTable(keluar, l2)}));
+    body.append(sectionBlock({title: `BU Masuk (${masuk.length})`, body: buKodeTable(masuk, l2)}), sectionBlock({title: `BU Keluar (${keluar.length})`, body: buKodeTable(keluar, l2)}));
     openModal({title: "Detail Perubahan", size: "md", body});
 }

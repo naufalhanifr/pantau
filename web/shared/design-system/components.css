@@ -115,6 +115,8 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 /* ---------- Card, Card header, Metric card ---------- */
 .p-card { background: var(--pantau-bg-primary); border: 1px solid var(--pantau-border-default); border-radius: var(--pantau-radius-md); overflow: hidden; min-width: 0; }
 .p-card-header { display: flex; align-items: center; gap: 16px; padding: 16px; border-bottom: 1px solid var(--pantau-border-default); }
+.p-section { display: flex; flex-direction: column; gap: 8px; }
+.p-section-title { font-size: var(--pantau-font-size-text-md, 16px); line-height: 24px; font-weight: 600; color: var(--pantau-text-primary); }
 .p-card-title { font-size: var(--pantau-font-size-text-lg); line-height: var(--pantau-line-height-text-lg); font-weight: 600; color: var(--pantau-text-primary); }
 .p-card-desc { color: var(--pantau-text-tertiary); }
 .p-card-header > div:first-child { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }

@@ -587,6 +587,14 @@ function card({title, desc, right, body, toolbar}) {
     if (body) el.append(...[].concat(body));
     return el;
 }
+// Bagian di dalam modal berisi beberapa tabel: judul teks biasa di atas kartu tabel (kartu tanpa Card header).
+function sectionBlock({title, desc, body}) {
+    const el = document.createElement("div");
+    el.className = "p-section";
+    el.innerHTML = html`<h3 class="p-section-title">${title}</h3>${desc ? html`<p class="p-hint">${desc}</p>` : ""}`;
+    el.append(card({body}));
+    return el;
+}
 function toolbar(filters = [], actions = []) {
     const el = document.createElement("div");
     el.className = "p-toolbar";

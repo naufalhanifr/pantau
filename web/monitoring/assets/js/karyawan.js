@@ -66,14 +66,14 @@ function karyawanBuDetail(r, bulan) {
     body.innerHTML = descGrid([["Badan Usaha", r.nama_bu], ["Nama Peserta", r.nama_peserta], ["Peserta/Keluarga", r.nama_keluarga], ["Status Peserta", r.status],
         ["Bulan Menunggak", formatNumber(r.bulan_menunggak)], ["Terakhir Pembayaran", formatDateShort(r.tanggal_bayar)]]);
     const t = dataTable({pagination: false, rowNo: true, pageSize: 12, sizes: [12], columns: [
-        {key: "bulan", label: "Bulan", strong: true, sortable: false},
-        {key: "bulan_menunggak", label: "Bulan Menunggak", num: true, sortable: false, render: h => formatNumber(h.bulan_menunggak)},
-        {key: "nominal_tagihan", label: "Tagihan", num: true, sortable: false, render: h => formatRupiah(h.nominal_tagihan)},
-        {key: "tanggal_bayar", label: "Tanggal Bayar", sortable: false, render: h => formatDate(h.tanggal_bayar)},
-        {key: "jumlah_bayar", label: "Nominal Bayar", num: true, sortable: false, render: h => h.jumlah_bayar == null ? "-" : formatRupiah(h.jumlah_bayar)},
+        {key: "bulan", label: "Bulan", strong: true, sortable: false, min: 100},
+        {key: "bulan_menunggak", label: "Bulan Menunggak", num: true, width: 172, sortable: false, render: h => formatNumber(h.bulan_menunggak)},
+        {key: "nominal_tagihan", label: "Tagihan", num: true, width: 130, sortable: false, render: h => formatRupiah(h.nominal_tagihan)},
+        {key: "tanggal_bayar", label: "Tanggal Bayar", width: 150, sortable: false, render: h => formatDateShort(h.tanggal_bayar)},
+        {key: "jumlah_bayar", label: "Nominal Bayar", num: true, width: 150, sortable: false, render: h => h.jumlah_bayar == null ? "-" : formatRupiah(h.jumlah_bayar)},
     ], emptyTitle: "Belum ada riwayat"});
     t.setLoading();
-    body.append(card({title: "Riwayat Pembayaran", desc: `Januari s.d. ${bulan} ${App.year}.`, body: t}));
+    body.append(card({body: t}));
     api("/api/karyawan/riwayat", {method: "POST", body: {tahun: App.year, noka: r.noka_keluarga, bulan}}).then(d => t.setRows(d.rows)).catch(e => t.setError(e));
-    openModal({title: r.nama_keluarga, size: "md", body});
+    openModal({title: r.nama_keluarga, size: "lg", body});
 }
