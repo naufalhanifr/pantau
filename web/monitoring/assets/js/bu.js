@@ -112,7 +112,12 @@ async function buTopLihat(tab, r, from, to) {
             return found ? buAktivitasModal({...found, sisa_piutang: Number(found.sisa_piutang) || 0, aktivitas: Number(found.aktivitas) || 0, jml_bulan_menunggak: Number(found.jml_bulan_menunggak) || 0}, from, to) : toast("Data BU tidak ditemukan.", "error");
         }
         const base = {kode_bu: r.kode_bu, nama_bu: r.nama_bu, aktivitas: Number(r.aktivitas) || 0};
-        if (tab === "l2") return buAktivitasModal({...base, bulan: periodShort(from, to, App.year), sisa_piutang: r.tunggakan, status: r.tunggakan > 0 ? "Belum Bayar" : "Lunas"}, from, to);
+        if (tab === "l2") {
+            // Bulan Tagih = bulan BU itu benar-benar ada di data L2 pada rentang filter (bukan rentangnya).
+            const rows = (await api("/api/bu/l2", {query: {tahun: App.year, dari: from, sampai: to, q: r.kode_bu}})).rows.filter(x => x.kode_bu === r.kode_bu);
+            const bulan = rows.map(x => MONTHS.indexOf(x.bulan)).sort((p, q) => p - q).map(i => MONTHS_SHORT[i]).join(", ");
+            return buAktivitasModal({...base, bulan: bulan ? `${bulan} ${App.year}` : "-", sisa_piutang: r.tunggakan, status: r.tunggakan > 0 ? "Belum Bayar" : "Lunas"}, from, to);
+        }
         buAktivitasModal({...base, kategori: r.kategori, tunggakan: r.tunggakan}, from, to);
     } catch (e) { toast(e.message, "error"); }
 }
