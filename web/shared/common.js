@@ -278,6 +278,7 @@ function combobox({label, options = [], value = "", placeholder = "Semua", allLa
     };
     field.setOptions = list => { opts = list; render(); };
     field.setValue = v => { current = v ?? ""; render(); };
+    field.setDisabled = d => { if (d) closeMenu(); btn.disabled = d; btn.classList.toggle("is-disabled", d); };
     Object.defineProperty(field, "value", {get: () => current});
     btn.addEventListener("click", () => {
         if (openMenuEl?._trigger === btn) return closeMenu();

@@ -21,7 +21,6 @@ function renderAktivitas(jenis) {
         let bulan = AktState.bulan[App.year] || aktBulanDefault(), q = params.q || "";
         const bulanSel = selectField({label: "Bulan", options: MONTHS, value: bulan, onChange: v => { bulan = AktState.bulan[App.year] = v; table.reload(); }});
         const head = pageHead(A.title, A.desc, [
-            bulanSel,
             Session.user.jenis === "superadmin" && button("Catatan perubahan", {kind: "secondary", iconName: "history", onClick: () => aktLogModal()}),
             Session.can("aktivitas", "tambah") && button("Tambah aktivitas", {onClick: () => aktForm(jenis, null, () => table.reload(false))}),
         ]);
@@ -59,7 +58,7 @@ function renderAktivitas(jenis) {
         const search = searchField({placeholder: "Cari nama BU atau Kode BU", value: q, onInput: v => { q = v; table.reload(); }});
         let kategori = "";
         const katSel = selectField({label: "Kategori", options: ["L2", "L3", "Lainnya"], placeholder: "Semua kategori", onChange: v => { kategori = v; table.reload(); }});
-        content.append(head, card({title: `Daftar ${A.title}`, toolbar: toolbar([search, katSel]), body: table}));
+        content.append(head, card({title: `Daftar ${A.title}`, toolbar: toolbar([search, bulanSel, katSel]), body: table}));
         table.reload();
     };
 }
@@ -117,18 +116,53 @@ async function aktDelete(r, done) {
 }
 
 // Form Tambah/Ubah aktivitas. r = null untuk Tambah.
-function aktForm(jenis, r, done) {
+// Kategori Badan Usaha dan Bulan Tagih hanya penyaring daftar BU; tidak ikut dikirim ke server.
+const AKT_KATEGORI = [{value: "l2", label: "L2"}, {value: "l3", label: "L3"}, {value: "ppu_bu", label: "PPU BU"}];
+// Galat di bawah field (Select/Combobox): fe(field)(pesan) menampilkan, fe(field)("") menghapus.
+function fieldErr(f) {
+    f.insertAdjacentHTML("beforeend", '<p class="p-hint" role="alert" hidden></p>');
+    const h = f.lastElementChild;
+    return msg => { f.classList.toggle("p-field-error", !!msg); h.hidden = !msg; h.textContent = msg || ""; };
+}
+// Ganti isi Select yang sudah dibungkus enhanceSelect, lalu sinkronkan tampilannya.
+function resetSelect(field, options, {value = "", placeholder, disabled = false} = {}) {
+    const sel = $("select", field);
+    sel.replaceChildren(...(placeholder !== undefined ? [new Option(placeholder, "")] : []), ...options.map(o => new Option(o.label ?? o, o.value ?? o)));
+    sel.dataset.placeholder = "";
+    sel.disabled = disabled; sel.value = value;
+}
+async function aktForm(jenis, r, done) {
     const A = AKT[jenis];
-    const opt = b => ({value: b.kode_bu, label: `${b.kode_bu} · ${b.nama_bu}`, kategori: b.kategori});
-    let picked = r ? opt(r) : null;
-    const kategori = textField("Kategori", r ? kategoriText(r.kategori) : "", {disabled: true});
-    // Opsi BU dari server; kategori ikut BU terpilih.
-    let lastOpts = picked ? [picked] : [];
-    const origSearch = q => api("/api/aktivitas/bu", {query: {tahun: App.year, q}}).then(x => (lastOpts = x.rows.map(opt)));
-    const buField = combobox({label: "BU", placeholder: "Pilih BU", allLabel: null, value: r?.kode_bu || "", options: lastOpts, search: origSearch,
-        onChange: v => { picked = lastOpts.find(o => o.value === v) || null; kategori.input.value = picked ? kategoriText(picked.kategori) : ""; buErr(""); }});
-    buField.insertAdjacentHTML("beforeend", '<p class="p-hint" role="alert" hidden></p>');
-    const buErr = msg => { buField.classList.toggle("p-field-error", !!msg); const h = $(".p-hint", buField); h.hidden = !msg; h.textContent = msg; };
+    // Ubah: kategori dan bulan asal BU dari server; null bila tak ada, BU tetap terpilih agar masih bisa disimpan.
+    let asal = null;
+    if (r) { try { asal = await api("/api/aktivitas/bu/asal", {query: {tahun: App.year, kode_bu: r.kode_bu}}); } catch { asal = null; } }
+    const legacy = () => !!r && !asal?.kategori && buField.value === r.kode_bu;
+    let kat = asal?.kategori || "", bln = asal?.bulan || "";
+    const kategoriF = selectField({label: "Kategori Badan Usaha", options: AKT_KATEGORI, placeholder: "Pilih kategori", value: kat, onChange: v => { kat = v; bln = ""; clearBu(); loadBulan(); katErr(""); blnErr(""); }});
+    const bulanF = selectField({label: "Bulan Tagih", options: [], placeholder: "Pilih bulan", onChange: v => { bln = v; clearBu(); blnErr(""); }});
+    const katErr = fieldErr(kategoriF), blnErr = fieldErr(bulanF);
+    const getBulan = latestRequest();
+    async function loadBulan(keep = "") {
+        if (kat === "l3") { resetSelect(bulanF, [{value: "", label: "-"}], {disabled: true}); syncBu(); return; }
+        if (!kat) { resetSelect(bulanF, [], {placeholder: "Pilih bulan", disabled: true}); syncBu(); return; }
+        resetSelect(bulanF, [], {placeholder: "Pilih bulan", disabled: true}); syncBu();
+        try {
+            const x = await getBulan("/api/aktivitas/bulan", {query: {tahun: App.year, kategori: kat}});
+            const list = (Array.isArray(x) ? x : x.rows ?? x.bulan ?? []).map(m => typeof m === "string" ? m : m.bulan ?? m.value);
+            if (keep && !list.includes(keep)) list.push(keep);
+            resetSelect(bulanF, list, {placeholder: "Pilih bulan", value: keep});
+            bln = keep;
+        } catch (e) { if (!isAbort(e)) toast(e.message, "error"); }
+        syncBu();
+    }
+    const opt = b => ({value: b.kode_bu, label: `${b.kode_bu} · ${b.nama_bu}`});
+    const buSearch = q => api("/api/aktivitas/bu", {query: {tahun: App.year, kategori: kat, bulan: kat === "l3" ? "" : bln, q}}).then(x => x.rows.map(opt));
+    const buField = combobox({label: "Badan Usaha", placeholder: "Pilih Badan Usaha", allLabel: null, value: r?.kode_bu || "", options: r ? [opt(r)] : [], search: buSearch, onChange: () => buErr("")});
+    const buErr = fieldErr(buField);
+    const clearBu = () => { buField.setValue(""); buField.setOptions([]); buErr(""); syncBu(); };
+    const syncBu = () => buField.setDisabled(!kat || (kat !== "l3" && !bln));
+    loadBulan(bln);
+    syncBu();
     const tanggal = textField("Tanggal", r?.tanggal || "", {type: "date"});
     const jamOpts = v => [...new Set([...JAM, ...(v ? [v] : [])])].sort();
     const mulai = A.jam && selectField({label: "Jam Mulai", options: jamOpts(r?.jam_mulai), placeholder: "Pilih jam", value: r?.jam_mulai || ""});
@@ -140,15 +174,22 @@ function aktForm(jenis, r, done) {
     const setJamErr = msg => { jamErr.hidden = !msg; jamErr.textContent = msg || ""; [mulai, selesai].forEach(f => f && $(".p-control", f).classList.toggle("is-error", !!msg)); };
     const form = document.createElement("div");
     form.className = "p-form";
-    const row = Object.assign(document.createElement("div"), {className: A.jam ? "p-form-grid p-form-grid-3" : "p-form-grid"});
-    row.append(tanggal, ...(A.jam ? [mulai, selesai] : []));
-    form.append(buField, kategori, row, ...(A.jam ? [jamErr] : []), ...(hasil ? [hasil] : []), catatan);
+    const asalRow = Object.assign(document.createElement("div"), {className: "p-form-grid"});
+    asalRow.append(kategoriF, bulanF);
+    // Tanggal selebar form; hanya Kantor memakai satu baris Tanggal | Jam Mulai | Jam Selesai.
+    const waktu = A.jam ? Object.assign(document.createElement("div"), {className: "p-form-grid p-form-grid-3"}) : tanggal;
+    if (A.jam) waktu.append(tanggal, mulai, selesai);
+    form.append(asalRow, buField, waktu, ...(A.jam ? [jamErr] : []), ...(hasil ? [hasil] : []), catatan);
     openModal({title: `${r ? "Ubah" : "Tambah"} ${A.title}`, size: "md", body: form, footer: [
         {label: "Batal", kind: "secondary"},
         {label: "Simpan", onClick: async () => {
-            buErr(""); tanggal.error(""); setJamErr(""); hasil?.error("");
+            katErr(""); blnErr(""); buErr(""); tanggal.error(""); setJamErr(""); hasil?.error("");
             let bad = false;
-            if (!buField.value) { buErr("Pilih BU."); bad = true; }
+            if (!legacy()) {
+                if (!kat) { katErr("Pilih kategori."); bad = true; }
+                if (kat !== "l3" && !bln) { blnErr("Pilih bulan tagih."); bad = true; }
+            }
+            if (!buField.value) { buErr("Pilih Badan Usaha."); bad = true; }
             if (!tanggal.input.value) { tanggal.error("Isi tanggal."); bad = true; }
             const jm = mulai && $("select", mulai).value, js = selesai && $("select", selesai).value;
             if (A.jam && (!jm || !js)) { setJamErr("Jam mulai dan Jam selesai wajib diisi."); bad = true; }
