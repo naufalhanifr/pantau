@@ -116,7 +116,7 @@ async function buTopLihat(tab, r, from, to) {
             // Bulan Tagih = bulan BU itu benar-benar ada di data L2 pada rentang filter (bukan rentangnya).
             const rows = (await api("/api/bu/l2", {query: {tahun: App.year, dari: from, sampai: to, q: r.kode_bu}})).rows.filter(x => x.kode_bu === r.kode_bu);
             const bulan = rows.map(x => MONTHS.indexOf(x.bulan)).sort((p, q) => p - q).map(i => MONTHS_SHORT[i]).join(", ");
-            return buAktivitasModal({...base, bulan: bulan ? `${bulan} ${App.year}` : "-", sisa_piutang: r.tunggakan, status: r.tunggakan > 0 ? "Belum Bayar" : "Lunas"}, from, to);
+            return buAktivitasModal({...base, total: true, bulan: bulan ? `${bulan} ${App.year}` : "-", sisa_piutang: r.tunggakan, status: r.tunggakan > 0 ? "Belum Bayar" : "Lunas"}, from, to);
         }
         buAktivitasModal({...base, kategori: r.kategori, tunggakan: r.tunggakan}, from, to);
     } catch (e) { toast(e.message, "error"); }
@@ -200,7 +200,7 @@ function buAktivitasModal(bu, from, to) {
         ? [["Kode BU", bu.kode_bu], ["Nama BU", bu.nama_bu], ["Jml Bulan Menunggak", formatNumber(bu.jml_bulan_menunggak)], ["Sisa Piutang", formatRupiah(bu.sisa_piutang)],
             ["Tgl Terakhir Bayar", formatDateShort(bu.tanggal_terakhir_bayar)], ["Status Kepatuhan", bu.status_kepatuhan || "-"], ["Kondisi BU", bu.kondisi_bu || "-"], ["Jumlah Aktivitas", formatNumber(bu.aktivitas)]]
         : "bulan" in bu
-            ? [["Kode BU", bu.kode_bu], ["Nama BU", bu.nama_bu], ["Bulan Tagih", bu.bulan || "-"], ["Sisa Piutang", formatRupiah(bu.sisa_piutang)], ["Status", bu.status || "-"], ["Jumlah Aktivitas", formatNumber(bu.aktivitas)]]
+            ? [["Kode BU", bu.kode_bu], ["Nama BU", bu.nama_bu], ["Bulan Tagih", bu.bulan || "-"], [bu.total ? "Total Tunggakan" : "Sisa Piutang", formatRupiah(bu.sisa_piutang)], ["Status", bu.status || "-"], ["Jumlah Aktivitas", formatNumber(bu.aktivitas)]]
             : [["Kode BU", bu.kode_bu], ["Nama BU", bu.nama_bu], ["Kategori", kategoriText(bu.kategori)], ["Total Tunggakan", formatRupiah(bu.tunggakan)], ["Jumlah Aktivitas", formatNumber(bu.aktivitas)]];
     body.innerHTML = descGrid(info);
     body.append(card({body: t}));
