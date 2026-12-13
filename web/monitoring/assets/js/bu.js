@@ -131,7 +131,7 @@ function renderBuList(level) {
             {key: "kode_bu", label: "Kode BU", width: 112},
             {key: "nama_bu", label: "Nama BU", strong: true, wrap: true},
             {key: "sisa_piutang", label: "Sisa Piutang", num: true, width: 160, render: r => formatRupiah(r.sisa_piutang)},
-            {key: "status_kepatuhan", label: "Status Kepatuhan", width: 171, render: r => statusBadge(r.status_kepatuhan || "-", r.status_kepatuhan === "Lunas" ? "success" : "brand")},
+            {key: "status_kepatuhan", label: "Status Kepatuhan", width: 171, render: r => r.status_kepatuhan ? statusBadge(r.status_kepatuhan, r.status_kepatuhan === "Lunas" ? "success" : "brand") : "-"},
             {key: "kondisi_bu", label: "Kondisi Badan Usaha", width: 157, wrap: true, sortable: false, render: kondisiBadge},
         ];
         const table = dataTable({sort: "sisa_piutang", columns: [...cols,
