@@ -211,7 +211,7 @@ function buEditModal(level, r, done) {
         f = {total: moneyField("Nilai Piutang per 31 Des", r.nilai_piutang), bayar: moneyField("Piutang Terbayar", r.piutang_terbayar),
             sisa: textField("Sisa Piutang", "", {disabled: true}),
             tgl: textField("Tanggal Terakhir Bayar", r.tanggal_terakhir_bayar || "", {type: "date"}),
-            status: selectField({label: "Status Kepatuhan", options: ["Dalam Pemantauan", "Lunas"], value: r.status_kepatuhan || "Dalam Pemantauan"}),
+            status: selectField({label: "Status Kepatuhan", options: ["Dalam Pemantauan", "Lunas"], placeholder: "Belum diisi", value: r.status_kepatuhan || ""}),
             kondisi: selectField({label: "Kondisi Badan Usaha", options: ["Ditemukan", "Tidak Ditemukan"], placeholder: "Belum diisi", value: r.kondisi_bu || ""})};
         form.append(kode, nama, jml, f.total, f.bayar, f.tgl, f.status, f.kondisi, f.sisa);
     }
@@ -229,7 +229,7 @@ function buEditModal(level, r, done) {
             if (bad) return false;
             const body = level === "l2"
                 ? {nama_bu: nama.input.value.trim(), jml_bulan_menunggak: numVal(jml), total_piutang: numVal(f.total), jumlah_bayar: numVal(f.bayar), tanggal_bayar: f.tgl.input.value || null}
-                : {nama_bu: nama.input.value.trim(), jml_bulan_menunggak: numVal(jml), nilai_piutang: numVal(f.total), piutang_terbayar: numVal(f.bayar), tanggal_terakhir_bayar: f.tgl.input.value || null, status_kepatuhan: $("select", f.status).value, kondisi_bu: $("select", f.kondisi).value || null};
+                : {nama_bu: nama.input.value.trim(), jml_bulan_menunggak: numVal(jml), nilai_piutang: numVal(f.total), piutang_terbayar: numVal(f.bayar), tanggal_terakhir_bayar: f.tgl.input.value || null, status_kepatuhan: $("select", f.status).value || null, kondisi_bu: $("select", f.kondisi).value || null};
             try { await api(`/api/bu/${level}/${r.id}`, {method: "PUT", body}); }
             catch (e) {
                 if (e.status === 422 && /Bayar|Terbayar/.test(e.message)) f.bayar.error(e.message);
