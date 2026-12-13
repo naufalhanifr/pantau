@@ -228,11 +228,12 @@ function closeMenu() {
 function placeMenu(menu, trigger, matchWidth) {
     const r = trigger.getBoundingClientRect();
     menu.classList.remove("is-closing");
-    if (matchWidth) { menu.style.width = r.width + "px"; menu.style.minWidth = "0"; } // sama dengan pemicu; opsi panjang terpotong ellipsis
+    // matchWidth true: persis selebar pemicu (opsi panjang ellipsis); "min": selebar pemicu tapi tidak lebih sempit dari opsi terlebar (Select).
+    if (matchWidth) { menu.style.minWidth = matchWidth === "min" ? r.width + "px" : "0"; menu.style.width = matchWidth === "min" ? "max-content" : r.width + "px"; }
     (trigger.closest("dialog[open]") || document.body).append(menu); // di luar modal dialog semuanya inert
     const h = menu.offsetHeight, w = menu.offsetWidth;
     const below = innerHeight - r.bottom - 8 >= h || r.top < h;
-    menu.style.top = (below ? r.bottom + 4 : r.top - h - 4) + "px";
+    menu.style.top = Math.max(8, below ? r.bottom + 4 : r.top - h - 4) + "px";
     menu.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8, matchWidth ? r.left : r.right - w)) + "px";
     if (matchWidth) menu.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + "px";
 }
@@ -369,7 +370,7 @@ function enhanceSelect(sel) {
         list.addEventListener("click", e => { const it = e.target.closest("[data-i]"); if (it) choose(+it.dataset.i); });
         list._onClose = () => btn.removeAttribute("aria-activedescendant");
         btn.setAttribute("aria-controls", list.id);
-        placeMenu(list, btn.closest(".p-control") || btn, true);
+        placeMenu(list, btn.closest(".p-control") || btn, "min");
         btn.setAttribute("aria-expanded", "true"); openMenuEl = list;
         setActive(Math.max(0, sel.selectedIndex));
     };
