@@ -35,9 +35,14 @@ _PART = re.compile(r"word/(document|header\d*|footer\d*)\.xml")
 _FIELD = re.compile(r"\b(?:INCLUDETEXT|INCLUDEPICTURE|LINK|DDE|DDEAUTO|IMPORT|AUTOTEXT)\b", re.I)
 # Templat lampiran Word (attachedTemplate, mis. Normal.dotm atau templat kop kantor) ada di banyak surat: boleh diupload, tapi
 # relasi dan elemennya dibuang sebelum diperiksa dan sebelum diberikan ke LibreOffice. Tag yang tidak terbuang tetap ditolak pemeriksa.
+_MERGEFIELD = re.compile(r"\bMERGEFIELD\b", re.I)
 _ATTR = rb"(?:[^>\"']|\"[^\"]*\"|'[^']*')*"
 _RELATIONSHIP = re.compile(rb"<Relationship\b" + _ATTR + rb">")
 _ATTACHED_TAG = re.compile(rb"<w:attachedTemplate\b" + _ATTR + rb">")
+
+
+MAIL_MERGE_MESSAGE = ("Template masih memakai mail merge Word (sumber data Excel). Di Word: Mailings → Start Mail Merge → Normal Word Document, "
+                      "lalu ganti setiap field «…» dengan isian seperti {nama_bu}, {nomor}, {tanggal_surat}, {hari_tanggal}, {waktu}. Unggah lagi.")
 
 
 class SuratError(Exception):
@@ -107,6 +112,41 @@ def _detach(name: str, raw: bytes) -> bytes:
     return _ATTACHED_TAG.sub(b"", raw) if name == "word/settings.xml" else raw
 
 
+def _instructions(root) -> str:
+    """Teks instruksi field satu part, digabung (w:instrText terpecah) dengan pemisah di awal tiap field, plus semua atribut w:instr."""
+    instructions = []
+    for element in root.iter():
+        tag = _local(element.tag)
+        if tag == "fldChar":
+            instructions.append(" ")
+        elif tag in ("instrText", "delInstrText"):
+            instructions.append(element.text or "")
+        instructions += [f" {value} " for key, value in element.attrib.items() if _local(key) == "instr"]
+    return "".join(instructions)
+
+
+def _mail_merge(source: zipfile.ZipFile) -> bool:
+    """Template Word mail merge: relasi mailMergeSource (sumber data Excel), <w:mailMerge>, recipientData, atau field MERGEFIELD."""
+    for info in source.infolist():
+        name = info.filename
+        if name == "word/recipientData.xml":
+            return True
+        if not name.endswith((".xml", ".rels")):
+            continue
+        raw = source.read(info)
+        if name.endswith(".rels") and re.search(rb"""/mailMergeSource["']""", raw):
+            return True
+        if name == "word/settings.xml" and re.search(rb"<w:mailMerge\b", raw):
+            return True
+        if name.endswith(".xml") and b"instr" in raw.lower():
+            try:
+                if _MERGEFIELD.search(_instructions(fromstring(raw, forbid_dtd=True))):
+                    return True
+            except (DefusedXmlException, ParseError, ValueError):
+                pass   # XML rusak dilaporkan _check
+    return False
+
+
 def _check(name: str, raw: bytes) -> None:
     """Satu part XML: tanpa DTD/entitas, relasi luar hanya hyperlink, tanpa field penarik isi (kapital apa pun, terpecah di beberapa run)."""
     try:
@@ -122,16 +162,7 @@ def _check(name: str, raw: bytes) -> None:
             if external and not kind.endswith("/hyperlink"):
                 raise SuratError("Template memuat tautan ke gambar atau berkas di luar dokumen. Hapus tautannya (sisipkan gambar langsung), lalu unggah lagi.")
         return
-    # Teks instruksi field digabung per part (w:instrText terpecah) dengan pemisah di awal tiap field, plus semua atribut w:instr.
-    instructions = []
-    for element in root.iter():
-        tag = _local(element.tag)
-        if tag == "fldChar":
-            instructions.append(" ")
-        elif tag in ("instrText", "delInstrText"):
-            instructions.append(element.text or "")
-        instructions += [f" {value} " for key, value in element.attrib.items() if _local(key) == "instr"]
-    if _FIELD.search("".join(instructions)):
+    if _FIELD.search(_instructions(root)):
         raise SuratError("Template memakai field INCLUDETEXT, INCLUDEPICTURE, atau LINK yang menarik isi dari luar. Hapus field itu, lalu unggah lagi.")
 
 
@@ -143,6 +174,9 @@ def _parts(content: bytes) -> zipfile.ZipFile:
         source.getinfo("word/document.xml")
     except (zipfile.BadZipFile, KeyError):
         raise SuratError("File harus .docx Word yang tidak rusak.")
+    if _mail_merge(source):   # sebelum pemeriksaan tautan luar: sumber data mail merge juga berupa relasi luar
+        source.close()
+        raise SuratError(MAIL_MERGE_MESSAGE)
     buffer = BytesIO()
     with source, zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as target:
         for info in source.infolist():

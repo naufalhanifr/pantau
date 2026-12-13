@@ -107,6 +107,31 @@ for case, content in bypass.items():
         raise AssertionError(case)
     except surat.SuratError:
         pass
+# Mail merge Word (fixture sintetis, bukan file pemilik): pesan khusus, bukan "tautan ke gambar", baik saat upload (scan) maupun surat dibuat (fill).
+merge_rel = with_part(template, "word/_rels/settings.xml.rels", rels("mailMergeSource", "file:///C:/Data/Sumber%20Data.xlsx"))
+merge_field = lambda code: docx(f'<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>{code}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>')
+merges = {
+    "relasi mailMergeSource + MERGEFIELD": with_part(with_part(merge_rel, "word/document.xml", f'<w:document {W}><w:body><w:p><w:fldSimple w:instr=" MERGEFIELD «nama_bu» "/></w:p></w:body></w:document>'),
+                                                   "word/settings.xml", f'<w:settings {W}><w:mailMerge><w:mainDocumentType w:val="formLetters"/></w:mailMerge></w:settings>'),
+    "hanya relasi mailMergeSource": merge_rel,
+    "hanya w:mailMerge": with_part(template, "word/settings.xml", f'<w:settings {W}><w:mailMerge/></w:settings>'),
+    "hanya recipientData": with_part(template, "word/recipientData.xml", f"<w:recipients {W}/>"),
+    "MERGEFIELD huruf kecil": merge_field(" mergefield nama_bu "),
+    "MERGEFIELD terpecah": docx('<w:p><w:r><w:instrText> MERGE</w:instrText></w:r><w:r><w:instrText>FIELD nama_bu </w:instrText></w:r></w:p>'),
+    "MERGEFIELD di header": docx("<w:p/>", header='<w:fldSimple w:instr=" MERGEFIELD nomor "/>'),
+}
+for case, content in merges.items():
+    for call in (surat.scan, lambda c: surat.fill(c, values)):
+        try:
+            call(content)
+            raise AssertionError(case)
+        except surat.SuratError as error:
+            assert str(error) == surat.MAIL_MERGE_MESSAGE and str(error).startswith("Template masih memakai mail merge Word (sumber data Excel)."), (case, error)
+# Tanpa mail merge, relasi luar lain tetap memakai pesan tautan luar (cek mail merge tidak menelan yang lain).
+try:
+    surat.scan(external)
+except surat.SuratError as error:
+    assert "tautan ke gambar" in str(error)
 # Word normal tetap lolos: hyperlink, gambar tersemat, header/footer dengan field PAGE, HYPERLINK sebagai field.
 normal = with_part(rel_doc(f'Id="r1" Type="{R}/hyperlink" Target="https://bpjs-kesehatan.go.id" TargetMode="External"',
                            f'Id="r2" Type="{R}/image" Target="media/image1.png"', f'Id="r3" Type="{R}/footer" Target="footer1.xml"'),
@@ -166,6 +191,9 @@ with TestClient(app) as client:
                                                                         files={"file": (name, content, surat.DOCX)})
     assert upload(template, pembuat).status_code == 403
     assert upload(b"bukan zip").status_code == 422 and upload(template, name="r.pdf").status_code == 422 and upload(external).status_code == 422
+    for case, content in merges.items():
+        response = upload(content)
+        assert response.status_code == 422 and response.json()["detail"] == surat.MAIL_MERGE_MESSAGE, (case, response.text)
     saved = upload(template).json()
     assert saved["tidak_dikenal"] == ["salah"] and "nomor" in saved["isian"], saved
     assert client.get("/api/surat/template?jenis=riktor", headers=pelihat).json()["nama_file"] == "Riktor.docx"
