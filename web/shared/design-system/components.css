@@ -218,6 +218,14 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .p-alert-success { background: var(--pantau-bg-success); border-color: var(--pantau-green-100); color: var(--pantau-text-success); }
 .p-alert-error { background: var(--pantau-bg-error); border-color: var(--pantau-red-100); color: var(--pantau-text-error); white-space: pre-line; }
 .p-alert-warning { background: var(--pantau-bg-warning); border-color: var(--pantau-amber-100); color: var(--pantau-text-warning); }
+/* Modal Tambah Rencana: daftar BU bergulir di dalam modal */
+.p-pick-scroll { max-height: 320px; overflow: auto; border: 1px solid var(--pantau-border-default); border-radius: var(--pantau-radius-md); }
+.p-pick-table { min-width: 780px; }
+.p-pick-table th { position: sticky; top: 0; z-index: 1; }
+.p-pick-table td { height: 44px; }
+.p-pick-bar { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.p-pick-bar .p-field { flex: 1 1 240px; }
+.p-pick-bar .p-hint { margin: 0 0 10px auto; }
 .p-alert-list { margin: 4px 0 0; padding-left: 20px; max-height: 240px; overflow-y: auto; }
 .p-toast-host { position: fixed; right: 24px; bottom: 24px; z-index: 80; display: flex; flex-direction: column; gap: 8px; max-width: min(420px, calc(100vw - 32px)); }
 .p-toast-host .p-alert { box-shadow: var(--pantau-shadow-lg); }
