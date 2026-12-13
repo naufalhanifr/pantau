@@ -121,8 +121,8 @@ function renderBuList(level) {
             canH && {label: "Hapus", danger: true, onClick: () => buDelete(level, r, reload)},
         ];
         const cols = level === "l2" ? [
-            {key: "kode_bu", label: "Kode BU", width: 104},
-            {key: "nama_bu", label: "Nama BU", strong: true},
+            {key: "kode_bu", label: "Kode BU", width: 110},
+            {key: "nama_bu", label: "Nama BU", strong: true, min: 150},
             {key: "bulan", label: "Bulan Tagih", width: 130},
             {key: "sisa_piutang", label: "Sisa Piutang", num: true, width: 160, render: r => formatRupiah(r.sisa_piutang)},
             {key: "status", label: "Status", width: 140, render: r => statusBadge(r.status, r.status === "Lunas" ? "success" : "warning")},
