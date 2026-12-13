@@ -22,9 +22,9 @@
 .p-nav-group[data-open="false"] .p-nav-chevron { transform: rotate(-90deg); }
 /* Jarak antar item 4px. Sub item tingkat 1 selebar dan sekiri menu induk, teksnya sejajar teks induk (44px); semua tingkat sub memakai 44px, hierarki ditunjukkan chevron grup. */
 .p-sidebar nav { display: flex; flex-direction: column; gap: 4px; }
-/* Buka-tutup grup: tinggi dianimasikan lewat grid-template-rows 0fr/1fr; visibility menjaga grup tertutup tak bisa difokus. Padding 3px di dalam (margin -3px) agar cincin fokus tidak terpotong. */
+/* Buka-tutup grup: tinggi dianimasikan lewat grid-template-rows 0fr/1fr; visibility menjaga grup tertutup tak bisa difokus. Padding 4px di dalam (margin -4px, sama dengan tebal cincin fokus 4px) agar cincin tidak terpotong. */
 .p-nav-sub { display: grid; grid-template-rows: 1fr; margin-top: 4px; transition: grid-template-rows .2s ease-out, margin-top .2s ease-out; }
-.p-nav-sub-in { display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow: hidden; padding: 3px; margin: -3px; }
+.p-nav-sub-in { display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow: hidden; padding: 4px; margin: -4px; }
 .p-nav-group[data-open="false"] > .p-nav-sub { grid-template-rows: 0fr; margin-top: 0; visibility: hidden; transition: grid-template-rows .2s ease-out, margin-top .2s ease-out, visibility 0s linear .2s; }
 /* Keadaan awal tanpa animasi (kelas dilepas setelah render pertama). */
 .p-app.is-nav-init, .p-app.is-nav-init * { transition: none !important; }
