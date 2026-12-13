@@ -279,13 +279,13 @@ function combobox({label, options = [], value = "", placeholder = "Semua", allLa
     const cid = id || "cb" + Math.random().toString(36).slice(2, 8);
     field.innerHTML = html`<label class="p-label" for="${cid}">${label}</label><button type="button" class="p-control" id="${cid}" aria-haspopup="listbox" aria-expanded="false"><span class="p-combo-value"></span>${icon("chevron-down")}</button>`;
     const btn = $("button", field), out = $(".p-combo-value", field);
-    let current = value, opts = options;
+    let current = value, opts = options, fetched = false, gen = 0;
     const render = () => {
         const o = opts.find(x => String(x.value) === String(current));
         out.textContent = o ? o.label : (current ? current : placeholder);
         out.classList.toggle("is-placeholder", !o && !current);
     };
-    field.setOptions = list => { opts = list; render(); };
+    field.setOptions = list => { opts = list; fetched = false; gen++; render(); };
     field.setValue = v => { current = v ?? ""; render(); };
     field.setDisabled = d => { if (d) closeMenu(); btn.disabled = d; btn.classList.toggle("is-disabled", d); };
     Object.defineProperty(field, "value", {get: () => current});
@@ -301,20 +301,22 @@ function combobox({label, options = [], value = "", placeholder = "Semua", allLa
             const all = [{value: "", label: allLabel}, ...opts].filter(o => o.value === "" ? allLabel !== null && !q : o.label.toLowerCase().includes(q));
             const shown = all.slice(0, 200);
             list.innerHTML = shown.length ? shown.map(o => html`<button type="button" class="p-menu-item" role="option" aria-selected="${String(String(o.value) === String(current))}" data-v="${o.value}"><span>${o.label}</span>${String(o.value) === String(current) ? icon("check", "p-menu-check") : ""}</button>`).join("") : '<p class="p-menu-empty">Tidak ada yang cocok</p>';
-            if (all.length > shown.length) list.insertAdjacentHTML("beforeend", `<p class="p-menu-empty">${all.length - shown.length} lainnya, ketik untuk mempersempit.</p>`);
+            if (all.length > shown.length) list.insertAdjacentHTML("beforeend", `<p class="p-menu-empty">Ketik untuk mencari ${label} lain</p>`);
         };
         list.addEventListener("click", e => {
             const b = e.target.closest("[data-v]"); if (!b) return;
             current = b.dataset.v; render(); closeMenu(); btn.focus(); field.dispatchEvent(new Event("change", {bubbles: true})); onChange?.(current);
         });
-        const remote = debounce(async () => {
-            const q = input.value.trim();
-            try { const list2 = await search(q); if (input.value.trim() === q) { opts = list2; draw(); } } catch (e) { list.innerHTML = html`<p class="p-menu-empty">${e.message}</p>`; }
-        });
-        input.addEventListener("input", search ? remote : draw);
-        if (search) remote();
+        input.addEventListener("input", draw);
+        // search: daftar lengkap dimuat sekali per pembukaan pertama, lalu disaring di klien (tanpa permintaan per ketukan).
+        if (search && !fetched) {
+            list.innerHTML = '<p class="p-menu-empty">Memuat...</p>';
+            const g = gen;
+            search("").then(l => { if (g !== gen) return; opts = l; fetched = true; if (list.isConnected) { draw(); placeMenu(menu, btn, true); } render(); }, e => { if (list.isConnected) list.innerHTML = html`<p class="p-menu-empty">${e.message}</p>`; });
+        }
         input.addEventListener("keydown", e => { if (e.key === "ArrowDown") { e.preventDefault(); $(".p-menu-item", list)?.focus(); } });
-        draw(); placeMenu(menu, btn, true); btn.setAttribute("aria-expanded", "true"); openMenuEl = menu; input.focus();
+        if (!search || fetched) draw();
+        placeMenu(menu, btn, true); btn.setAttribute("aria-expanded", "true"); openMenuEl = menu; input.focus();
     });
     render();
     return withError(field);
