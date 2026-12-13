@@ -128,16 +128,13 @@ function renderBuList(level) {
             {key: "status", label: "Status", width: 140, render: r => statusBadge(r.status, r.status === "Lunas" ? "success" : "warning")},
             {key: "aktivitas", label: "Jumlah Aktivitas", num: true, width: 150, render: r => formatNumber(r.aktivitas)},
         ] : [
-            {key: "kode_bu", label: "Kode BU", width: 104},
-            {key: "nama_bu", label: "Nama BU", strong: true, width: 142, render: r => html`<span class="p-truncate" title="${r.nama_bu}">${r.nama_bu}</span>`},
-            {key: "jml_bulan_menunggak", label: "Jml Bulan Menunggak", num: true, width: 132, render: r => formatNumber(r.jml_bulan_menunggak)},
-            {key: "sisa_piutang", label: "Tunggakan", num: true, width: 130, render: r => formatRupiah(r.sisa_piutang)},
-            {key: "tanggal_terakhir_bayar", label: "Tgl Terakhir Bayar", width: 120, sortable: false, render: r => formatDateShort(r.tanggal_terakhir_bayar)},
-            {key: "status_kepatuhan", label: "Status Kepatuhan", width: 155, render: r => statusBadge(r.status_kepatuhan || "-", r.status_kepatuhan === "Lunas" ? "success" : "brand")},
-            {key: "kondisi_bu", label: "Kondisi BU", width: 141, sortable: false, render: kondisiBadge},
-            {key: "aktivitas", label: "Jumlah Aktivitas", num: true, width: 112, render: r => formatNumber(r.aktivitas)},
+            {key: "kode_bu", label: "Kode BU", width: 112},
+            {key: "nama_bu", label: "Nama BU", strong: true, wrap: true},
+            {key: "sisa_piutang", label: "Sisa Piutang", num: true, width: 160, render: r => formatRupiah(r.sisa_piutang)},
+            {key: "status_kepatuhan", label: "Status Kepatuhan", width: 171, render: r => statusBadge(r.status_kepatuhan || "-", r.status_kepatuhan === "Lunas" ? "success" : "brand")},
+            {key: "kondisi_bu", label: "Kondisi Badan Usaha", width: 157, wrap: true, sortable: false, render: kondisiBadge},
         ];
-        const table = dataTable({sort: "sisa_piutang", noWidth: level === "l3" ? 52 : 64, dense: level === "l3", columns: [...cols,
+        const table = dataTable({sort: "sisa_piutang", columns: [...cols,
             {key: "_aksi", label: "Aksi", center: true, width: level === "l3" ? 64 : 72, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))}],
             emptyTitle: "Tidak ada BU yang cocok", emptyDesc: "Ubah rentang bulan, kata kunci, atau filter."});
         table.setLoading();
@@ -174,7 +171,7 @@ function buAktivitasModal(bu, from, to) {
     const body = document.createElement("div");
     body.className = "p-form";
     const ringkas = "status_kepatuhan" in bu
-        ? [bu.kode_bu, bu.nama_bu, `Tunggakan ${formatRupiah(bu.sisa_piutang)}`, `Tgl Terakhir Bayar ${formatDateShort(bu.tanggal_terakhir_bayar)}`, `Status Kepatuhan ${bu.status_kepatuhan || "-"}`, `Kondisi BU ${bu.kondisi_bu || "-"}`, `${formatNumber(bu.aktivitas)} aktivitas`]
+        ? [bu.kode_bu, bu.nama_bu, `Jml Bulan Menunggak ${formatNumber(bu.jml_bulan_menunggak)}`, `Sisa Piutang ${formatRupiah(bu.sisa_piutang)}`, `Tgl Terakhir Bayar ${formatDateShort(bu.tanggal_terakhir_bayar)}`, `Status Kepatuhan ${bu.status_kepatuhan || "-"}`, `Kondisi BU ${bu.kondisi_bu || "-"}`, `${formatNumber(bu.aktivitas)} aktivitas`]
         : [bu.kode_bu, bu.nama_bu, periodLabel(from, to, App.year)];
     body.innerHTML = html`<p class="p-page-desc">${ringkas.join(" · ")}</p>`;
     body.append(t);
