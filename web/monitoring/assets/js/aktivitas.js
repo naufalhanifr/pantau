@@ -108,7 +108,7 @@ function aktDetailModal(jenis, r) {
 }
 
 async function aktDelete(r, done) {
-    if (!await confirmDialog({title: "Hapus Aktivitas", message: `${jenisLabel(r.jenis)} ${r.nama_bu} tanggal ${formatDate(r.tanggal)} akan dihapus.`, confirmText: "Hapus", tone: "danger"})) return;
+    if (!await confirmDialog({title: "Hapus Aktivitas", message: `${jenisLabel(r.jenis)} ${r.nama_bu} tanggal ${formatDate(r.tanggal)} akan dihapus.`, confirmText: "Hapus"})) return;
     try { await api(`/api/aktivitas/${r.id}`, {method: "DELETE"}); toast("Aktivitas dihapus."); done(); }
     catch (e) { toast(e.message, "error"); }
 }

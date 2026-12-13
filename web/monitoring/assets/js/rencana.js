@@ -329,7 +329,7 @@ function rencanaUbah(r, done) {
 }
 
 async function rencanaHapus(r, done) {
-    if (!await confirmDialog({title: "Hapus Rencana", message: `${r.nama_bu} (${r.kode_bu}) akan dihapus dari rencana ${r.bulan} ${r.tahun}. Aktivitas yang sudah dibuat tetap ada.`, confirmText: "Hapus", tone: "danger"})) return;
+    if (!await confirmDialog({title: "Hapus Rencana", message: `${r.nama_bu} (${r.kode_bu}) akan dihapus dari rencana ${r.bulan} ${r.tahun}. Aktivitas yang sudah dibuat tetap ada.`, confirmText: "Hapus"})) return;
     try { await api(`/api/rencana/${r.id}`, {method: "DELETE"}); toast("Rencana dihapus."); done(); }
     catch (e) { toast(e.message, "error"); }
 }

@@ -203,7 +203,7 @@ async function suratRiwayat(body, jenis, st) {
         draw();
     }
     async function batal(r) {
-        if (!await confirmDialog({title: "Batalkan Surat", message: `Surat ${r.nomor} untuk ${r.nama_bu} dibatalkan.\nNomor dilepas dari aktivitas, jadi aktivitas itu bisa dibuatkan surat lagi. Baris riwayat tetap ada dengan status Dibatalkan.`, confirmText: "Batalkan surat", tone: "danger"})) return;
+        if (!await confirmDialog({title: "Batalkan Surat", message: `Surat ${r.nomor} untuk ${r.nama_bu} dibatalkan.\nNomor dilepas dari aktivitas, jadi aktivitas itu bisa dibuatkan surat lagi. Baris riwayat tetap ada dengan status Dibatalkan.`, confirmText: "Batalkan surat"})) return;
         try { await api(`/api/surat/${r.id}/batalkan`, {method: "POST"}); toast(`Surat ${r.nomor} dibatalkan.`); load(); }
         catch (e) { toast(suratError(e), "error"); }
     }

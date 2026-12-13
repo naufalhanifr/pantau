@@ -220,12 +220,12 @@ function openModal({title, size = "sm", body = "", footer = [{label: "Tutup", ki
     document.body.append(dialog); dialog.showModal();
     return {dialog, body: bodyEl, close};
 }
-function confirmDialog({title, message, confirmText = "Lanjutkan", tone = "primary"}) {
+function confirmDialog({title, message, confirmText = "Lanjutkan"}) {
     return new Promise(resolve => {
         let ok = false;
         openModal({title, body: html`<p class="p-pre">${message}</p>`, onClose: () => resolve(ok), footer: [
             {label: "Batal", kind: "secondary"},
-            {label: confirmText, kind: tone === "danger" ? "destructive" : "primary", onClick: () => { ok = true; }},
+            {label: confirmText, kind: "primary", onClick: () => { ok = true; }},
         ]});
     });
 }

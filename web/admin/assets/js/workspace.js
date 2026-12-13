@@ -98,7 +98,7 @@ function renderWorkspace(content, jenis) {
     }
     async function changeMonth(m) {
         $("select", monthField).value = month;
-        if (unsaved() && !(await confirmDialog({title: `Buka ${m} tanpa menyimpan?`, message: `Perubahan bulan ${month} belum disimpan dan akan hilang.`, confirmText: "Buang perubahan", tone: "danger"}))) return;
+        if (unsaved() && !(await confirmDialog({title: `Buka ${m} tanpa menyimpan?`, message: `Perubahan bulan ${month} belum disimpan dan akan hilang.`, confirmText: "Buang perubahan"}))) return;
         load(m);
     }
     function filter(q) {
@@ -114,12 +114,12 @@ function renderWorkspace(content, jenis) {
     async function deleteRows() {
         const rows = hasSpreadsheetSelection(table) ? [...new Set(table.getRanges().flatMap(r => r.getRows()))] : [];
         if (!rows.length) return toast("Pilih sel pada baris yang ingin dihapus terlebih dahulu.", "info");
-        if (!(await confirmDialog({title: `Hapus ${rows.length} baris?`, message: `Baris dihapus dari ${j.label} bulan ${month}. Database baru berubah setelah Simpan.`, confirmText: "Hapus baris", tone: "danger"}))) return;
+        if (!(await confirmDialog({title: `Hapus ${rows.length} baris?`, message: `Baris dihapus dari ${j.label} bulan ${month}. Database baru berubah setelah Simpan.`, confirmText: "Hapus baris"}))) return;
         rows.forEach(row => { const o = original.get(row.getData()._id); if (o) deleted.add(o[j.key]); row.delete(); });
         updateStatus();
     }
     async function resetChanges() {
-        if (!(await confirmDialog({title: "Urungkan semua perubahan?", message: "Data dimuat ulang dari database. Perubahan yang belum disimpan akan hilang.", confirmText: "Urungkan", tone: "danger"}))) return;
+        if (!(await confirmDialog({title: "Urungkan semua perubahan?", message: "Data dimuat ulang dari database. Perubahan yang belum disimpan akan hilang.", confirmText: "Urungkan"}))) return;
         load(month);
     }
     async function save() {
@@ -154,6 +154,6 @@ function renderWorkspace(content, jenis) {
 
     const beforeUnload = e => { if (unsaved()) e.preventDefault(); };
     addEventListener("beforeunload", beforeUnload);
-    App.leaveGuard = async () => !unsaved() || confirmDialog({title: "Pindah menu tanpa menyimpan?", message: "Perubahan di workspace belum disimpan dan akan hilang.", confirmText: "Buang perubahan", tone: "danger"});
+    App.leaveGuard = async () => !unsaved() || confirmDialog({title: "Pindah menu tanpa menyimpan?", message: "Perubahan di workspace belum disimpan dan akan hilang.", confirmText: "Buang perubahan"});
     return () => { removeEventListener("beforeunload", beforeUnload); table?.destroy(); };
 }

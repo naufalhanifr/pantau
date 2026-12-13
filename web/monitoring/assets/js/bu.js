@@ -270,7 +270,7 @@ function buEditModal(level, r, done) {
 
 async function buDelete(level, r, done) {
     const where = level === "l2" ? `daftar BU L2 bulan ${r.bulan} ${App.year}` : `daftar BU L3 ${App.year}`;
-    if (!await confirmDialog({title: "Hapus BU", message: `${r.kode_bu} · ${r.nama_bu} akan dikeluarkan dari ${where}.\nRiwayat aktivitas BU ini tetap tersimpan.`, confirmText: "Hapus", tone: "danger"})) return;
+    if (!await confirmDialog({title: "Hapus BU", message: `${r.kode_bu} · ${r.nama_bu} akan dikeluarkan dari ${where}.\nRiwayat aktivitas BU ini tetap tersimpan.`, confirmText: "Hapus"})) return;
     try { await api(`/api/bu/${level}/${r.id}`, {method: "DELETE"}); toast(`${r.nama_bu} dihapus dari daftar.`); done(); }
     catch (e) { toast(e.message, "error"); }
 }

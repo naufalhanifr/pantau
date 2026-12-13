@@ -81,7 +81,7 @@ function renderUsers(content) {
 
     async function resetPassword(u, after) {
         const wa = u.pic_wa ? ` Kirim hanya ke WhatsApp PIC terdaftar: ${u.pic_wa}.` : "";
-        if (!(await confirmDialog({title: `Reset kata sandi ${u.username}?`, message: `Kata sandi lama langsung tidak berlaku. Kata sandi baru tampil sekali.${wa}`, confirmText: "Reset kata sandi", tone: "danger"}))) return;
+        if (!(await confirmDialog({title: `Reset kata sandi ${u.username}?`, message: `Kata sandi lama langsung tidak berlaku. Kata sandi baru tampil sekali.${wa}`, confirmText: "Reset kata sandi"}))) return;
         try {
             const r = await api(`/api/admin/users/${u.id}/reset`, {method: "POST"});
             after?.();
@@ -91,7 +91,7 @@ function renderUsers(content) {
     }
     async function toggleActive(u, after) {
         const on = !u.aktif;
-        if (!on && !(await confirmDialog({title: `Nonaktifkan ${u.username}?`, message: "Akun tidak bisa login sampai diaktifkan lagi. Sesi yang sedang berjalan langsung berhenti.", confirmText: "Nonaktifkan", tone: "danger"}))) return;
+        if (!on && !(await confirmDialog({title: `Nonaktifkan ${u.username}?`, message: "Akun tidak bisa login sampai diaktifkan lagi. Sesi yang sedang berjalan langsung berhenti.", confirmText: "Nonaktifkan"}))) return;
         try { await save(u, {aktif: on}); toast(`Akun ${u.username} ${on ? "diaktifkan" : "dinonaktifkan"}.`); after?.(); load(); }
         catch (e) { toast(e.message, "error"); }
     }

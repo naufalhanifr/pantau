@@ -56,7 +56,7 @@ function renderBuUpload(content, jenis) {
         ]});
     }
     async function hapusDaftarL3(r) {
-        const ok = await confirmDialog({title: `Hapus Daftar L3 ${App.year}?`, tone: "danger", confirmText: "Hapus",
+        const ok = await confirmDialog({title: `Hapus Daftar L3 ${App.year}?`, confirmText: "Hapus",
             message: `${formatNumber(r.n)} BU L3 tahun ${App.year} akan dihapus.\nRiwayat aktivitas BU tetap tersimpan. Database dibackup otomatis sebelum dihapus; data bisa dipulihkan dari backup lewat admin server.`});
         if (!ok) return;
         try {
@@ -66,7 +66,7 @@ function renderBuUpload(content, jenis) {
         } catch (e) { toast(`Gagal menghapus: ${uploadError(e)}`, "error"); }
     }
     async function hapusBulan(r) {
-        const ok = await confirmDialog({title: `Hapus semua BU L2 ${r.bulan} ${App.year}?`, tone: "danger", confirmText: "Hapus",
+        const ok = await confirmDialog({title: `Hapus semua BU L2 ${r.bulan} ${App.year}?`, confirmText: "Hapus",
             message: `${formatNumber(r.n)} BU L2 bulan ${r.bulan} ${App.year} akan dihapus. Bulan lain tidak berubah.\nRiwayat aktivitas BU tetap tersimpan. Database dibackup otomatis sebelum dihapus; data bisa dipulihkan dari backup lewat admin server.`});
         if (!ok) return;
         try {
