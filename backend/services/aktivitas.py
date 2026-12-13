@@ -123,9 +123,10 @@ def form_months(conn: Any, tahun: int, kategori: str) -> list[str]:
 
 
 def form_bu(conn: Any, tahun: int, kategori: str, bulan: str, q: str) -> list[dict[str, Any]]:
+    """Semua BU kategori (dan bulan) itu, tanpa batas jumlah: dropdown form harus lengkap."""
     return conn.execute(
         f"SELECT b.kode_bu, b.nama_bu, {kategori_sql('b.kode_bu')} FROM ({FORM_BU[kategori]}) b "
-        "WHERE %(q)s = '' OR b.nama_bu ILIKE %(like)s ESCAPE '\\' OR b.kode_bu ILIKE %(like)s ESCAPE '\\' ORDER BY LOWER(b.nama_bu), b.kode_bu LIMIT 50",
+        "WHERE %(q)s = '' OR b.nama_bu ILIKE %(like)s ESCAPE '\\' OR b.kode_bu ILIKE %(like)s ESCAPE '\\' ORDER BY LOWER(b.nama_bu), b.kode_bu",
         {"tahun": tahun, "bulan": bulan, "q": q, "like": like_pattern(q)},
     ).fetchall()
 

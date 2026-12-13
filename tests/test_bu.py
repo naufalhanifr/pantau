@@ -348,6 +348,18 @@ with TestClient(app) as client:
     for bad in (opts("l2"), opts("l2", bulan="Bulan13"), opts("ppu_bu"), opts("ppu_bu", bulan=""), opts("l4", bulan="Januari")):
         assert bad.status_code == 422, bad.text
     assert [r["kode_bu"] for r in get("/api/aktivitas/bu?tahun=2026&q=satu").json()["rows"]] == ["00000001"]   # tanpa kategori: seperti dulu
+    # Dropdown lengkap: lebih dari 50 BU per kategori (dan bulan) semuanya dikembalikan, tanpa batas; q tetap menyaring. Tahun 2028 agar data lain tetap.
+    with connect() as conn:
+        conn.execute("INSERT INTO perusahaan SELECT '7' || LPAD(g::text, 7, '0'), 'PT BANYAK ' || LPAD(g::text, 3, '0') FROM generate_series(1, 130) g")
+        conn.execute("INSERT INTO bu_l2 (tahun, bulan, kode_bu, nama_bu, status) SELECT 2028, 'Januari', kode_bu, nama_bu, 'Lunas' FROM perusahaan WHERE kode_bu LIKE '7%' AND kode_bu::bigint <= 70000120")
+        conn.execute("INSERT INTO bu_l3 (tahun, kode_bu, nama_bu) SELECT 2028, kode_bu, nama_bu FROM perusahaan WHERE kode_bu LIKE '7%' AND kode_bu::bigint <= 70000070")
+        conn.execute("INSERT INTO tagihan (tahun, kode_bu, bulan, periode) SELECT 2028, kode_bu, 'Maret', 'Maret' FROM perusahaan WHERE kode_bu LIKE '7%'")
+    many = lambda kategori, bulan="", q="": get(f"/api/aktivitas/bu?tahun=2028&kategori={kategori}&bulan={bulan}&q={q}").json()["rows"]
+    assert (len(many("l2", "Januari")), len(many("l3")), len(many("ppu_bu", "Maret"))) == (120, 70, 130)
+    assert [r["nama_bu"] for r in many("ppu_bu", "Maret")] == [f"PT BANYAK {i:03d}" for i in range(1, 131)]   # urut nama, lengkap
+    assert len(many("ppu_bu", "Maret", "BANYAK 1")) == 31 and len(many("ppu_bu", "Maret", "BANYAK 13")) == 1   # q tetap menyaring (100-130)
+    assert len(get("/api/aktivitas/bu?tahun=2028&q=banyak").json()["rows"]) == 50   # panggilan lama tanpa kategori tetap dibatasi
+
     # Isian awal Ubah: kategori pertama L2 > L3 > PPU BU yang punya BU itu di tahun itu; bulan terbaru; L3 tanpa bulan.
     asal = lambda kode, tahun=2026, **kw: get(f"/api/aktivitas/bu/asal?tahun={tahun}&kode_bu={kode}", **kw).json()
     assert asal("00000001") == {"kategori": "l2", "bulan": "Februari"} and asal("00000004") == {"kategori": "l2", "bulan": "Desember"}
