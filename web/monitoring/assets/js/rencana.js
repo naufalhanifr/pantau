@@ -9,7 +9,6 @@ const RENCANA_JENIS = [
 ];
 const RENCANA_TAMPIL = 200; // baris yang digambar di modal Tambah; sisanya lewat Cari
 const jenisPendek = v => ({lapangan: "Lapangan", kantor: "Kantor", skk: "SKK", lapse: "Lapse"}[v] || v);
-const tglPendek = iso => { const [, m, d] = iso.split("-"); return `${Number(d)} ${MONTHS_SHORT[Number(m) - 1]}`; };
 const bulanTagihText = r => r.kategori === "l3" || !r.bulan_tagih?.length ? "-" : r.bulan_tagih.map(b => MONTHS_SHORT[MONTHS.indexOf(b)] || b).join(", ");
 const errMessages = e => Array.isArray(e.detail) ? e.detail.map(x => x?.msg ?? x) : [e.message];
 
@@ -24,11 +23,14 @@ function errBox() {
     return el;
 }
 
+// Kolom Pemeriksaan: jenis tanpa tanggal (tanggal ada di kolom Tanggal); satu lencana per aktivitas.
 function rencanaStatus(r) {
-    if (r.status === "dijadwalkan") return html`<span class="p-badges">${r.aktivitas.map(a => statusBadge(`${jenisPendek(a.jenis)} · ${tglPendek(a.tanggal)}`, "success"))}</span>`;
+    if (r.status === "dijadwalkan") return html`<span class="p-badges">${r.aktivitas.map(a => statusBadge(jenisPendek(a.jenis), "success"))}</span>`;
     if (r.status === "draft") return statusBadge(`Draft · ${jenisPendek(r.jenis)}`, "warning");
     return html`<span class="p-badge">Belum direncanakan</span>`;
 }
+// Kolom Tanggal: tanggal tiap aktivitas (urutan sama dengan lencana); draft memakai tanggal draft; "-" bila tidak ada.
+const rencanaTanggal = r => (r.status === "dijadwalkan" ? r.aktivitas.map(a => a.tanggal) : r.tanggal ? [r.tanggal] : []).map(formatDateShort).join(", ") || "-";
 
 function renderRencana(content, params) {
     const canT = Session.can("aktivitas", "tambah"), canU = Session.can("aktivitas", "ubah"), canH = Session.can("aktivitas", "hapus");
@@ -58,10 +60,11 @@ function renderRencana(content, params) {
         (canT || canU) && {key: "_pick", label: raw('<input type="checkbox" class="p-check-input" data-all aria-label="Pilih semua rencana">'), width: 48, sortable: false, render: check},
         {key: "kode_bu", label: "Kode BU", width: 110},
         {key: "nama_bu", label: "Nama BU"},
-        {key: "kategori", label: "Kategori", width: 110, render: r => html`<span class="p-badge">${RENCANA_KAT[r.kategori]}</span>`},
-        {key: "bulan_tagih", label: "Bulan Tagih", width: 130, sortable: false, render: bulanTagihText},
-        {key: "status", label: "Status", width: 240, sortable: false, render: rencanaStatus},
-        {key: "_aksi", label: "Aksi", center: true, width: 72, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))},
+        {key: "kategori", label: "Kategori", width: 100, render: r => html`<span class="p-badge">${RENCANA_KAT[r.kategori]}</span>`},
+        {key: "bulan_tagih", label: "Bulan Tagih", width: 120, sortable: false, render: bulanTagihText},
+        {key: "_tgl", label: "Tanggal", width: 120, render: r => html`<span style="white-space:normal">${rencanaTanggal(r)}</span>`},
+        {key: "status", label: "Pemeriksaan", width: 170, sortable: false, render: rencanaStatus},
+        {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))},
     ].filter(Boolean), emptyTitle: () => q || kategori || status ? "Tidak ada data yang cocok" : "Belum ada rencana di bulan ini", emptyDesc: () => q || kategori || status ? "Ubah kata cari, Kategori, atau Status." : "Pilih bulan lain atau tambah BU ke rencana."});
     shiftSelect(table, "input[data-id]");
     table.addEventListener("change", e => {
@@ -77,6 +80,7 @@ function renderRencana(content, params) {
         try { rows = (await get("/api/rencana", {query: {tahun: App.year, bulan, q, kategori, status}})).rows; }
         catch (e) { if (!isAbort(e)) table.setError(e, load); return; }
         [...picked].forEach(id => { if (!rows.some(r => r.id === id)) picked.delete(id); });
+        rows.forEach(r => { r._tgl = (r.status === "dijadwalkan" ? r.aktivitas[0]?.tanggal : r.tanggal) || ""; }); // nilai urut kolom Tanggal
         table.setRows(rows); syncPick();
     }
     const search = searchField({placeholder: "Cari nama BU atau Kode BU", value: q, onInput: v => { q = v; load(); }});
