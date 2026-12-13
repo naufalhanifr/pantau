@@ -169,7 +169,7 @@ async function suratRiwayat(body, jenis, st) {
         {key: "nomor", label: "Nomor", width: 140},
         {key: "nama_bu", label: "BU", strong: true, render: r => html`<span class="p-truncate" title="${r.kode_bu} · ${r.nama_bu}">${r.nama_bu}</span>`},
         {key: "tanggal_pemeriksaan", label: "Tanggal Pemeriksaan", width: 180, render: r => formatDate(r.tanggal_pemeriksaan)},
-        {key: "dibuat_oleh", label: "Dibuat Oleh", width: 150},
+        {key: "dibuat_oleh", label: "Dibuat oleh", width: 150},
         {key: "status", label: "Status", width: 130, render: r => r.status === "aktif" ? statusBadge("Aktif", "success") : html`<span class="p-badge p-badge-error" title="Dibatalkan ${r.dibatalkan_oleh || ""} ${r.dibatalkan_at ? formatDateTime(r.dibatalkan_at) : ""}">Dibatalkan</span>`},
         {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false,
             render: r => acts(r).length ? html`<button type="button" class="p-icon-btn" title="Aksi" aria-label="Aksi surat ${r.nomor}" aria-haspopup="menu" aria-expanded="false">${icon("more-vertical")}</button>` : "-",

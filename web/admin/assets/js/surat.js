@@ -41,7 +41,7 @@ function renderSuratTemplate(jenis) {
             actions.replaceChildren(
                 button(t.ada ? "Unduh template" : "Unduh contoh template", {kind: "secondary", iconName: "download", onClick: () => apiDownload("/api/admin/surat/template/file", {query: {jenis}}, `Template ${S.title}.docx`).catch(e => toast(e.message, "error"))}),
                 ...(canUbah ? [button(t.ada ? "Ganti template" : "Upload template", {iconName: "upload", onClick: () => picker.click()})] : []));
-            if (t.ada) infoBody.innerHTML = html`<dl class="p-dl-row"><div><dt>Nama File</dt><dd>${t.nama_file}</dd></div><div><dt>Diunggah Oleh</dt><dd>${t.diupload_oleh || "-"}</dd></div><div><dt>Waktu Unggah</dt><dd>${formatDateTime(t.diupload_at)}</dd></div></dl>`;
+            if (t.ada) infoBody.innerHTML = html`<dl class="p-dl-row"><div><dt>Nama File</dt><dd>${t.nama_file}</dd></div><div><dt>Diunggah oleh</dt><dd>${t.diupload_oleh || "-"}</dd></div><div><dt>Waktu Unggah</dt><dd>${formatDateTime(t.diupload_at)}</dd></div></dl>`;
             else infoBody.replaceChildren(emptyState({title: "Template belum ada", desc: `Pegawai belum bisa membuat surat ${S.title}. Unduh contoh template, sesuaikan isinya di Word, lalu upload.${canUbah ? "" : " Akun Anda tidak punya hak Ubah menu Surat."}`}));
             isian.setRows((t.isian || []).map(n => ({nama: n, ket: ISIAN_INFO[n]?.[0] || "", contoh: ISIAN_INFO[n]?.[1] || "", hilang: t.ada && !(t.dipakai || []).includes(n)})));
         }
