@@ -197,7 +197,7 @@ function renderUpload(content, jenis) {
         const ok = await confirmDialog({
             title: `Simpan ${j.label} ke database?`,
             message: `File: ${fileName}\n${replace ? "Seluruh data" : "Data"} ${j.label.toLowerCase()} bulan ${names.join(", ")} ${App.year} akan ${replace ? "diganti dengan isi file" : "diperbarui sesuai isi file"}.\n${lines.map(l => l.text).join("\n")}${replace ? "\nSalinan database dibuat otomatis sebelum diganti." : ""}`,
-            confirmText: "Simpan", tone: lines.some(l => l.shrinks) ? "danger" : "primary",
+            confirmText: "Simpan",
         });
         if (!ok) return;
         const btn = $("#uploadSave"); btn.disabled = true;
@@ -221,7 +221,7 @@ function renderUpload(content, jenis) {
             if (!(await confirmDialog({
                 title: `Simpan PPU PN ${forMonth} ${App.year}?`,
                 message: `File: ${file.name}\n${line.text}\nTotal tunggakan: ${formatRupiah(preview.total)}.${mismatch}\nSalinan database dibuat otomatis sebelum diganti.`,
-                confirmText: "Simpan", tone: line.shrinks || mismatch ? "danger" : "primary",
+                confirmText: "Simpan",
             }))) return;
             const r = await send(true);
             toast(`PPU PN ${forMonth} tersimpan: ${formatNumber(r.written)} baris, ${formatNumber(r.deleted)} baris lama diganti.`);

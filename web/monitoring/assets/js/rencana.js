@@ -25,12 +25,16 @@ function errBox() {
 
 // Kolom Pemeriksaan: jenis tanpa tanggal (tanggal ada di kolom Tanggal); satu lencana per aktivitas.
 function rencanaStatus(r) {
-    if (r.status === "dijadwalkan") return html`<span class="p-badges">${r.aktivitas.map(a => statusBadge(jenisPendek(a.jenis), "success"))}</span>`;
+    if (r.status === "dijadwalkan") return html`<span class="p-badges p-badges-stack">${r.aktivitas.map(a => statusBadge(jenisPendek(a.jenis), "success"))}</span>`;
     if (r.status === "draft") return statusBadge(`Draft · ${jenisPendek(r.jenis)}`, "warning");
     return html`<span class="p-badge">Belum direncanakan</span>`;
 }
-// Kolom Tanggal: tanggal tiap aktivitas (urutan sama dengan lencana); draft memakai tanggal draft; "-" bila tidak ada.
-const rencanaTanggal = r => (r.status === "dijadwalkan" ? r.aktivitas.map(a => a.tanggal) : r.tanggal ? [r.tanggal] : []).map(formatDateShort).join(", ") || "-";
+// Kolom Tanggal: tanggal tiap aktivitas, satu per baris sejajar lencananya; draft memakai tanggal draft; "-" bila tidak ada.
+const rencanaTanggal = r => (r.status === "dijadwalkan" ? r.aktivitas.map(a => a.tanggal) : r.tanggal ? [r.tanggal] : []).map(formatDateShort);
+const rencanaTanggalCell = r => {
+    const list = rencanaTanggal(r);
+    return list.length < 2 ? list[0] || "-" : html`<span class="p-badges p-badges-stack">${list.map(t => html`<span class="p-stack-line">${t}</span>`)}</span>`;
+};
 
 function renderRencana(content, params) {
     const canT = Session.can("aktivitas", "tambah"), canU = Session.can("aktivitas", "ubah"), canH = Session.can("aktivitas", "hapus");
@@ -62,7 +66,7 @@ function renderRencana(content, params) {
         {key: "nama_bu", label: "Nama BU"},
         {key: "kategori", label: "Kategori", width: 100, render: r => html`<span class="p-badge">${RENCANA_KAT[r.kategori]}</span>`},
         {key: "bulan_tagih", label: "Bulan Tagih", width: 120, sortable: false, render: bulanTagihText},
-        {key: "_tgl", label: "Tanggal", width: 120, render: r => html`<span style="white-space:normal">${rencanaTanggal(r)}</span>`},
+        {key: "_tgl", label: "Tanggal", width: 120, render: rencanaTanggalCell},
         {key: "status", label: "Pemeriksaan", width: 170, sortable: false, render: rencanaStatus},
         {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))},
     ].filter(Boolean), emptyTitle: () => q || kategori || status ? "Tidak ada data yang cocok" : "Belum ada rencana di bulan ini", emptyDesc: () => q || kategori || status ? "Ubah kata cari, Kategori, atau Status." : "Pilih bulan lain atau tambah BU ke rencana."});
