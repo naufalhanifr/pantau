@@ -278,6 +278,12 @@ document.addEventListener("keydown", e => {
 });
 addEventListener("resize", closeMenu);
 document.addEventListener("scroll", e => { if (openMenuEl && !openMenuEl.contains(e.target)) closeMenu(); }, true);
+// Bayangan halus saat konten tergulir: top bar (halaman) dan header tabel pilih di modal (.p-modal-body); hilang lagi di posisi atas.
+document.addEventListener("scroll", e => {
+    const t = e.target;
+    if (t === document) $(".p-topbar")?.classList.toggle("is-scrolled", scrollY > 0);
+    else if (t.classList?.contains("p-modal-body")) t.classList.toggle("is-scrolled", t.scrollTop > 0);
+}, {capture: true, passive: true});
 
 // Combobox: Select yang bisa dicari. options: [{value, label}]. Mengembalikan elemen .p-field.
 // search(q) → Promise<options>: opsi diambil dari server saat mengetik (mis. daftar BU).
@@ -590,7 +596,12 @@ function dataTable({columns, pageSize = 10, sizes = [10, 20, 50, 100], fetch: fe
         drawSort();
         const span = cols.length;
         if (!state.loading) { shown = true; root.classList.remove("is-loading"); }
-        if (state.loading) { tbody.innerHTML = Array.from({length: Math.min(state.size, 5)}, () => `<tr>${cols.map(() => '<td><span class="p-skeleton"></span></td>').join("")}</tr>`).join(""); tbody.parentElement.classList.remove("p-table-state"); }
+        root.setAttribute("aria-busy", String(state.loading));
+        if (state.loading) {
+            // Baris skeleton = jumlah per halaman, lebar batang mengikuti jenis kolom, supaya tinggi dan susunan mendekati data asli.
+            const bar = (c, i) => c.key === "_no" ? "width:24px" : c.center ? "width:20px" : c.num ? "width:70px" : `width:${[78, 62, 70, 54][i % 4]}%`;
+            tbody.innerHTML = Array.from({length: state.size}, () => `<tr>${cols.map((c, i) => `<td class="${[c.num && "is-num", c.center && "is-center"].filter(Boolean).join(" ")}"><span class="p-skeleton" style="${bar(c, i)}"></span></td>`).join("")}</tr>`).join(""); tbody.parentElement.classList.remove("p-table-state");
+        }
         else if (state.error || !state.total) {
             tbody.innerHTML = `<tr class="p-table-state"><td colspan="${span}"></td></tr>`;
             tbody.querySelector("td").append(state.error ? errorState(state.error, (retry || fetcher) && (() => { beginLoad(); (retry || load)(); })) : emptyState({title: (typeof emptyTitle === "function" ? emptyTitle() : emptyTitle) || "Tidak ada data yang cocok", desc: typeof emptyDesc === "function" ? emptyDesc() : emptyDesc}));
@@ -622,7 +633,7 @@ function dataTable({columns, pageSize = 10, sizes = [10, 20, 50, 100], fetch: fe
         }
     }
     function beginLoad() {
-        if (shown) root.classList.add("is-loading"); else { state.loading = true; draw(); }
+        if (shown) { root.classList.add("is-loading"); root.setAttribute("aria-busy", "true"); } else { state.loading = true; draw(); }
     }
     async function load() {
         if (!fetcher) return draw();
@@ -690,10 +701,20 @@ function toolbar(filters = [], actions = []) {
     if (actions.length) { const a = document.createElement("div"); a.className = "p-toolbar-actions"; a.append(...actions.filter(Boolean)); el.append(a); }
     return el;
 }
+function skeletonChart() {
+    return Object.assign(document.createElement("span"), {className: "p-skeleton p-skeleton-chart"});
+}
+function skeletonCard(title) {
+    const body = document.createElement("div");
+    body.className = "p-card-body"; body.setAttribute("aria-busy", "true");
+    body.append(skeletonChart());
+    return card({title, body});
+}
 function metricCards(items) {
     const el = document.createElement("div");
     el.className = "p-metrics";
-    el.innerHTML = items.map(m => html`<div class="p-metric"><div class="p-metric-top">${icon(m.icon, m.tone ? "is-" + m.tone : "")}<span>${m.label}</span></div><p class="p-metric-value">${m.value ?? raw('<span class="p-skeleton" style="width:70%"></span>')}</p>${m.note ? html`<p class="p-metric-note">${m.note}</p>` : ""}</div>`).join("");
+    if (items.some(m => m.value == null)) el.setAttribute("aria-busy", "true");
+    el.innerHTML = items.map(m => html`<div class="p-metric"><div class="p-metric-top">${icon(m.icon, m.tone ? "is-" + m.tone : "")}<span>${m.label}</span></div><p class="p-metric-value">${m.value ?? raw('<span class="p-skeleton" style="width:70%"></span>')}</p>${m.note ? html`<p class="p-metric-note">${m.note}</p>` : m.value == null ? raw('<p class="p-metric-note"><span class="p-skeleton" style="width:50%"></span></p>') : ""}</div>`).join("");
     return el;
 }
 function tabs(items, active, onSelect) {

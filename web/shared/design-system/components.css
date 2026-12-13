@@ -191,9 +191,13 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .p-empty-title { font-size: var(--pantau-font-size-text-lg); line-height: var(--pantau-line-height-text-lg); font-weight: 600; color: var(--pantau-text-primary); }
 .p-empty-desc { max-width: 400px; color: var(--pantau-text-tertiary); }
 .p-empty .p-btn { margin-top: 8px; }
-.p-skeleton { display: inline-block; height: 1em; width: 60%; border-radius: var(--pantau-radius-sm); background: var(--pantau-bg-tertiary); animation: p-pulse 1.4s ease-in-out infinite; }
-@keyframes p-pulse { 50% { opacity: .5; } }
-@media (prefers-reduced-motion: reduce) { .p-skeleton { animation: none; } }
+/* Skeleton: tersembunyi 150ms pertama (tempat sudah dipesan, jadi tanpa lompatan), lalu muncul dengan kilau pelan. */
+.p-skeleton { display: inline-block; height: 1em; width: 60%; border-radius: var(--pantau-radius-sm); background: linear-gradient(90deg, var(--pantau-bg-tertiary) 30%, var(--pantau-bg-hover) 50%, var(--pantau-bg-tertiary) 70%) 100% 0 / 300% 100%; animation: p-skel-wait .15s step-end, p-shimmer 1.4s linear .15s infinite; }
+.p-skeleton-chart { display: block; width: 100%; height: 292px; border-radius: var(--pantau-radius-md); }
+@keyframes p-skel-wait { from { opacity: 0; } }
+@keyframes p-shimmer { to { background-position: 0 0; } }
+/* Gerak dikurangi: tanpa kilau, tunda 150ms tetap (selector lebih spesifik daripada reset global). */
+@media (prefers-reduced-motion: reduce) { .p-skeleton { animation: p-skel-wait .15s step-end !important; } }
 
 /* ---------- Modal (dialog) + Overlay ---------- */
 .p-modal { width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; border: 1px solid var(--pantau-border-default); border-radius: var(--pantau-radius-lg); background: var(--pantau-bg-primary); color: var(--pantau-text-secondary); box-shadow: var(--pantau-shadow-lg); overflow: hidden; }
@@ -221,7 +225,8 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 /* Modal Tambah Rencana: daftar BU bergulir di dalam modal */
 /* Daftar pilih-banyak di modal: hanya body modal yang menggulir; bar cari dan header tabel menempel di atas. Di layar sempit tabel menggulir ke samping. */
 .p-pick-scroll { overflow: clip; border: 1px solid var(--pantau-border-default); border-radius: var(--pantau-radius-md); }
-.p-pick-table th { position: sticky; top: var(--pick-top, 0); z-index: 1; }
+.p-pick-table th { position: sticky; top: var(--pick-top, 0); z-index: 1; transition: box-shadow .15s ease-out; }
+.p-modal-body.is-scrolled .p-pick-table th { box-shadow: 0 1px 0 var(--pantau-border-default), 0 2px 4px rgba(16, 24, 40, .06); }
 .p-pick-table td { height: 44px; }
 .p-pick-bar { position: sticky; top: -16px; z-index: 3; display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin: -16px 0 -12px; padding: 16px 0 12px; background: var(--pantau-bg-primary); }
 .p-pick-bar .p-field { flex: 1 1 240px; }
@@ -278,9 +283,22 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 /* ---------- Gerak ----------
    Hanya transition (opacity, transform, warna) 120-200ms ease-out; tanpa keyframes yang mengulang, jadi klik cepat bolak-balik
    membalik arah dari posisi sekarang, tidak menumpuk atau patah. Tinggi/lebar elemen besar tidak dianimasikan. */
-.p-btn, .p-icon-btn, .p-modal-close, .p-tab, .p-page, .p-sort, .p-user, .p-menu-item, .p-check-input { transition: background-color .15s ease-out, border-color .15s ease-out, color .15s ease-out, transform .12s ease-out; }
-.p-btn:active:not(:disabled), .p-icon-btn:active, .p-modal-close:active, .p-page:active:not(:disabled) { transform: scale(.96); }
-.p-control { transition: border-color .15s ease-out, box-shadow .15s ease-out; }
+.p-btn, .p-icon-btn, .p-modal-close, .p-tab, .p-page, .p-page-nav, .p-sort, .p-user, .p-menu-item, .p-cal-day, .p-legend-item, .p-check input, .p-check-input { transition: background-color .1s ease-out, border-color .15s ease-out, color .15s ease-out, transform .1s ease-out; }
+/* Umpan tekan (:active): elemen kecil mengecil ke .97 (checkbox/radio .88 karena kotaknya 16px); elemen lebar (nav, menu, baris) hanya
+   latar lebih gelap. Dilepas lewat transition yang sama (halus); tidak menyentuh cincin fokus dan tidak menggeser tata letak. */
+.p-btn:active:not(:disabled), .p-icon-btn:active:not(:disabled), .p-modal-close:active, .p-tab:active, .p-page:active:not(:disabled), .p-page-nav:active:not(:disabled), .p-sort:active, .p-legend-item:active, .p-cal-day:active:not(:disabled) { transform: scale(.97); }
+.p-check:active:not(:has(:disabled)) input { transform: scale(.88); }
+.p-btn-primary:active:not(:disabled) { background: color-mix(in srgb, var(--pantau-bg-brand-hover) 88%, #000); }
+.p-btn-destructive:active:not(:disabled) { background: color-mix(in srgb, var(--pantau-bg-error-solid-hover) 88%, #000); }
+.p-btn-secondary:active:not(:disabled), .p-page:active:not(:disabled), .p-page-nav:active:not(:disabled), .p-cal-day:active:not(:disabled), .p-menu-item:active, .p-user:active, .p-icon-btn:active:not(:disabled) { background: var(--pantau-bg-tertiary); }
+.p-btn-tertiary:active:not(:disabled), .p-modal-close:active { background: var(--pantau-bg-brand-soft-hover); }
+.p-page[aria-current="page"]:active:not(:disabled) { background: color-mix(in srgb, var(--pantau-bg-brand) 88%, #000); }
+.p-menu-item[aria-selected="true"]:active { background: color-mix(in srgb, var(--pantau-bg-brand-soft-hover) 92%, #000); }
+.p-combo .p-control:active:not(:has(:disabled)), .p-control:has(.p-select-trigger):active:not(:has(:disabled)) { background: var(--pantau-bg-hover); }
+@media (prefers-reduced-motion: reduce) {
+  .p-btn:active, .p-icon-btn:active, .p-modal-close:active, .p-tab:active, .p-page:active, .p-page-nav:active, .p-sort:active, .p-legend-item:active, .p-cal-day:active, .p-check:active input { transform: none !important; }
+}
+.p-control { transition: border-color .15s ease-out, box-shadow .15s ease-out, background-color .1s ease-out; }
 .p-table td { transition: background-color .12s ease-out; }
 /* Data baru dimuat: baris lama tetap tampil (redup, tak bisa diklik) sampai data baru datang; tanpa kilat skeleton. */
 .p-table tbody { transition: opacity .15s ease-out; }

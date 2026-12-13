@@ -44,9 +44,11 @@ async function monitoringBu(head, body, keepChart) {
     const isBu = Session.user.jenis === "bu";
     const metrics = document.createElement("div");
     metrics.append(metricCards([{icon: "wallet", label: "Total Tagihan"}, {icon: "payment", tone: "success", label: "Total Pembayaran"}, {icon: "hourglass", tone: "warning", label: "Sisa Tagihan"}]));
-    body.append(metrics);
+    const ph = skeletonCard("Tren per Bulan");
+    body.append(metrics, ph);
     let rows;
-    try { rows = await BuData.load(); } catch (e) { metrics.replaceWith(errorState(e, () => App.route())); return; }
+    try { rows = await BuData.load(); } catch (e) { ph.remove(); metrics.replaceWith(errorState(e, () => App.route())); return; }
+    ph.remove();
     const months = BuData.months(rows);
     let [from, to] = Period.get("bu", months, BuData.defaultRange(rows));
     const nama = isBu ? (rows[0]?.nama_bu || Session.user.nama) : "";

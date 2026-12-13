@@ -35,6 +35,11 @@ function renderBuMonitoring(content, params) {
     async function load() {
         cleanCharts();
         body.replaceChildren(metricCards([{icon: "building", label: ""}, {icon: "clipboard", label: ""}, {icon: "alert", label: ""}]));
+        if (tab === "l2") {
+            const g = Object.assign(document.createElement("div"), {className: "p-grid-2"});
+            g.append(skeletonCard("Total BU per Bulan"), skeletonCard("Tunggakan dan Pembayaran per Bulan"));
+            body.append(g);
+        }
         try { data = await get("/api/bu/monitoring", {query: {tahun: App.year, dari: from, sampai: to}}); }
         catch (e) { if (!isAbort(e)) body.replaceChildren(errorState(e, load)); return; }
         if (!from) {
