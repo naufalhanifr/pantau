@@ -303,17 +303,27 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 /* Data baru dimuat: baris lama tetap tampil (redup, tak bisa diklik) sampai data baru datang; tanpa kilat skeleton. */
 .p-table tbody { transition: opacity .15s ease-out; }
 .is-loading > .p-table-wrap .p-table tbody { opacity: .5; pointer-events: none; }
-.p-modal { opacity: 1; transform: none; transition: opacity .16s ease-out, transform .16s ease-out; }
-.p-modal::backdrop { opacity: 1; transition: opacity .16s ease-out; }
-.p-modal.is-closing { opacity: 0; transform: scale(.97); pointer-events: none; }
-.p-modal.is-closing::backdrop { opacity: 0; }
-.p-menu { opacity: 1; transform: none; transition: opacity .12s ease-out, transform .12s ease-out; }
-.p-menu.is-closing { opacity: 0; transform: translateY(-4px); pointer-events: none; }
+/* Buka 150-180ms, tutup lebih cepat (100-120ms); hanya opacity dan transform. Waktu tutup di common.js (openModal, closeMenu, toast) harus mengikuti angka di sini. */
+.p-modal { opacity: 1; transform: none; transition: opacity .18s ease-out, transform .18s ease-out; }
+.p-modal::backdrop { opacity: 1; transition: opacity .18s ease-out; }
+.p-modal.is-closing { opacity: 0; transform: scale(.98); pointer-events: none; transition-duration: .12s; }
+.p-modal.is-closing::backdrop { opacity: 0; transition-duration: .12s; }
+/* Menu/popover/daftar pilihan/kalender: tumbuh dari sisi pemicu (--dy dan transform-origin diisi placeMenu). */
+.p-menu { opacity: 1; transform: none; transform-origin: top; transition: opacity .15s ease-out, transform .15s ease-out; }
+.p-menu.is-closing { opacity: 0; transform: translateY(var(--dy, -4px)) scale(.98); pointer-events: none; transition-duration: .1s; }
+.p-toast-host .p-alert { transition: opacity .15s ease-out, transform .15s ease-out; }
+.p-toast-host .p-alert.is-leaving { opacity: 0; transform: translateY(4px); }
 @starting-style {
-  .p-modal[open] { opacity: 0; transform: scale(.97); }
+  .p-modal[open] { opacity: 0; transform: scale(.98); }
   .p-modal[open]::backdrop { opacity: 0; }
-  .p-menu { opacity: 0; transform: translateY(-4px); }
+  .p-menu { opacity: 0; transform: translateY(var(--dy, -4px)) scale(.98); }
+  .p-toast-host .p-alert { opacity: 0; transform: translateY(8px); }
 }
+/* Centang muncul dengan loncatan kecil (kelas is-pop dipasang sebentar oleh common.js saat dicentang). */
+@keyframes p-pop { 0% { transform: scale(.8); } 60% { transform: scale(1.1); } 100% { transform: scale(1); } }
+.is-pop { animation: p-pop .18s ease-out; }
+.p-user > .p-icon:last-child { transition: transform .15s ease-out; }
+.p-user[aria-expanded="true"] > .p-icon:last-child { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition: none !important; animation: none !important; }
+  *, *::before, *::after, .p-modal::backdrop { transition: none !important; animation: none !important; }
 }

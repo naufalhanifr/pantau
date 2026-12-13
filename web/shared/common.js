@@ -191,7 +191,8 @@ function toast(message, tone = "success") {
     if (!host) { host = document.createElement("div"); host.className = "p-toast-host"; host.setAttribute("role", "status"); document.body.append(host); }
     const el = document.createElement("div");
     el.className = `p-alert p-alert-${tone}`; el.textContent = message;
-    host.append(el); setTimeout(() => el.remove(), tone === "error" ? 8000 : 4000);
+    host.append(el);
+    setTimeout(() => { el.classList.add("is-leaving"); setTimeout(() => el.remove(), MOTION_REDUCED.matches ? 0 : 160); }, tone === "error" ? 8000 : 4000);
 }
 
 // openModal({title, size: sm|md|lg, body: html|Node, footer: [{label, kind, onClick, close}], onClose}) → {dialog, body, close}
@@ -207,7 +208,7 @@ function openModal({title, size = "sm", body = "", footer = [{label: "Tutup", ki
     const close = () => {
         if (!dialog.open || dialog.classList.contains("is-closing")) return;
         dialog.classList.add("is-closing");
-        setTimeout(() => dialog.open && dialog.close(), MOTION_REDUCED.matches ? 0 : 160);
+        setTimeout(() => dialog.open && dialog.close(), MOTION_REDUCED.matches ? 0 : 120);
     };
     dialog.addEventListener("cancel", e => { e.preventDefault(); close(); });
     footer.forEach(b => {
@@ -238,13 +239,13 @@ function confirmDialog({title, message, confirmText = "Lanjutkan"}) {
 
 // Menu dropdown di bawah/atas pemicu. items: [{label, onClick, danger, selected}] atau node kustom.
 let openMenuEl = null;
-// Menu tertutup memudar 120ms lalu dilepas; dibuka lagi sebelum itu (elemen sama) cukup membuang kelas is-closing.
+// Menu tertutup memudar 100ms lalu dilepas; dibuka lagi sebelum itu (elemen sama) cukup membuang kelas is-closing.
 function closeMenu() {
     const m = openMenuEl; openMenuEl = null;
     if (!m) return;
     m._onClose?.(); m._trigger?.setAttribute("aria-expanded", "false");
     m.classList.add("is-closing");
-    setTimeout(() => { if (m.classList.contains("is-closing")) m.remove(); }, MOTION_REDUCED.matches ? 0 : 130);
+    setTimeout(() => { if (m.classList.contains("is-closing")) m.remove(); }, MOTION_REDUCED.matches ? 0 : 110);
 }
 function placeMenu(menu, trigger, matchWidth) {
     const r = trigger.getBoundingClientRect();
@@ -258,6 +259,9 @@ function placeMenu(menu, trigger, matchWidth) {
     menu.style.top = Math.max(8, below ? r.bottom + 4 : r.top - h - 4) + "px";
     menu.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8, matchWidth ? r.left : r.right - w)) + "px";
     if (matchWidth) menu.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + "px";
+    // Gerak buka/tutup dari sisi pemicu: asal skala di tepi dekat pemicu, geser 4px menjauhi pemicu.
+    menu.style.transformOrigin = `${Math.round(r.left + r.width / 2 - parseFloat(menu.style.left))}px ${below ? "0" : "100%"}`;
+    menu.style.setProperty("--dy", below ? "-4px" : "4px");
 }
 function openMenu(trigger, items) {
     if (openMenuEl?._trigger === trigger) return closeMenu();
@@ -674,6 +678,12 @@ function dataTable({columns, pageSize = 10, sizes = [10, 20, 50, 100], fetch: fe
 }
 // Mengubah kolom cari/filter di toolbar kartu yang sama, atau di aksi kepala halaman (mis. rentang bulan), mengembalikan tabelnya ke halaman 1.
 // Pendengar capture berjalan sebelum penangan kolom itu memuat ulang data. Isian di dalam tabel dan di dalam modal tidak dihitung.
+document.addEventListener("change", e => {
+    const t = e.target;
+    if (!t.matches?.(".p-check input, .p-check-input") || !t.checked || MOTION_REDUCED.matches) return;
+    t.classList.remove("is-pop"); void t.offsetWidth; t.classList.add("is-pop");
+    t.addEventListener("animationend", () => t.classList.remove("is-pop"), {once: true});
+});
 ["input", "change"].forEach(type => document.addEventListener(type, e => {
     const t = e.target;
     if (!t?.closest || t.closest("dialog, [data-dt]")) return;
@@ -913,6 +923,8 @@ const App = {
         try { const c = r.render(content, params); this.cleanup = typeof c === "function" ? c : null; } catch (e) { console.error(e); content.append(errorState(e, () => this.route())); }
         this.frame(content);
         window.scrollTo(0, 0);
+        // Isi halaman baru memudar masuk (opacity + geser 4px); sidebar dan top bar diam.
+        if (!MOTION_REDUCED.matches) content.animate({opacity: [0, 1], transform: ["translateY(4px)", "none"]}, {duration: 180, easing: "ease-out"});
     },
     // Halaman yang menunggu data tanpa kerangka sendiri (tanpa skeleton/aria-busy) diberi kerangka tabel; hilang begitu halaman menambah isi atau semua permintaannya selesai.
     frame(content) {
