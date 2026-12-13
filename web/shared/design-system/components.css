@@ -207,8 +207,8 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .p-modal::backdrop { background: var(--pantau-bg-overlay); }
 .p-modal-header { display: flex; align-items: center; gap: 16px; padding: 16px; border-bottom: 1px solid var(--pantau-border-default); }
 .p-modal-title { flex: 1; min-width: 0; font-size: var(--pantau-font-size-text-lg); line-height: var(--pantau-line-height-text-lg); font-weight: 600; color: var(--pantau-text-primary); }
-.p-modal-close { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--pantau-radius-md); background: none; color: var(--pantau-fg-brand); }
-.p-modal-close:hover { background: var(--pantau-bg-brand-soft); }
+.p-modal-close { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--pantau-radius-md); background: none; color: var(--pantau-fg-primary); }
+.p-modal-close:hover { background: var(--pantau-bg-hover); }
 .p-modal-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: 16px; min-height: 0; padding: 16px; overflow: auto; overscroll-behavior: contain; }
 .p-modal-body > .p-card { flex: none; }
 .p-modal-footer { display: flex; justify-content: flex-end; gap: 12px; padding: 16px; border-top: 1px solid var(--pantau-border-default); }
@@ -290,8 +290,8 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .p-check:active:not(:has(:disabled)) input, .p-check-input:active:not(:disabled) { transform: scale(.88); }
 .p-btn-primary:active:not(:disabled) { background: color-mix(in srgb, var(--pantau-bg-brand-hover) 88%, #000); }
 .p-btn-destructive:active:not(:disabled) { background: color-mix(in srgb, var(--pantau-bg-error-solid-hover) 88%, #000); }
-.p-btn-secondary:active:not(:disabled), .p-page:active:not(:disabled), .p-page-nav:active:not(:disabled), .p-cal-day:active:not(:disabled), .p-menu-item:active, .p-user:active, .p-icon-btn:active:not(:disabled) { background: var(--pantau-bg-tertiary); }
-.p-btn-tertiary:active:not(:disabled), .p-modal-close:active { background: var(--pantau-bg-brand-soft-hover); }
+.p-btn-secondary:active:not(:disabled), .p-page:active:not(:disabled), .p-page-nav:active:not(:disabled), .p-cal-day:active:not(:disabled), .p-modal-close:active, .p-menu-item:active, .p-user:active, .p-icon-btn:active:not(:disabled) { background: var(--pantau-bg-tertiary); }
+.p-btn-tertiary:active:not(:disabled) { background: var(--pantau-bg-brand-soft-hover); }
 .p-page[aria-current="page"]:active:not(:disabled) { background: color-mix(in srgb, var(--pantau-bg-brand) 88%, #000); }
 .p-menu-item[aria-selected="true"]:active { background: color-mix(in srgb, var(--pantau-bg-brand-soft-hover) 92%, #000); }
 .p-combo .p-control:active:not(:has(:disabled)), .p-control:has(.p-select-trigger):active:not(:has(:disabled)) { background: var(--pantau-bg-hover); }
