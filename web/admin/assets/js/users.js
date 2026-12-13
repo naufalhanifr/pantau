@@ -52,7 +52,7 @@ function renderUsers(content) {
         button("Tambah akun internal", {onClick: () => internalModal()}),
     ] : []));
     const table = dataTable({sort: null, emptyDesc: "Ubah kata kunci atau jenis akun.", columns: [
-        {key: "nama", label: "Nama / Username", render: u => { const s = u.nama && u.nama !== u.username ? `${u.nama} · ${u.username}` : u.username; return html`<span class="p-truncate" title="${s}"><span class="is-strong">${u.nama || u.username}</span>${u.nama && u.nama !== u.username ? html` · <span class="p-hint">${u.username}</span>` : ""}</span>`; }},
+        {key: "nama", label: "Nama / Username", render: u => { const s = u.nama && u.nama !== u.username ? `${u.nama} · ${u.username}` : u.username; return html`<span class="p-truncate" title="${s}">${u.nama || u.username}${u.nama && u.nama !== u.username ? html` · <span class="p-hint">${u.username}</span>` : ""}</span>`; }},
         {key: "jenis", label: "Jenis", width: 140, render: u => html`<span class="p-badge p-badge-dot${["superadmin", "pegawai"].includes(u.jenis) ? " p-badge-brand" : ""}">${JENIS_AKUN[u.jenis] || u.jenis}</span>`},
         {key: "hak", label: "Hak Akses", sortable: false, render: u => { const s = hakSummary(u); return html`<span class="p-truncate" title="${s}">${s}</span>`; }},
         {key: "aktif", label: "Status", width: 160, render: u => u.aktif ? statusBadge("Aktif", "success") : html`<span class="p-badge p-badge-dot">Nonaktif</span>`},
@@ -61,10 +61,11 @@ function renderUsers(content) {
     ]});
     const search = searchField({placeholder: "Cari nama atau username", onInput: v => { q = v; load(); }});
     const jenisSel = selectField({label: "Jenis Akun", options: [{value: "", label: "Semua"}, ...Object.entries(JENIS_AKUN).map(([value, label]) => ({value, label: value === "pegawai" ? "Internal (pegawai)" : label}))], onChange: v => { jenis = v; load(); }});
-    content.append(card({title: "Daftar Akun", desc: "Akun luar tidak bisa masuk ke admin-pantau.", toolbar: toolbar([search, jenisSel]), body: table}));
+    content.append(card({title: "Daftar Akun", toolbar: toolbar([search, jenisSel]), body: table}));
+    const get = latestRequest();
     async function load() {
         table.setLoading();
-        try { table.setRows((await api("/api/admin/users", {query: {jenis, q}})).rows); } catch (e) { table.setError(e); }
+        try { table.setRows((await get("/api/admin/users", {query: {jenis, q}})).rows); } catch (e) { if (!isAbort(e)) table.setError(e); }
     }
     load();
 

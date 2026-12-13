@@ -31,11 +31,12 @@ function renderBuMonitoring(content, params) {
     content.append(head, tabs(list, tab, t => { tab = t; history.replaceState(null, "", "#/bu/monitoring?tab=" + t); draw(); }), body);
     const cleanCharts = () => { charts.forEach(c => c.destroy()); charts = []; };
 
+    const get = latestRequest();
     async function load() {
         cleanCharts();
         body.replaceChildren(metricCards([{icon: "building", label: ""}, {icon: "clipboard", label: ""}, {icon: "alert", label: ""}]));
-        try { data = await api("/api/bu/monitoring", {query: {tahun: App.year, dari: from, sampai: to}}); }
-        catch (e) { body.replaceChildren(errorState(e, load)); return; }
+        try { data = await get("/api/bu/monitoring", {query: {tahun: App.year, dari: from, sampai: to}}); }
+        catch (e) { if (!isAbort(e)) body.replaceChildren(errorState(e, load)); return; }
         if (!from) {
             [from, to] = buPeriod(data);
             if (from !== data.dari || to !== data.sampai) return load();
@@ -85,12 +86,12 @@ function renderBuMonitoring(content, params) {
         }
         const top = dataTable({pageSize: 5, sizes: [5], sort: "tunggakan", columns: [
             {key: "kode_bu", label: "Kode BU", width: 120},
-            {key: "nama_bu", label: "Nama Badan Usaha", strong: true},
+            {key: "nama_bu", label: "Nama Badan Usaha"},
             {key: "kategori", label: "Kategori", width: 130, sortable: false, render: r => kategoriBadges(r.kategori)},
             {key: "tunggakan", label: "Total Tunggakan", num: true, width: 190, render: r => formatRupiah(r.tunggakan)},
             {key: "terakhir", label: "Aktivitas Terakhir", width: 280, sortable: false, render: r => r.aktivitas_terakhir ? html`<span class="p-truncate" title="${r.terakhir}">${r.terakhir}</span>` : "-"},
         ], emptyTitle: "Belum ada data pada periode ini"});
-        body.append(card({title: `10 ${name} dengan Total Tunggakan Tertinggi`, desc: "Urut dari Total Tunggakan tertinggi. 5 baris per halaman.", body: top}));
+        body.append(card({title: `10 ${name} dengan Total Tunggakan Tertinggi`, body: top}));
         top.setRows((d.top || []).map(r => ({...r, tunggakan: Number(r.tunggakan) || 0, terakhir: r.aktivitas_terakhir ? `${jenisLabel(r.aktivitas_terakhir.jenis)}, ${formatDate(r.aktivitas_terakhir.tanggal)}` : ""})));
     }
     load();
@@ -122,14 +123,14 @@ function renderBuList(level) {
         ];
         const cols = level === "l2" ? [
             {key: "kode_bu", label: "Kode BU", width: 110},
-            {key: "nama_bu", label: "Nama BU", strong: true, min: 150},
+            {key: "nama_bu", label: "Nama BU", min: 150},
             {key: "bulan", label: "Bulan Tagih", width: 130},
             {key: "sisa_piutang", label: "Sisa Piutang", num: true, width: 160, render: r => formatRupiah(r.sisa_piutang)},
             {key: "status", label: "Status", width: 140, render: r => statusBadge(r.status, r.status === "Lunas" ? "success" : "warning")},
             {key: "aktivitas", label: "Jumlah Aktivitas", num: true, width: 164, render: r => formatNumber(r.aktivitas)},
         ] : [
             {key: "kode_bu", label: "Kode BU", width: 112},
-            {key: "nama_bu", label: "Nama BU", strong: true},
+            {key: "nama_bu", label: "Nama BU"},
             {key: "sisa_piutang", label: "Sisa Piutang", num: true, width: 160, render: r => formatRupiah(r.sisa_piutang)},
             {key: "status_kepatuhan", label: "Status Kepatuhan", width: 171, render: r => r.status_kepatuhan ? statusBadge(r.status_kepatuhan, r.status_kepatuhan === "Lunas" ? "success" : "brand") : "-"},
             {key: "kondisi_bu", label: "Kondisi Badan Usaha", width: 173, sortable: false, render: kondisiBadge},
@@ -138,7 +139,7 @@ function renderBuList(level) {
             {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))}],
             emptyTitle: "Tidak ada BU yang cocok", emptyDesc: "Ubah rentang bulan, kata kunci, atau filter."});
         table.setLoading();
-        content.append(head, card({title: `Daftar ${L.title}`, desc: "Pilih Lihat untuk riwayat aktivitas, Ubah BU atau Hapus BU untuk data BU.", toolbar: toolbar(filters), body: table}));
+        content.append(head, card({title: `Daftar ${L.title}`, toolbar: toolbar(filters), body: table}));
         let seq = 0;
         async function load() {
             const my = ++seq;

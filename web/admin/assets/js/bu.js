@@ -8,7 +8,7 @@ const BU_ADMIN = {
 const buKodeTable = (rows, withBulan) => {
     const t = dataTable({pageSize: 10, sizes: [10], sort: "kode_bu", dir: "asc", columns: [
         {key: "kode_bu", label: "Kode BU", width: 110},
-        {key: "nama_bu", label: "Nama BU", strong: true, min: 140},
+        {key: "nama_bu", label: "Nama BU", min: 140},
         withBulan && {key: "bulan", label: "Bulan", width: 152, render: r => `${r.bulan} ${r.tahun}`},
     ].filter(Boolean), emptyTitle: "Tidak ada"});
     t.setRows(rows || []);
@@ -28,13 +28,13 @@ function renderBuUpload(content, jenis) {
         render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))});
     const jumlahCol = {key: "n", label: "Jumlah BU", num: true, width: 160, sortable: false, render: r => r.n ? formatNumber(r.n) : "-"};
     const table = dataTable({pagination: false, pageSize: 12, sizes: [12], columns: l2 ? [
-        {key: "bulan", label: "Bulan", strong: true, sortable: false, render: r => `${r.bulan} ${App.year}`}, jumlahCol, aksiCol(monthActions)
+        {key: "bulan", label: "Bulan", sortable: false, render: r => `${r.bulan} ${App.year}`}, jumlahCol, aksiCol(monthActions)
     ] : [
-        {key: "bulan", label: "Bulan", strong: true, sortable: false, render: r => r.bulan ? `${r.bulan} ${App.year}` : "-"}, jumlahCol, aksiCol(l3Actions)
+        {key: "bulan", label: "Bulan", sortable: false, render: r => r.bulan ? `${r.bulan} ${App.year}` : "-"}, jumlahCol, aksiCol(l3Actions)
     ]});
     content.append(l2
-        ? card({title: "Upload per Bulan", desc: "Satu daftar per bulan. Pilih Ganti untuk menimpa. File boleh berisi beberapa bulan sekaligus.", body: table})
-        : card({title: `Daftar L3 ${App.year}`, desc: "Satu daftar per tahun. Pilih Ganti untuk menimpa seluruh daftar.", body: table}));
+        ? card({title: "Upload per Bulan", body: table})
+        : card({title: `Daftar L3 ${App.year}`, body: table}));
     // Aksi per bulan: Upload/Ganti; Hapus hanya bila bulan berisi data dan akun punya hak Hapus BU L2.
     function monthActions(r) {
         return [{label: `${r.n ? "Ganti" : "Upload"} BU L2 ${r.bulan}`, icon: r.n ? "refresh" : "upload", onClick: () => pick(r.bulan)},
@@ -111,8 +111,8 @@ function renderBuUpload(content, jenis) {
         warn.forEach(w => rv.insertAdjacentHTML("beforeend", String(html`<div class="p-alert p-alert-warning" role="status">${w}</div>`)));
         if (r.peringatan?.length) rv.insertAdjacentHTML("beforeend", String(html`<div class="p-alert p-alert-warning" role="status"><div><p>Nilai di file berbeda dengan hitungan server. Upload tetap bisa disimpan; yang disimpan hitungan server.</p><ul class="p-alert-list">${r.peringatan.map(p => html`<li>${p}</li>`)}</ul></div></div>`));
         const lists = document.createElement("div"); lists.className = "p-grid-2";
-        lists.append(card({title: `BU Masuk (${r.masuk.length})`, desc: "Ada di file, belum ada di data sekarang.", body: buKodeTable(r.masuk, l2)}),
-            card({title: `BU Keluar (${r.keluar.length})`, desc: "Ada di data sekarang, tidak ada di file.", body: buKodeTable(r.keluar, l2)}));
+        lists.append(card({title: `BU Masuk (${r.masuk.length})`, body: buKodeTable(r.masuk, l2)}),
+            card({title: `BU Keluar (${r.keluar.length})`, body: buKodeTable(r.keluar, l2)}));
         const foot = document.createElement("div"); foot.className = "a-footer";
         const save = button("Simpan", {onClick: async () => {
             save.disabled = true;
@@ -146,7 +146,7 @@ function renderBuRiwayat(content, jenis) {
         {key: "rows_deleted", label: "Baris Dihapus", num: true, width: 144, render: r => formatNumber(r.rows_deleted)},
         {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))},
     ]});
-    content.append(card({title: "Log Perubahan", desc: "Terbaru di atas. Waktu dalam WIB.", body: table}));
+    content.append(card({title: "Log Perubahan", body: table}));
     api("/api/admin/history", {query: {jenis, tahun: App.year}}).then(r => table.setRows(r.rows), e => table.setError(e));
 }
 function buRiwayatDetail(B, r) {

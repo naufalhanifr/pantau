@@ -16,10 +16,10 @@ async function renderKaryawanBu(content, params) {
     const metrics = document.createElement("div");
     metrics.append(metricCards([{icon: "check-circle", tone: "success", label: "Total Peserta Bayar"}, {icon: "progress", tone: "warning", label: "Total Peserta Nyicil"}, {icon: "x-circle", tone: "error", label: "Total Peserta Belum Bayar"}]));
     const f = {bulan: params.bulan || "", q: params.q || "", bu: params.bu || "", status: "", bayar: ""};
-    const table = dataTable({pageSize: 10, sort: "", lazy: true, fetch: ({page, size, sort, dir}) => api("/api/karyawan/search", {method: "POST", body: {tahun: App.year, bulan: f.bulan, q: f.q, status: f.status, bu: isBu ? "" : f.bu, bayar: f.bayar, sort: sort || "", dir, page, size}}),
+    const table = dataTable({pageSize: 10, sort: "", lazy: true, fetch: ({page, size, sort, dir, signal}) => api("/api/karyawan/search", {signal, method: "POST", body: {tahun: App.year, bulan: f.bulan, q: f.q, status: f.status, bu: isBu ? "" : f.bu, bayar: f.bayar, sort: sort || "", dir, page, size}}),
         columns: [
             !isBu && {key: "nama_bu", label: "Badan Usaha", min: 140},
-            {key: "nama_keluarga", label: "Peserta", strong: true, min: 140},
+            {key: "nama_keluarga", label: "Peserta", min: 140},
             {key: "status", label: "Status Peserta", width: 163},
             {key: "nominal_tagihan", label: "Tagihan", num: true, width: 122, render: r => formatRupiah(r.nominal_tagihan)},
             {key: "jumlah_bayar", label: "Dibayar", num: true, width: 122, render: r => r.tanggal_bayar || r.jumlah_bayar ? formatRupiah(r.jumlah_bayar) : "-"},
@@ -34,10 +34,11 @@ async function renderKaryawanBu(content, params) {
         selectField({label: "Status Peserta", options: STATUS_PESERTA, placeholder: "Semua status", onChange: v => { f.status = v; reload(); }}),
         selectField({label: "Status Bayar", options: Object.entries(BAYAR).map(([value, [label]]) => ({value, label})), placeholder: "Semua status bayar", onChange: v => { f.bayar = v; reload(); }}),
     ]);
-    content.append(head, metrics, card({title: "Daftar Karyawan", desc: "Peserta dan keluarga pada bulan tagih terpilih.", toolbar: filters, body: table}));
+    content.append(head, metrics, card({title: "Daftar Karyawan", toolbar: filters, body: table}));
+    const get = latestRequest();
     const loadMeta = async () => {
         try {
-            const meta = await api("/api/karyawan/meta", {query: {tahun: App.year, bulan: f.bulan}});
+            const meta = await get("/api/karyawan/meta", {query: {tahun: App.year, bulan: f.bulan}});
             const months = (meta.months || []).map(m => m.bulan ?? m);
             f.bulan = meta.bulan;
             if (!months.length) {
@@ -54,7 +55,7 @@ async function renderKaryawanBu(content, params) {
             ]));
             if (buField) { buField.setOptions((meta.businesses || []).map(n => ({value: n, label: n}))); buField.setValue(f.bu); }
             reload();
-        } catch (e) { metrics.replaceChildren(errorState(e, loadMeta)); table.setError(e); }
+        } catch (e) { if (isAbort(e)) return; metrics.replaceChildren(errorState(e, loadMeta)); table.setError(e); }
     };
     table.setLoading();
     loadMeta();
@@ -66,7 +67,7 @@ function karyawanBuDetail(r, bulan) {
     body.innerHTML = descGrid([["Badan Usaha", r.nama_bu], ["Nama Peserta", r.nama_peserta], ["Peserta/Keluarga", r.nama_keluarga], ["Status Peserta", r.status],
         ["Bulan Menunggak", formatNumber(r.bulan_menunggak)], ["Terakhir Pembayaran", formatDateShort(r.tanggal_bayar)]]);
     const t = dataTable({pagination: false, rowNo: true, pageSize: 12, sizes: [12], columns: [
-        {key: "bulan", label: "Bulan", strong: true, sortable: false, min: 100},
+        {key: "bulan", label: "Bulan", sortable: false, min: 100},
         {key: "bulan_menunggak", label: "Bulan Menunggak", num: true, width: 172, sortable: false, render: h => formatNumber(h.bulan_menunggak)},
         {key: "nominal_tagihan", label: "Tagihan", num: true, width: 130, sortable: false, render: h => formatRupiah(h.nominal_tagihan)},
         {key: "tanggal_bayar", label: "Tanggal Bayar", width: 150, sortable: false, render: h => formatDateShort(h.tanggal_bayar)},

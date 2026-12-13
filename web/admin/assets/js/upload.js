@@ -34,14 +34,14 @@ function renderUpload(content, jenis) {
 
     // Upload per bulan
     const months = dataTable({pagination: false, pageSize: 12, sizes: [12], columns: [
-        {key: "bulan", label: "Bulan", strong: true, sortable: false, render: r => `${r.bulan} ${App.year}`},
+        {key: "bulan", label: "Bulan", sortable: false, render: r => `${r.bulan} ${App.year}`},
         {key: "rows", label: j.count, num: true, width: 160, sortable: false, render: r => r.rows ? formatNumber(r.rows) : "-"},
         j.total && {key: "total", label: j.total, num: true, width: 220, sortable: false, render: r => r.rows ? formatRupiah(r.total) : "-"},
         {key: "_aksi", label: "Aksi", center: true, width: 88, sortable: false,
             render: r => rowActions([{label: `${r.rows ? "Ganti" : "Upload"} ${j.label} ${r.bulan}`, icon: r.rows ? "refresh" : "upload"}]),
             mount: (td, r) => bindRowActions(td, [{onClick: () => pick(r.bulan)}])},
     ].filter(Boolean)});
-    content.append(card({title: "Upload per Bulan", desc: jenis === "karyawan" ? "Pilih Ganti untuk menimpa bulan yang sudah ada. Satu baris tidak valid menolak seluruh upload." : "Tiap bulan diunggah terpisah. Pilih Ganti untuk menimpa bulan yang sudah ada.", body: months}));
+    content.append(card({title: "Upload per Bulan", body: months}));
     async function loadMonths() {
         months.setLoading();
         try { months.setRows((await summaryRows()).map(m => ({bulan: m.bulan, rows: m[`${j.prefix}_rows`], total: m[`${j.prefix}_total`]}))); }

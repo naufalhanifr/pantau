@@ -50,10 +50,10 @@ async function suratBuat(body, jenis, st) {
         {key: "tanggal", label: "Tanggal Pemeriksaan", width: 200, render: r => formatDate(r.tanggal)},
         jenis === "riktor" && {key: "jam_mulai", label: "Waktu", width: 130, render: r => waktuText(r)},
         {key: "kode_bu", label: "Kode BU", width: 110},
-        {key: "nama_bu", label: "Nama BU", strong: true},
+        {key: "nama_bu", label: "Nama BU"},
         {key: "surat", label: "Status Surat", width: 250, sortable: false, render: r => r.surat ? html`<span class="p-badge p-badge-success" title="${r.surat.nomor}">Sudah dibuat · ${r.surat.nomor}</span>` : html`<span class="p-badge">Belum dibuat</span>`},
     ].filter(Boolean), emptyTitle: `Belum ada ${S.sumber} pada rentang ini`, emptyDesc: `Jadwalkan dulu lewat Aktivitas → ${S.sumber} → Tambah aktivitas, atau ubah rentang bulan.`});
-    const kandidat = card({title: `Aktivitas ${S.sumber}`, desc: "Pilih aktivitas yang akan dibuatkan surat. Aktivitas yang suratnya masih aktif tidak dapat dipilih lagi.", body: table});
+    const kandidat = card({title: `Aktivitas ${S.sumber}`, body: table});
 
     const tglSurat = textField("Tanggal Surat", st.tanggal || todayWib(), {type: "date"});
     const batas = textField("Batas Kirim Dokumen", st.batas || "", {type: "date"});
@@ -75,7 +75,7 @@ async function suratBuat(body, jenis, st) {
     const errLine = Object.assign(document.createElement("p"), {className: "p-error-text p-pre", role: "alert"});
     const buat = button("Buat surat", {onClick: () => submit()});
     prevFoot.append(errLine, buat);
-    const preview = card({title: "Pratinjau Nomor Surat", desc: "Nomor urut dapat diubah per baris. Nomor lengkap mengikuti bulan Tanggal surat.", body: [prevBody, prevFoot]});
+    const preview = card({title: "Pratinjau Nomor Surat", body: [prevBody, prevFoot]});
     body.replaceChildren(kandidat, nomorCard, preview);
 
     const selected = () => rows.filter(r => picked.has(r.aktivitas_id)).sort((a, b) => (a.tanggal + (a.jam_mulai || "")).localeCompare(b.tanggal + (b.jam_mulai || "")) || a.aktivitas_id - b.aktivitas_id);
@@ -84,7 +84,7 @@ async function suratBuat(body, jenis, st) {
         $("span", buat).textContent = `Buat surat (${sel.length})`;
         buat.disabled = !sel.length;
         if (!sel.length) { prevBody.replaceChildren(emptyState({title: "Belum ada aktivitas dipilih", desc: "Centang aktivitas di tabel di atas."})); return; }
-        prevBody.innerHTML = html`<div class="p-table-wrap"><table class="p-table"><colgroup><col style="width:64px"><col><col style="width:240px"><col style="width:200px"></colgroup><thead><tr><th scope="col">No</th><th scope="col">Nama BU</th><th scope="col">Nomor Urut</th><th scope="col">Nomor Lengkap</th></tr></thead><tbody>${sel.map((r, i) => html`<tr><td>${i + 1}</td><td class="is-strong">${r.nama_bu}<span class="p-hint" style="display:block;font-weight:400">${formatDate(r.tanggal)}</span></td><td><div class="p-field${errors[r.aktivitas_id] ? " p-field-error" : ""}"><div class="p-control"><input type="number" min="1" step="1" inputmode="numeric" data-nomor="${r.aktivitas_id}" aria-label="Nomor urut ${r.nama_bu}" value="${nomor.get(r.aktivitas_id) || ""}" placeholder="Isi nomor urut"></div>${errors[r.aktivitas_id] ? html`<p class="p-hint" role="alert">${errors[r.aktivitas_id]}</p>` : ""}</div></td><td data-lengkap="${r.aktivitas_id}">${nomorLengkap(nomor.get(r.aktivitas_id), tgl)}</td></tr>`)}</tbody></table></div>`;
+        prevBody.innerHTML = html`<div class="p-table-wrap"><table class="p-table"><colgroup><col style="width:64px"><col><col style="width:240px"><col style="width:200px"></colgroup><thead><tr><th scope="col">No</th><th scope="col">Nama BU</th><th scope="col">Nomor Urut</th><th scope="col">Nomor Lengkap</th></tr></thead><tbody>${sel.map((r, i) => html`<tr><td>${i + 1}</td><td>${r.nama_bu}<span class="p-hint" style="display:block;font-weight:400">${formatDate(r.tanggal)}</span></td><td><div class="p-field${errors[r.aktivitas_id] ? " p-field-error" : ""}"><div class="p-control"><input type="number" min="1" step="1" inputmode="numeric" data-nomor="${r.aktivitas_id}" aria-label="Nomor urut ${r.nama_bu}" value="${nomor.get(r.aktivitas_id) || ""}" placeholder="Isi nomor urut"></div>${errors[r.aktivitas_id] ? html`<p class="p-hint" role="alert">${errors[r.aktivitas_id]}</p>` : ""}</div></td><td data-lengkap="${r.aktivitas_id}">${nomorLengkap(nomor.get(r.aktivitas_id), tgl)}</td></tr>`)}</tbody></table></div>`;
     }
     prevBody.addEventListener("input", e => {
         const id = Number(e.target.dataset.nomor); if (!id) return;
@@ -108,11 +108,12 @@ async function suratBuat(body, jenis, st) {
         all.disabled = !free.length;
     };
 
+    const get = latestRequest();
     async function load() {
         table.setLoading();
         const [dari, sampai] = monthRange(st.from, st.to);
-        try { rows = (await api("/api/surat/kandidat", {query: {jenis, dari, sampai}})).rows; }
-        catch (e) { table.setError(e); return; }
+        try { rows = (await get("/api/surat/kandidat", {query: {jenis, dari, sampai}})).rows; }
+        catch (e) { if (!isAbort(e)) table.setError(e); return; }
         [...picked].forEach(id => { if (!rows.some(r => r.aktivitas_id === id && !r.surat)) picked.delete(id); });
         table.setRows(rows); syncAll(); drawPreview();
     }
@@ -167,7 +168,7 @@ async function suratRiwayat(body, jenis, st) {
             render: r => html`<input type="checkbox" class="p-check-input" data-id="${r.id}" aria-label="Pilih surat ${r.nomor}"${r.status !== "aktif" ? raw(" disabled") : ""}${picked.has(r.id) ? raw(" checked") : ""}>`},
         {key: "dibuat_at", label: "Tanggal Dibuat", width: 180, render: r => formatDate(String(r.dibuat_at).slice(0, 10))},
         {key: "nomor", label: "Nomor", width: 140},
-        {key: "nama_bu", label: "BU", strong: true, render: r => html`<span class="p-truncate" title="${r.kode_bu} · ${r.nama_bu}">${r.nama_bu}</span>`},
+        {key: "nama_bu", label: "BU", render: r => html`<span class="p-truncate" title="${r.kode_bu} · ${r.nama_bu}">${r.nama_bu}</span>`},
         {key: "tanggal_pemeriksaan", label: "Tanggal Pemeriksaan", width: 180, render: r => formatDate(r.tanggal_pemeriksaan)},
         {key: "dibuat_oleh", label: "Dibuat oleh", width: 150},
         {key: "status", label: "Status", width: 130, render: r => r.status === "aktif" ? statusBadge("Aktif", "success") : html`<span class="p-badge p-badge-error" title="Dibatalkan ${r.dibatalkan_oleh || ""} ${r.dibatalkan_at ? formatDateTime(r.dibatalkan_at) : ""}">Dibatalkan</span>`},
@@ -177,7 +178,7 @@ async function suratRiwayat(body, jenis, st) {
     ], emptyTitle: "Belum ada surat pada rentang ini", emptyDesc: "Riwayat memakai tanggal surat dibuat."});
     const unduh = button("Unduh terpilih (.zip)", {kind: "secondary", iconName: "download", onClick: () => suratDownload("/api/surat/unduh", {method: "POST", body: {ids: [...picked]}}, "Surat terpilih.zip")});
     const search = searchField({placeholder: "Cari nomor surat atau nama BU", onInput: v => { q = v.toLowerCase(); draw(); }});
-    body.append(card({title: `Riwayat Surat ${S.title}`, desc: "Surat yang dibuat pada rentang bulan terpilih. Centang beberapa surat aktif untuk mengunduh sekaligus.", toolbar: toolbar([search], [unduh]), body: table}));
+    body.append(card({title: `Riwayat Surat ${S.title}`, toolbar: toolbar([search], [unduh]), body: table}));
     const draw = () => {
         table.setRows(rows.filter(r => !q || r.nomor.toLowerCase().includes(q) || String(r.nama_bu).toLowerCase().includes(q) || String(r.kode_bu).includes(q)));
         const all = $("[data-all]", table), free = rows.filter(r => r.status === "aktif");
@@ -192,11 +193,12 @@ async function suratRiwayat(body, jenis, st) {
         else return;
         draw();
     });
+    const get = latestRequest();
     async function load() {
         table.setLoading();
         const [dari, sampai] = monthRange(st.from, st.to);
-        try { rows = (await api("/api/surat/riwayat", {query: {jenis, dari, sampai}})).rows; }
-        catch (e) { table.setError(e); return; }
+        try { rows = (await get("/api/surat/riwayat", {query: {jenis, dari, sampai}})).rows; }
+        catch (e) { if (!isAbort(e)) table.setError(e); return; }
         [...picked].forEach(id => { if (!rows.some(r => r.id === id && r.status === "aktif")) picked.delete(id); });
         draw();
     }

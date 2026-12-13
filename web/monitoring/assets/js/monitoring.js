@@ -1,7 +1,7 @@
 // Alih Segmen → Monitoring. Pegawai: tab PPU BU dan PPU PN sesuai hak Lihat. Akun BU/SKPD/Satker: tanpa tab, hanya data sendiri.
 const BU_COLUMNS = [
     {key: "kode_bu", label: "Kode BU", width: 120},
-    {key: "nama_bu", label: "Nama Badan Usaha", strong: true},
+    {key: "nama_bu", label: "Nama Badan Usaha"},
     {key: "tagihan", label: "Tagihan", num: true, width: 170, render: r => formatRupiah(r.tagihan)},
     {key: "bayar", label: "Pembayaran", num: true, width: 170, render: r => formatRupiah(r.bayar)},
     {key: "sisa", label: "Sisa Tagihan", num: true, width: 170, render: r => formatRupiah(r.sisa)},
@@ -62,17 +62,17 @@ async function monitoringBu(head, body, keepChart) {
     let topBayar, topSisa, perBulan;
     if (isBu) {
         perBulan = dataTable({pageSize: 12, sizes: [12], pagination: false, sort: "month", dir: "asc", columns: [
-            {key: "month", label: "Bulan", strong: true, render: r => `${r.bulan} ${App.year}`},
+            {key: "month", label: "Bulan", render: r => `${r.bulan} ${App.year}`},
             {key: "tagihan", label: "Tagihan", num: true, width: 200, render: r => formatRupiah(r.tagihan)},
             {key: "bayar", label: "Pembayaran", num: true, width: 200, render: r => formatRupiah(r.bayar)},
             {key: "sisa", label: "Sisa Tagihan", num: true, width: 200, render: r => formatRupiah(r.sisa)},
         ], emptyTitle: "Belum ada data pada periode ini"});
-        body.append(card({title: "Tagihan dan Pembayaran per Bulan", desc: "Rincian untuk BU ini saja.", body: perBulan}));
+        body.append(card({title: "Tagihan dan Pembayaran per Bulan", body: perBulan}));
     } else {
         topBayar = dataTable({columns: BU_COLUMNS, pageSize: 5, sizes: [5], sort: "bayar", emptyTitle: "Belum ada data pada periode ini"});
         topSisa = dataTable({columns: BU_COLUMNS, pageSize: 5, sizes: [5], sort: "sisa", emptyTitle: "Belum ada data pada periode ini"});
-        body.append(card({title: "Badan Usaha Pembayaran Tertinggi", desc: "10 badan usaha dengan pembayaran terbesar pada periode terpilih. 5 baris per halaman.", body: topBayar}),
-            card({title: "Badan Usaha Tagihan Tertinggi", desc: "10 badan usaha dengan sisa tagihan terbesar pada periode terpilih. 5 baris per halaman.", body: topSisa}));
+        body.append(card({title: "Badan Usaha Pembayaran Tertinggi", body: topBayar}),
+            card({title: "Badan Usaha Tagihan Tertinggi", body: topSisa}));
     }
     const draw = () => {
         Period.set("bu", from, to);
@@ -133,12 +133,12 @@ async function monitoringPn(head, body) {
             const sat = Session.user.scope?.satker || satkers[0]?.satker || "";
             setHeadDesc(head, `Tunggakan peserta PPU PN di ${sat}. Posisi ${to} ${App.year}.`);
             const t = dataTable({pageSize: 10, sizes: [10], pagination: false, sort: "urut", dir: "asc", columns: [
-                {key: "urut", label: "Lama Menunggak", strong: true, render: r => r.label},
+                {key: "urut", label: "Lama Menunggak", render: r => r.label},
                 {key: "peserta", label: "Peserta", num: true, width: 200, render: r => formatNumber(r.peserta)},
                 {key: "tunggakan", label: "Total Tagihan", num: true, width: 220, render: r => formatRupiah(r.tunggakan)},
             ]});
             const m = metricCards([{icon: "user-alert", label: "Peserta Menunggak"}, {icon: "calendar", tone: "brand", label: "Rata-rata Bulan Menunggak"}, {icon: "wallet", label: "Total Tagihan"}]);
-            holder.append(m, card({title: "Sebaran Lama Menunggak", desc: "Peserta menurut lama menunggak di Satker ini.", body: t}));
+            holder.append(m, card({title: "Sebaran Lama Menunggak", body: t}));
             t.setLoading();
             try {
                 const r = await api("/api/ppu-pn/sebaran", {query: {tahun: App.year, bulan: to}});
@@ -148,7 +148,7 @@ async function monitoringPn(head, body) {
             return;
         }
         const cols = [
-            {key: "satker", label: "Satker", strong: true},
+            {key: "satker", label: "Satker"},
             jenis !== "skpd" && {key: "skpd", label: "SKPD", width: 260},
             {key: "peserta", label: "Peserta", num: true, width: 140, render: r => formatNumber(r.peserta)},
             {key: "tunggakan", label: "Total Tagihan", num: true, width: 200, render: r => formatRupiah(r.tunggakan)},
@@ -160,13 +160,13 @@ async function monitoringPn(head, body) {
                 {icon: "building", label: "Total Satker", value: formatNumber(satkers.length), note: `Posisi ${to} ${App.year}`},
                 {icon: "users", tone: "brand", label: "Total Peserta", value: formatNumber(peserta), note: "Peserta dan keluarga"},
                 {icon: "wallet", label: "Total Tagihan", value: formatRupiah(total), note: `Tunggakan, ${pos}`},
-            ]), card({title: "Tunggakan per Satker", desc: "Semua Satker di SKPD ini.", body: t}));
+            ]), card({title: "Tunggakan per Satker", body: t}));
             t.setRows(satkers);
             return;
         }
         setHeadDesc(head, "Pemantauan tunggakan iuran PPU PN KC Bekasi. Posisi bulan terakhir pada rentang yang dipilih.");
         const topSkpd = dataTable({pageSize: 5, sizes: [5], sort: "tunggakan", columns: [
-            {key: "skpd", label: "SKPD", strong: true},
+            {key: "skpd", label: "SKPD"},
             {key: "satker", label: "Jumlah Satker", num: true, width: 160, render: r => formatNumber(r.satker)},
             {key: "peserta", label: "Peserta", num: true, width: 140, render: r => formatNumber(r.peserta)},
             {key: "tunggakan", label: "Total Tagihan", num: true, width: 200, render: r => formatRupiah(r.tunggakan)},
@@ -176,8 +176,8 @@ async function monitoringPn(head, body) {
             {icon: "building", label: "Total SKPD", value: formatNumber(skpd.length), note: `Posisi ${to} ${App.year}`},
             {icon: "users", tone: "brand", label: "Total Peserta", value: formatNumber(peserta), note: "Peserta dan keluarga"},
             {icon: "wallet", label: "Total Tagihan", value: formatRupiah(total), note: `Tunggakan, ${pos}`},
-        ]), card({title: "SKPD Tunggakan Tertinggi", desc: "10 SKPD dengan tunggakan terbesar. 5 baris per halaman.", body: topSkpd}),
-        card({title: "Satker Tunggakan Tertinggi", desc: "10 Satker dengan tunggakan terbesar. 5 baris per halaman.", body: topSatker}));
+        ]), card({title: "SKPD Tunggakan Tertinggi", body: topSkpd}),
+        card({title: "Satker Tunggakan Tertinggi", body: topSatker}));
         topSkpd.setRows([...skpd].sort((a, b) => b.tunggakan - a.tunggakan).slice(0, 10));
         topSatker.setRows([...satkers].sort((a, b) => b.tunggakan - a.tunggakan).slice(0, 10));
     };

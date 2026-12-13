@@ -151,12 +151,11 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .p-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
 .p-toolbar + * .p-table thead th { border-top: 1px solid var(--pantau-border-default); }
 .p-table th { height: 44px; padding: 0 16px; border-bottom: 1px solid var(--pantau-border-default); background: var(--pantau-bg-secondary); color: var(--pantau-text-tertiary); font-weight: 500; text-align: left; white-space: nowrap; }
-.p-table td { height: 52px; padding: 0 16px; border-bottom: 1px solid var(--pantau-border-default); color: var(--pantau-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p-table td { height: 52px; padding: 0 16px; border-bottom: 1px solid var(--pantau-border-default); color: var(--pantau-text-primary); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .p-table tbody tr:last-child td { border-bottom: 0; }
 .p-table tbody tr:hover td { background: var(--pantau-bg-hover); }
 .p-table .is-num { text-align: right; font-variant-numeric: tabular-nums; }
 .p-table .is-center { text-align: center; }
-.p-table .is-strong { color: var(--pantau-text-primary); font-weight: 500; }
 .p-table .is-sticky { position: sticky; left: 0; z-index: 1; background: var(--pantau-bg-primary); }
 .p-sort { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: inherit; font-weight: inherit; white-space: nowrap; }
 .p-sort:hover, .p-sort[aria-sort] { color: var(--pantau-text-primary); }
@@ -251,3 +250,28 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .p-dl-grid dt { color: var(--pantau-text-secondary); font-size: var(--pantau-font-size-text-xs); line-height: var(--pantau-line-height-text-xs); }
 .p-dl-grid dd { margin: 4px 0 0; color: var(--pantau-text-primary); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .p-dl-row dd { margin: 4px 0 0; color: var(--pantau-text-primary); font-weight: 500; }
+
+/* ---------- Gerak ----------
+   Hanya transition (opacity, transform, warna) 120-200ms ease-out; tanpa keyframes yang mengulang, jadi klik cepat bolak-balik
+   membalik arah dari posisi sekarang, tidak menumpuk atau patah. Tinggi/lebar elemen besar tidak dianimasikan. */
+.p-btn, .p-icon-btn, .p-modal-close, .p-tab, .p-page, .p-sort, .p-user, .p-menu-item, .p-check-input { transition: background-color .15s ease-out, border-color .15s ease-out, color .15s ease-out, transform .12s ease-out; }
+.p-btn:active:not(:disabled), .p-icon-btn:active, .p-modal-close:active, .p-page:active:not(:disabled) { transform: scale(.96); }
+.p-control { transition: border-color .15s ease-out, box-shadow .15s ease-out; }
+.p-table td { transition: background-color .12s ease-out; }
+/* Data baru dimuat: baris lama tetap tampil (redup, tak bisa diklik) sampai data baru datang; tanpa kilat skeleton. */
+.p-table tbody { transition: opacity .15s ease-out; }
+.is-loading > .p-table-wrap .p-table tbody { opacity: .5; pointer-events: none; }
+.p-modal { opacity: 1; transform: none; transition: opacity .16s ease-out, transform .16s ease-out; }
+.p-modal::backdrop { opacity: 1; transition: opacity .16s ease-out; }
+.p-modal.is-closing { opacity: 0; transform: scale(.97); pointer-events: none; }
+.p-modal.is-closing::backdrop { opacity: 0; }
+.p-menu { opacity: 1; transform: none; transition: opacity .12s ease-out, transform .12s ease-out; }
+.p-menu.is-closing { opacity: 0; transform: translateY(-4px); pointer-events: none; }
+@starting-style {
+  .p-modal[open] { opacity: 0; transform: scale(.97); }
+  .p-modal[open]::backdrop { opacity: 0; }
+  .p-menu { opacity: 0; transform: translateY(-4px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}

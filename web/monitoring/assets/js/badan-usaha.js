@@ -12,7 +12,7 @@ async function renderBadanUsaha(content, params) {
             mount: (td, r) => bindRowActions(td, [{label: "Lihat detail", onClick: () => openBusinessDetail(r, rows, from, to)}])},
     ]});
     table.setLoading();
-    content.append(head, card({title: "Daftar Badan Usaha", desc: "Urut kode BU. Tekan Detail untuk riwayat per periode.", right: search, body: table}));
+    content.append(head, card({title: "Daftar Badan Usaha", right: search, body: table}));
     let all;
     try { all = await BuData.load(); } catch (e) { table.setError(e); return; }
     const months = BuData.months(all);
@@ -40,7 +40,7 @@ function openBusinessDetail(bu, _rows, from, to) {
         {icon: "hourglass", tone: "warning", label: "Sisa Tagihan", value: formatRupiah(bu.sisa), note},
     ]));
     const t = dataTable({pagination: false, pageSize: 12, sizes: [12], sort: "month", dir: "asc", columns: [
-        {key: "month", label: "Periode", strong: true, render: r => `${r.bulan} ${App.year}`},
+        {key: "month", label: "Periode", render: r => `${r.bulan} ${App.year}`},
         {key: "tagihan", label: "Tagihan", num: true, width: 170, render: r => formatRupiah(r.tagihan)},
         {key: "bayar", label: "Pembayaran", num: true, width: 170, render: r => formatRupiah(r.bayar)},
         {key: "sisa", label: "Sisa Tagihan", num: true, width: 170, render: r => formatRupiah(r.sisa)},

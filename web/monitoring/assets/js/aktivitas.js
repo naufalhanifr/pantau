@@ -19,7 +19,7 @@ function renderAktivitas(jenis) {
     return (content, params) => {
         const A = AKT[jenis];
         let bulan = AktState.bulan[App.year] || aktBulanDefault(), q = params.q || "";
-        const bulanSel = selectField({label: "Bulan", options: MONTHS.map(m => ({value: m, label: `${m} ${App.year}`})), value: bulan, onChange: v => { bulan = AktState.bulan[App.year] = v; table.reload(); }});
+        const bulanSel = selectField({label: "Bulan", options: MONTHS, value: bulan, onChange: v => { bulan = AktState.bulan[App.year] = v; table.reload(); }});
         const head = pageHead(A.title, A.desc, [
             bulanSel,
             Session.user.jenis === "superadmin" && button("Catatan perubahan", {kind: "secondary", iconName: "history", onClick: () => aktLogModal()}),
@@ -36,7 +36,7 @@ function renderAktivitas(jenis) {
         const lihat = r => [{label: "Lihat rincian", icon: "eye", onClick: () => aktRincianModal(jenis, r, reload)}];
         const base = [
             {key: "kode_bu", label: "Kode BU", width: 110},
-            {key: "nama_bu", label: "Nama BU", strong: true},
+            {key: "nama_bu", label: "Nama BU"},
             {key: "kategori", label: "Kategori", width: 120, sortable: false, render: r => kategoriBadges(r.kategori)},
         ];
         const cols = grouped ? [...base,
@@ -55,11 +55,11 @@ function renderAktivitas(jenis) {
         ];
         const table = dataTable({columns: cols, sort: "tanggal", dir: "desc", lazy: true,
             emptyTitle: `Belum ada ${A.title} di bulan ini`, emptyDesc: "Pilih bulan lain atau ubah kata kunci.",
-            fetch: ({page, size, sort, dir}) => api("/api/aktivitas", {query: {jenis, tahun: App.year, bulan, q, kategori, sort, dir, page, size}})});
+            fetch: ({page, size, sort, dir, signal}) => api("/api/aktivitas", {signal, query: {jenis, tahun: App.year, bulan, q, kategori, sort, dir, page, size}})});
         const search = searchField({placeholder: "Cari nama BU atau Kode BU", value: q, onInput: v => { q = v; table.reload(); }});
         let kategori = "";
         const katSel = selectField({label: "Kategori", options: ["L2", "L3", "Lainnya"], placeholder: "Semua kategori", onChange: v => { kategori = v; table.reload(); }});
-        content.append(head, card({title: `Daftar ${A.title}`, desc: grouped ? "Satu baris per BU. Pilih Lihat untuk rincian, ubah, atau hapus." : "Terbaru di atas.", toolbar: toolbar([search, katSel]), body: table}));
+        content.append(head, card({title: `Daftar ${A.title}`, toolbar: toolbar([search, katSel]), body: table}));
         table.reload();
     };
 }

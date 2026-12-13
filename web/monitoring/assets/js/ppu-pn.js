@@ -32,14 +32,14 @@ function renderSkpd(content, params) {
         const rows = PnData.skpdRows(data);
         if (!table) {
             table = dataTable({pageSize: 10, sort: "tunggakan", columns: [
-                {key: "skpd", label: "SKPD", strong: true, width: 200},
+                {key: "skpd", label: "SKPD", width: 200},
                 {key: "daftar_satker", label: "Satker"},
                 {key: "satker", label: "Jumlah Satker", num: true, width: 150, render: r => formatNumber(r.satker)},
                 {key: "peserta", label: "Jumlah Peserta", num: true, width: 160, render: r => formatNumber(r.peserta)},
                 {key: "tunggakan", label: "Total Tunggakan", num: true, width: 190, render: r => formatRupiah(r.tunggakan)},
                 {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false, render: () => rowActions([{label: "Lihat detail", icon: "eye"}]), mount: (td, r) => bindRowActions(td, [{label: "Lihat detail", onClick: () => pnDetail(table.bulan, r.skpd, "")}])},
             ]});
-            holder.append(card({title: "Daftar SKPD", desc: "Tekan ikon Lihat untuk rincian per jenis peserta dan Satker.", right: pnSearchBox("Cari nama SKPD", q, v => { q = v; table.draw(); }), body: table}));
+            holder.append(card({title: "Daftar SKPD", right: pnSearchBox("Cari nama SKPD", q, v => { q = v; table.draw(); }), body: table}));
         }
         table.bulan = bulan;
         table.draw = () => table.setRows(rows.filter(r => !q || r.skpd.toLowerCase().includes(q)));
@@ -53,12 +53,12 @@ function renderSatker(content, params) {
         const rows = (data.rows || []).map(r => ({...r, peserta: Number(r.peserta) || 0, tunggakan: Number(r.tunggakan) || 0}));
         if (!table) {
             table = dataTable({pageSize: 10, sort: "tunggakan", columns: [
-                {key: "satker", label: "Satker", strong: true},
+                {key: "satker", label: "Satker"},
                 {key: "peserta", label: "Jumlah Peserta", num: true, width: 170, render: r => formatNumber(r.peserta)},
                 {key: "tunggakan", label: "Total Tunggakan", num: true, width: 200, render: r => formatRupiah(r.tunggakan)},
                 {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false, render: () => rowActions([{label: "Lihat detail", icon: "eye"}]), mount: (td, r) => bindRowActions(td, [{label: "Lihat detail", onClick: () => pnDetail(table.bulan, r.skpd, r.satker)}])},
             ]});
-            holder.append(card({title: "Daftar Satker", desc: "Tekan ikon Lihat untuk rincian per jenis peserta.", right: pnSearchBox("Cari nama Satker", q, v => { q = v; table.draw(); }), body: table}));
+            holder.append(card({title: "Daftar Satker", right: pnSearchBox("Cari nama Satker", q, v => { q = v; table.draw(); }), body: table}));
         }
         table.bulan = bulan;
         table.draw = () => table.setRows(rows.filter(r => !q || r.satker.toLowerCase().includes(q)));
@@ -76,7 +76,7 @@ function pnDetail(bulan, skpd, satker) {
     const metrics = document.createElement("div");
     metrics.append(metricCards([{icon: "users", tone: "brand", label: "Total Peserta"}, {icon: "wallet", label: "Total Tunggakan"}]));
     const jenis = dataTable({pagination: false, pageSize: 50, sizes: [50], sort: "tunggakan", columns: [
-        {key: "label", label: "Jenis Peserta", strong: true},
+        {key: "label", label: "Jenis Peserta"},
         {key: "peserta", label: "Peserta", num: true, width: 140, render: r => formatNumber(r.peserta)},
         {key: "tunggakan", label: "Tunggakan", num: true, width: 200, render: r => formatRupiah(r.tunggakan)},
     ]});
@@ -85,7 +85,7 @@ function pnDetail(bulan, skpd, satker) {
     let satkerTable;
     if (!satker) {
         satkerTable = dataTable({pagination: false, pageSize: 500, sizes: [500], sort: "tunggakan", columns: [
-            {key: "satker", label: "Satker", strong: true, render: r => App.allowed("ppu-pn/satker") ? html`<a class="p-link" href="#/ppu-pn/satker?skpd=${encodeURIComponent(r.skpd)}&satker=${encodeURIComponent(r.satker)}">${r.satker}</a>` : r.satker},
+            {key: "satker", label: "Satker", render: r => App.allowed("ppu-pn/satker") ? html`<a class="p-link" href="#/ppu-pn/satker?skpd=${encodeURIComponent(r.skpd)}&satker=${encodeURIComponent(r.satker)}">${r.satker}</a>` : r.satker},
             {key: "peserta", label: "Peserta", num: true, width: 140, render: r => formatNumber(r.peserta)},
             {key: "tunggakan", label: "Tunggakan", num: true, width: 200, render: r => formatRupiah(r.tunggakan)},
         ]});
@@ -109,9 +109,9 @@ async function renderKaryawanPn(content, params) {
     const jenis = Session.user.jenis;
     const head = pageHead("Karyawan PPU PN", "Peserta dan keluarga PPU PN yang menunggak per bulan tagih.");
     const f = {bulan: params.bulan || "", q: params.q || "", skpd: params.skpd || "", satker: params.satker || "", status: ""};
-    const table = dataTable({pageSize: 10, sort: "", lazy: true, fetch: ({page, size, sort, dir}) => api("/api/ppu-pn/peserta", {method: "POST", body: {tahun: App.year, bulan: f.bulan, skpd: f.skpd, satker: f.satker, status: f.status, q: f.q, sort: sort || "", dir, page, size}}),
+    const table = dataTable({pageSize: 10, sort: "", lazy: true, fetch: ({page, size, sort, dir, signal}) => api("/api/ppu-pn/peserta", {signal, method: "POST", body: {tahun: App.year, bulan: f.bulan, skpd: f.skpd, satker: f.satker, status: f.status, q: f.q, sort: sort || "", dir, page, size}}),
         columns: [
-            {key: "nama_peserta", label: "Nama Peserta", strong: true, width: 170},
+            {key: "nama_peserta", label: "Nama Peserta", width: 170},
             {key: "status", label: "Status Peserta", width: 152},
             jenis !== "skpd" && jenis !== "satker" && {key: "skpd", label: "SKPD", width: 200},
             jenis !== "satker" && {key: "satker", label: "Satker"},
@@ -122,7 +122,7 @@ async function renderKaryawanPn(content, params) {
     const satkerField = jenis !== "satker" ? combobox({label: "Satker", value: f.satker, allLabel: "Semua Satker", placeholder: "Semua Satker", onChange: v => { f.satker = v; reload(); }}) : null;
     let satkerRows = [];
     const satkerOptions = () => satkerField?.setOptions([...new Set(satkerRows.filter(r => !f.skpd || r.skpd === f.skpd).map(r => r.satker))].sort().map(s => ({value: s, label: s})));
-    content.append(head, card({title: "Daftar Karyawan", desc: "Tekan ikon Lihat untuk riwayat tunggakan dan kontak peserta.", toolbar: toolbar([
+    content.append(head, card({title: "Daftar Karyawan", toolbar: toolbar([
         searchField({label: "Cari", placeholder: "Cari nama peserta atau keluarga", value: f.q, onInput: v => { f.q = v; reload(); }}),
         skpdField, satkerField,
         selectField({label: "Status Peserta", options: STATUS_PESERTA, placeholder: "Semua status", onChange: v => { f.status = v; reload(); }}),
@@ -153,7 +153,7 @@ function karyawanPnDetail(r) {
     const fill = p => { info.innerHTML = descGrid([["Status Peserta", p.status || "-"], ["SKPD", p.skpd || "-"], ["Satker", p.satker || "-"], ["No HP", p.nomor_hp || "-"], ["Email", p.email || "-"], ["No HP Mobile JKN", p.nohp_mobjkn || "-"], ["Email Mobile JKN", p.email_mobjkn || "-"]]); };
     fill(r);
     const t = dataTable({pagination: false, pageSize: 12, sizes: [12], columns: [
-        {key: "bulan", label: "Bulan", strong: true, sortable: false},
+        {key: "bulan", label: "Bulan", sortable: false},
         {key: "bulan_menunggak", label: "Bulan Menunggak", num: true, width: 172, sortable: false, render: h => formatNumber(h.bulan_menunggak)},
         {key: "saldo", label: "Tunggakan", num: true, width: 140, sortable: false, render: h => formatRupiah(h.saldo)},
     ], emptyTitle: "Belum ada riwayat"});

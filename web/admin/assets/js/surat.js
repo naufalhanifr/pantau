@@ -27,7 +27,7 @@ function renderSuratTemplate(jenis) {
             {key: "ket", label: "Keterangan", sortable: false},
             {key: "contoh", label: "Contoh Nilai", width: 260, sortable: false},
         ]});
-        content.append(info, card({title: "Daftar Isian", desc: "Tulis isian persis seperti di bawah pada file template. Sistem menggantinya saat surat dibuat.", body: isian}));
+        content.append(info, card({title: "Daftar Isian", body: isian}));
         const picker = Object.assign(document.createElement("input"), {type: "file", accept: ".docx", hidden: true});
         content.append(picker);
         picker.addEventListener("change", () => { const f = picker.files[0]; picker.value = ""; if (f) upload(f); });

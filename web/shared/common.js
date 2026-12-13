@@ -106,7 +106,7 @@ const Session = {
 };
 
 async function apiRaw(path, opts = {}) {
-    const {method = "GET", body, query, form, retried} = opts;
+    const {method = "GET", body, query, form, retried, signal} = opts;
     const authPath = /^\/api\/auth\/(login|refresh)\b/.test(path); // tidak pernah menunggu/mengulang: tanpa loop
     if (!authPath && Session.refreshing) await Session.refreshing.catch(() => {});
     const url = new URL(path, location.origin);
@@ -119,8 +119,9 @@ async function apiRaw(path, opts = {}) {
     if (form && [...form.values()].some(v => v instanceof Blob && v.size > maxMb * 2 ** 20)) throw Object.assign(new Error(tooBig), {status: 413});
     let response;
     try {
-        response = await fetch(url, {method, headers, body: form || (body !== undefined ? JSON.stringify(body) : undefined)});
-    } catch {
+        response = await fetch(url, {method, headers, signal, body: form || (body !== undefined ? JSON.stringify(body) : undefined)});
+    } catch (e) {
+        if (e?.name === "AbortError") throw e; // dibatalkan pemanggil: bukan galat jaringan
         throw Object.assign(new TypeError(PANTAU_ERROR_MESSAGES[0]), {status: 0});
     }
     if (response.status === 401 && sent && !authPath && !retried) {
@@ -143,6 +144,12 @@ async function api(path, opts) {
     const response = await apiRaw(path, opts);
     try { return await response.json(); } catch { throw new Error(PANTAU_UNREADABLE); }
 }
+// Satu permintaan terakhir saja: memanggil lagi membatalkan yang sebelumnya (AbortError, abaikan di catch), jadi respons basi tak menimpa yang baru.
+function latestRequest() {
+    let ctl;
+    return (path, opts) => { ctl?.abort(); ctl = new AbortController(); return api(path, {...opts, signal: ctl.signal}); };
+}
+const isAbort = e => e?.name === "AbortError";
 // Unduh file dari respons (template, surat): nama dari Content-Disposition.
 async function apiDownload(path, opts, fallbackName = "unduhan") {
     const response = await apiRaw(path, opts);
@@ -167,6 +174,7 @@ function toast(message, tone = "success") {
 }
 
 // openModal({title, size: sm|md|lg, body: html|Node, footer: [{label, kind, onClick, close}], onClose}) → {dialog, body, close}
+const MOTION_REDUCED = matchMedia("(prefers-reduced-motion: reduce)");
 function openModal({title, size = "sm", body = "", footer = [{label: "Tutup", kind: "secondary", close: true}], onClose} = {}) {
     const dialog = document.createElement("dialog");
     dialog.className = `p-modal${size !== "sm" ? " p-modal-" + size : ""}`;
@@ -174,7 +182,13 @@ function openModal({title, size = "sm", body = "", footer = [{label: "Tutup", ki
     dialog.innerHTML = html`<div class="p-modal-header"><h2 class="p-modal-title" id="${dialog.getAttribute("aria-labelledby")}">${title}</h2><button type="button" class="p-modal-close" aria-label="Tutup">${icon("close", "p-icon-24")}</button></div><div class="p-modal-body"></div>${footer.length ? raw('<div class="p-modal-footer"></div>') : ""}`;
     const bodyEl = $(".p-modal-body", dialog);
     if (body instanceof Node) bodyEl.append(body); else bodyEl.innerHTML = String(body);
-    const close = () => { if (dialog.open) dialog.close(); };
+    // Tutup dengan transisi (fade + skala); klik ganda atau Esc saat menutup tidak menumpuk.
+    const close = () => {
+        if (!dialog.open || dialog.classList.contains("is-closing")) return;
+        dialog.classList.add("is-closing");
+        setTimeout(() => dialog.open && dialog.close(), MOTION_REDUCED.matches ? 0 : 160);
+    };
+    dialog.addEventListener("cancel", e => { e.preventDefault(); close(); });
     footer.forEach(b => {
         const btn = document.createElement("button");
         btn.type = "button"; btn.className = `p-btn p-btn-${b.kind || "primary"}`; btn.textContent = b.label;
@@ -203,9 +217,17 @@ function confirmDialog({title, message, confirmText = "Lanjutkan", tone = "prima
 
 // Menu dropdown di bawah/atas pemicu. items: [{label, onClick, danger, selected}] atau node kustom.
 let openMenuEl = null;
-function closeMenu() { openMenuEl?._onClose?.(); openMenuEl?.remove(); openMenuEl?._trigger?.setAttribute("aria-expanded", "false"); openMenuEl = null; }
+// Menu tertutup memudar 120ms lalu dilepas; dibuka lagi sebelum itu (elemen sama) cukup membuang kelas is-closing.
+function closeMenu() {
+    const m = openMenuEl; openMenuEl = null;
+    if (!m) return;
+    m._onClose?.(); m._trigger?.setAttribute("aria-expanded", "false");
+    m.classList.add("is-closing");
+    setTimeout(() => { if (m.classList.contains("is-closing")) m.remove(); }, MOTION_REDUCED.matches ? 0 : 130);
+}
 function placeMenu(menu, trigger, matchWidth) {
     const r = trigger.getBoundingClientRect();
+    menu.classList.remove("is-closing");
     if (matchWidth) menu.style.minWidth = r.width + "px";
     (trigger.closest("dialog[open]") || document.body).append(menu); // di luar modal dialog semuanya inert
     const h = menu.offsetHeight, w = menu.offsetWidth;
@@ -504,11 +526,12 @@ function errorState(err, retry) {
 }
 
 // ---------- Tabel data: kolom No, sort per kolom, pagination 10/20/50/100, state memuat/kosong/gagal ----------
-// columns: [{key, label, num, center, strong, width (kolom tanpa width = fleksibel, min = lebar cadangan), sortable=true, render(row,i) → html}]
+// columns: [{key, label, num, center, width (kolom tanpa width = fleksibel, min = lebar cadangan), sortable=true, render(row,i) → html}]
 // Mode klien: setRows(rows). Mode server: fetch({page,size,sort,dir}) → {total, rows}.
 function dataTable({columns, pageSize = 10, sizes = [10, 20, 50, 100], fetch: fetcher, sort = null, dir = "desc", emptyTitle, emptyDesc, rowNo = true, pagination = true, lazy = false}) {
     const root = document.createElement("div");
     const state = {rows: [], total: 0, page: 1, size: pageSize, sort, dir, loading: true, error: null};
+    let shown = false, ctl = null; // shown: sudah pernah tampil isi (bukan skeleton); ctl: permintaan terakhir
     const cols = rowNo ? [{key: "_no", label: "No", width: 64, sortable: false}, ...columns] : columns;
     // Fixed layout squeezes auto columns to 0 on narrow screens; reserve 160px each so the wrap scrolls instead.
     const minW = cols.reduce((n, c) => n + (c.width || c.min || 160), 0);
@@ -522,16 +545,20 @@ function dataTable({columns, pageSize = 10, sizes = [10, 20, 50, 100], fetch: fe
     const cell = (c, row, i) => {
         const v = c.key === "_no" ? (state.page - 1) * state.size + i + 1 : c.render ? c.render(row, i) : row[c.key];
         const title = c.key !== "_no" && v != null && !(v instanceof RawHtml) && v !== "-" ? html` title="${v}"` : "";
-        return html`<td class="${[c.num && "is-num", c.center && "is-center", c.strong && "is-strong"].filter(Boolean).join(" ")}"${title}>${v ?? "-"}</td>`;
+        return html`<td class="${[c.num && "is-num", c.center && "is-center"].filter(Boolean).join(" ")}"${title}>${v ?? "-"}</td>`;
     };
-    function draw() {
+    function drawSort() {
         $$(".p-sort", root).forEach(b => {
             const on = b.dataset.key === state.sort;
             b.toggleAttribute("data-sort", on);
             b.closest("th").setAttribute("aria-sort", on ? (state.dir === "asc" ? "ascending" : "descending") : "none");
             b.querySelector("use").setAttribute("href", "/shared/icons.svg#i-" + (on ? (state.dir === "asc" ? "chevron-up" : "chevron-down") : "sort"));
         });
+    }
+    function draw() {
+        drawSort();
         const span = cols.length;
+        if (!state.loading) { shown = true; root.classList.remove("is-loading"); }
         if (state.loading) { tbody.innerHTML = Array.from({length: Math.min(state.size, 5)}, () => `<tr>${cols.map(() => '<td><span class="p-skeleton"></span></td>').join("")}</tr>`).join(""); tbody.parentElement.classList.remove("p-table-state"); }
         else if (state.error || !state.total) {
             tbody.innerHTML = `<tr class="p-table-state"><td colspan="${span}"></td></tr>`;
@@ -541,6 +568,9 @@ function dataTable({columns, pageSize = 10, sizes = [10, 20, 50, 100], fetch: fe
             tbody.innerHTML = rows.map((row, i) => `<tr>${cols.map(c => cell(c, row, i)).join("")}</tr>`).join("");
             rows.forEach((row, i) => columns.forEach((c, ci) => c.mount?.(tbody.rows[i].cells[ci + (rowNo ? 1 : 0)], row)));
         }
+        drawPager();
+    }
+    function drawPager() {
         if (!pag) return;
         const pages = Math.max(1, Math.ceil(state.total / state.size));
         const from = state.total ? (state.page - 1) * state.size + 1 : 0, to = Math.min(state.total, state.page * state.size);
@@ -551,24 +581,30 @@ function dataTable({columns, pageSize = 10, sizes = [10, 20, 50, 100], fetch: fe
         const sizeSel = $(".p-pagination-size select", pag);
         if (sizeSel) { enhanceSelect(sizeSel); if (sizeFocused) $(".p-pagination-size .p-select-trigger", pag).focus(); }
     }
+    function beginLoad() {
+        if (shown) root.classList.add("is-loading"); else { state.loading = true; draw(); }
+    }
     async function load() {
         if (!fetcher) return draw();
-        state.loading = true; state.error = null; draw();
+        // Permintaan lama dibatalkan; respons basi tak pernah menimpa yang baru. Isi lama tetap tampil (redup) sampai data baru datang.
+        ctl?.abort(); const mine = ctl = new AbortController();
+        beginLoad();
         try {
-            const r = await fetcher({page: state.page, size: state.size, sort: state.sort, dir: state.dir});
-            state.rows = r.rows || []; state.total = r.total ?? state.rows.length;
-        } catch (e) { state.error = e; state.rows = []; state.total = 0; }
+            const r = await fetcher({page: state.page, size: state.size, sort: state.sort, dir: state.dir, signal: mine.signal});
+            if (mine.signal.aborted) return;
+            state.rows = r.rows || []; state.total = r.total ?? state.rows.length; state.error = null;
+        } catch (e) { if (mine.signal.aborted || isAbort(e)) return; state.error = e; state.rows = []; state.total = 0; }
         state.loading = false; draw();
     }
     root.addEventListener("click", e => {
         const s = e.target.closest(".p-sort");
-        if (s) { state.dir = state.sort === s.dataset.key && state.dir === "desc" ? "asc" : "desc"; state.sort = s.dataset.key; state.page = 1; return load(); }
+        if (s) { state.dir = state.sort === s.dataset.key && state.dir === "desc" ? "asc" : "desc"; state.sort = s.dataset.key; state.page = 1; drawSort(); drawPager(); return load(); }
         const p = e.target.closest("[data-p]");
-        if (p && !p.disabled) { state.page = Number(p.dataset.p); load(); }
+        if (p && !p.disabled) { state.page = Number(p.dataset.p); drawPager(); load(); }
     });
-    root.addEventListener("change", e => { if (e.target.closest(".p-pagination-size")) { state.size = Number(e.target.value); state.page = 1; load(); } });
+    root.addEventListener("change", e => { if (e.target.closest(".p-pagination-size")) { state.size = Number(e.target.value); state.page = 1; drawPager(); load(); } });
     root.setRows = rows => { state.rows = rows || []; state.total = state.rows.length; state.loading = false; state.error = null; state.page = Math.min(state.page, Math.max(1, Math.ceil(state.total / state.size))); draw(); };
-    root.setLoading = () => { state.loading = true; draw(); };
+    root.setLoading = beginLoad;
     root.setError = err => { state.error = err; state.loading = false; state.total = 0; draw(); };
     root.reload = (resetPage = true) => { if (resetPage) state.page = 1; return load(); };
     root.state = state;
@@ -890,7 +926,7 @@ function periodFilter({months, from, to, onChange}) {
     wrap.className = "p-page-actions";
     const list = months?.length ? months : MONTHS;
     const a = selectField({label: "Dari Bulan", options: list, value: from});
-    const b = selectField({label: "s.d. Bulan", options: list, value: to});
+    const b = selectField({label: "Sampai Dengan", options: list, value: to});
     const sa = $("select", a), sb = $("select", b);
     const fire = which => {
         if (list.indexOf(sa.value) > list.indexOf(sb.value)) (which === "a" ? sb : sa).value = which === "a" ? sa.value : sb.value;

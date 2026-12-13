@@ -44,7 +44,7 @@ function renderWorkspace(content, jenis) {
     const status = document.createElement("div"); status.className = "a-status"; status.setAttribute("aria-live", "polite");
     const host = document.createElement("div"); host.className = "a-grid-tall";
     const body = document.createElement("div"); body.className = "a-section"; body.append(status, host);
-    content.append(card({title: `Data ${j.label}`, desc: "Pilih bulan, ubah sel, lalu simpan. Perubahan belum tersimpan sebelum Simpan ditekan.", toolbar: toolbar([search, monthField], [add, del, undo, saveBtn]), body}));
+    content.append(card({title: `Data ${j.label}`, toolbar: toolbar([search, monthField], [add, del, undo, saveBtn]), body}));
 
     const changedRow = (o, d) => fields.some(f => String(o[f] ?? "") !== String(d[f] ?? ""));
     function changes() {
@@ -144,7 +144,7 @@ function renderWorkspace(content, jenis) {
         let uploaded = [];
         try { uploaded = (await summaryRows()).filter(m => m[`${j.prefix}_rows`]).map(m => m.bulan); }
         catch (e) { toast(`Gagal memuat daftar bulan: ${e.message}`, "error"); }
-        $("select", monthField).innerHTML = uploaded.map(m => html`<option value="${m}">${m} ${App.year}</option>`).join("");
+        $("select", monthField).innerHTML = uploaded.map(m => html`<option value="${m}">${m}</option>`).join("");
         table = createSpreadsheet(host, columns, [], {index: "_id", rowFormatter: formatRow, placeholder: `Belum ada baris. Klik Tambah baris atau upload lewat menu Upload Excel.`});
         table.on("cellEdited", cell => cell.getRow().reformat());
         table.on("clipboardPasted", () => table.getRows().forEach(r => r.reformat()));
