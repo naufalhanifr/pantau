@@ -137,7 +137,7 @@ function rencanaTambah(bulan, done) {
         if (!kat) { state = "kosong"; cand = []; draw(); return; }
         if (kat !== "l3" && MONTHS.indexOf($("select", dariF).value) > MONTHS.indexOf($("select", sampaiF).value)) { setTimeout(() => sampaiF.error("Sampai Dengan tidak boleh sebelum Dari Bulan Tagih.")); state = "rentang"; cand = []; draw(); return; } // ditunda: error field dihapus oleh event change yang sama
         sampaiF.error(""); state = "memuat"; draw();
-        try { const rows = (await getCand("/api/rencana/kandidat", {query: {tahun: App.year, bulan, kategori: kat, dari: $("select", dariF).value, sampai: $("select", sampaiF).value}})).rows; if (my !== seq) return; cand = rows; state = "ok"; }
+        try { const rows = (await getCand("/api/rencana/kandidat", {query: {tahun: App.year, bulan, kategori: kat, ...(kat === "l3" ? {} : {dari: $("select", dariF).value, sampai: $("select", sampaiF).value})}})).rows; if (my !== seq) return; cand = rows; state = "ok"; }
         catch (e) { if (isAbort(e) || my !== seq) return; err = e; state = "error"; }
         const keep = new Set(cand.filter(r => !r.sudah).map(r => r.kode_bu));
         [...picked].forEach(k => { if (!keep.has(k)) picked.delete(k); });
