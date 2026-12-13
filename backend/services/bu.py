@@ -29,7 +29,7 @@ L3_COLUMNS = {
     "tanggal_terakhir_bayar": "Tanggal Terakhir Bayar", "sisa_piutang": "Sisa Piutang",
 }
 # Status Kepatuhan dan Kondisi Badan Usaha: dua kolom centang per grup di baris header kedua, "Dalam Pemantauan (√)" dst.
-# Centang = sel tidak kosong. (judul kolom, nilai disimpan)
+# Centang = sel berisi tanda apa pun selain kosong, "-", atau "0". (judul kolom, nilai disimpan)
 L3_STATUS_TICKS = (("Dalam Pemantauan", "Dalam Pemantauan"), ("Selesai", "Lunas"))
 L3_KONDISI_TICKS = (("Ditemukan", "Ditemukan"), ("Tidak Ditemukan", "Tidak Ditemukan"))
 # Judul kolom ini berakhiran tahun ("... 31 Desember 2025"), jadi dicocokkan dari awalannya.
@@ -201,7 +201,7 @@ def read_workbook(content: Any, level: str, tahun: int) -> tuple[list[dict[str, 
                 else:
                     for g, (label, group, field) in enumerate((("Status Kepatuhan", L3_STATUS_TICKS, "status_kepatuhan"),
                                                                ("Kondisi Badan Usaha", L3_KONDISI_TICKS, "kondisi_bu"))):
-                        ticked = [value for i, (_, value) in enumerate(group) if str(cell[f"tick{g}_{i}"] or "").strip()]
+                        ticked = [value for i, (_, value) in enumerate(group) if str(cell[f"tick{g}_{i}"] or "").strip() not in ("", "-", "0")]
                         if len(ticked) > 1:
                             errors.append(f"{label}: hanya boleh satu centang ({' dan '.join(title for title, _ in group)} sama-sama dicentang).")
                         row[field] = ticked[0] if len(ticked) == 1 else None

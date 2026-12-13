@@ -148,6 +148,9 @@ with TestClient(app) as client:
     assert both.status_code == 422 and "Sheet Desember 2026 baris 3 (Kode 00000001): Status Kepatuhan: hanya boleh satu centang" in both.json()["detail"], both.text
     both = l3([row3(dit="x", tdk="x")])
     assert both.status_code == 422 and "Kondisi Badan Usaha: hanya boleh satu centang" in both.json()["detail"], both.text
+    for blank in ("-", "0", 0, "   ", " - "):   # bukan centang: dianggap kosong
+        assert l3([row3(dp=blank, sel=blank, dit=blank, tdk=blank)]).status_code == 200, blank
+    assert l3([row3(dp="-", sel="√")]).status_code == 200   # "-" di satu kolom tidak membuat dua centang
     over = l3([row3(bayar=200)])
     assert over.status_code == 422 and "Nominal Piutang Terbayarkan tidak boleh melebihi" in over.json()["detail"], over.text
     beda = l3([row3(), row3(kode="00000002", nama="  ")])
