@@ -55,7 +55,7 @@ async function monitoringBu(head, body, keepChart) {
     const chartBox = Object.assign(document.createElement("div"), {className: "p-chart"});
     chartBox.append(chartCanvas);
     const chartBody = Object.assign(document.createElement("div"), {className: "p-card-body"});
-    chartBody.style.cssText = "display:flex;flex-direction:column;gap:16px";
+    chartBody.style.cssText = "display:flex;flex-direction:column;gap:8px";
     const chartCard = card({title: "Tren per Bulan", desc: "Tagihan, pembayaran, dan sisa tagihan. Pilih seri untuk menampilkan atau menyembunyikan.", body: chartBody});
     let chart;
     body.append(chartCard);
@@ -94,7 +94,7 @@ async function monitoringBu(head, body, keepChart) {
             chartBody.append(chartBox);
             chart = lineChart(chartCanvas, {labels: trend.map(t => MONTHS_SHORT[t.month - 1]), series});
             keepChart(chart);
-            chartBody.prepend(chartLegend(chart, series));
+            chartBody.append(chartLegend(chart, series));
         }
         if (isBu) perBulan.setRows(trend.filter(t => t.has));
         else {

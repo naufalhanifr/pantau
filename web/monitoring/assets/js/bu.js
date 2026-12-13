@@ -74,7 +74,7 @@ function renderBuMonitoring(content, params) {
                 canvas.setAttribute("role", "img"); canvas.setAttribute("aria-label", title);
                 const box = Object.assign(document.createElement("div"), {className: "p-chart"});
                 const cb = Object.assign(document.createElement("div"), {className: "p-card-body"});
-                cb.style.cssText = "display:flex;flex-direction:column;gap:16px";
+                cb.style.cssText = "display:flex;flex-direction:column;gap:8px";
                 const trend = d.trend || [];
                 if (!trend.length) cb.append(emptyState({title: "Belum ada data pada periode ini", desc: "Ubah rentang bulan di atas."}));
                 else { box.append(canvas); cb.append(box); }
@@ -83,7 +83,7 @@ function renderBuMonitoring(content, params) {
                 const data = series.map(s => ({...s, data: trend.map(r => r[s.key])}));
                 const c = lineChart(canvas, {labels: trend.map(r => r.bulan.slice(0, 3)), money, series: data});
                 charts.push(c);
-                cb.prepend(chartLegend(c, data));
+                cb.append(chartLegend(c, data));
             };
             body.append(grid);
             chart("Total BU per Bulan", [{label: "Total BU", key: "jumlah_bu", color: "--pantau-chart-tagihan"}], false);
