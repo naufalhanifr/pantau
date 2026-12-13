@@ -30,8 +30,8 @@ function renderBuUpload(content, jenis) {
             {key: "bulan", label: "Bulan", strong: true, sortable: false, render: r => `${r.bulan} ${App.year}`},
             {key: "n", label: "Jumlah BU", num: true, width: 160, sortable: false, render: r => r.n ? formatNumber(r.n) : "-"},
             {key: "_aksi", label: "Aksi", center: true, width: 88, sortable: false,
-                render: r => rowActions([{label: `${r.n ? "Ganti" : "Upload"} BU L2 ${r.bulan}`, icon: r.n ? "refresh" : "upload"}]),
-                mount: (td, r) => bindRowActions(td, [{onClick: () => pick(r.bulan)}])},
+                render: r => rowActions(monthActions(r)),
+                mount: (td, r) => bindRowActions(td, monthActions(r))},
         ]});
         content.append(card({title: "Upload per Bulan", desc: "Satu daftar per bulan. Pilih Ganti untuk menimpa. File boleh berisi beberapa bulan sekaligus.", body: months}));
     } else {
@@ -43,6 +43,22 @@ function renderBuUpload(content, jenis) {
         row.append(bulanSel, button("Pilih file", {iconName: "upload", onClick: () => pick($("select", bulanSel).value)}));
         sec.append(row, info);
         content.append(card({title: `Upload Daftar L3 ${App.year}`, desc: "Pilih bulan pencatatan, lalu pilih file. Isi file mengganti daftar L3 tahun ini.", body: sec}));
+    }
+    // Aksi per bulan: Upload/Ganti; Hapus hanya bila bulan berisi data dan akun punya hak Hapus BU L2.
+    function monthActions(r) {
+        return [{label: `${r.n ? "Ganti" : "Upload"} BU L2 ${r.bulan}`, icon: r.n ? "refresh" : "upload", onClick: () => pick(r.bulan)},
+            r.n && Session.can("bu_l2", "hapus") && {label: `Hapus BU L2 ${r.bulan}`, icon: "trash", danger: true, onClick: () => hapusBulan(r)}];
+    }
+    async function hapusBulan(r) {
+        const ok = await confirmDialog({title: `Hapus semua BU L2 ${r.bulan} ${App.year}?`, tone: "danger", confirmText: "Hapus",
+            message: `${formatNumber(r.n)} BU L2 bulan ${r.bulan} ${App.year} akan dihapus. Bulan lain tidak berubah.\nRiwayat aktivitas BU tetap tersimpan. Database dibackup otomatis sebelum dihapus; data bisa dipulihkan dari backup lewat admin server.`});
+        if (!ok) return;
+        try {
+            // shortcut: bentuk endpoint menunggu BE (vault 01 §A Hapus Data Bulan L2); sesuaikan path/respons setelah BE lapor.
+            const s = await api("/api/admin/bu-l2/bulan", {method: "DELETE", query: {tahun: App.year, bulan: r.bulan}});
+            toast(`BU L2 ${r.bulan} ${App.year} dihapus: ${formatNumber(s?.deleted ?? r.n)} baris.`);
+            loadCounts();
+        } catch (e) { toast(`Gagal menghapus: ${uploadError(e)}`, "error"); }
     }
     // Jumlah BU dari /api/admin/summary (L2: bu_l2_rows per bulan; L3: satu daftar per tahun).
     async function loadCounts() {
