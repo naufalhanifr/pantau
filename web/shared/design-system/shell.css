@@ -1,6 +1,6 @@
 /* Kerangka aplikasi: Sidebar 240 (Nav section, Nav item), Top bar 72, Content 24, Page head; halaman login. */
 .p-app { display: flex; min-height: 100vh; background: var(--pantau-bg-primary); }
-.p-sidebar { position: sticky; top: 0; flex: none; display: flex; flex-direction: column; gap: 4px; width: var(--pantau-sidebar-width); height: 100vh; padding: 0 12px 16px; overflow-y: auto; background: var(--pantau-bg-primary); border-right: 1px solid var(--pantau-border-default); }
+.p-sidebar { position: sticky; top: 0; flex: none; display: flex; flex-direction: column; gap: 4px; width: var(--pantau-sidebar-width); height: 100vh; padding: 0 12px 16px; overflow-y: auto; scroll-padding-block: 8px; background: var(--pantau-bg-primary); border-right: 1px solid var(--pantau-border-default); }
 /* Header logo setinggi Top bar; garis bawah selebar Sidebar, sejajar garis bawah Top bar (Figma: Header line). */
 .p-sidebar-brand { flex: none; display: flex; align-items: flex-start; height: var(--pantau-topbar-height); margin: 0 -12px; padding: 16px 24px 0; border-bottom: 1px solid var(--pantau-border-default); }
 .p-sidebar-brand img { display: block; width: 86px; height: 40px; }

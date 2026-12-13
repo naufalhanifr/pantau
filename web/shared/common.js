@@ -643,6 +643,9 @@ function dataTable({columns, pageSize = 10, sizes = [10, 20, 50, 100], fetch: fe
         if (p && !p.disabled) { lockHeight(); state.page = Number(p.dataset.p); drawPager(); load(); }
     });
     root.addEventListener("change", e => { if (e.target.closest(".p-pagination-size")) { unlockHeight(); anchor = pag ? {el: scroller(), top: pag.getBoundingClientRect().top} : null; state.size = Number(e.target.value); state.page = 1; drawPager(); load(); } });
+    // Cari/filter di luar tabel (toolbar kartu atau aksi kepala halaman) mengembalikan ke halaman 1; lihat pendengar global di bawah dataTable.
+    root.dataset.dt = "";
+    root.resetPage = () => { if (state.page === 1) return; state.page = 1; unlockHeight(); if (!fetcher) draw(); };
     root.setRows = rows => { unlockHeight(); state.rows = rows || []; state.total = state.rows.length; state.loading = false; state.error = null; state.page = Math.min(state.page, Math.max(1, Math.ceil(state.total / state.size))); draw(); };
     root.setLoading = beginLoad;
     root.setError = (err, again) => { retry = again || null; state.error = err; state.loading = false; state.total = 0; draw(); };
@@ -652,6 +655,14 @@ function dataTable({columns, pageSize = 10, sizes = [10, 20, 50, 100], fetch: fe
     if (fetcher && !lazy) load();
     return root;
 }
+// Mengubah kolom cari/filter di toolbar kartu yang sama, atau di aksi kepala halaman (mis. rentang bulan), mengembalikan tabelnya ke halaman 1.
+// Pendengar capture berjalan sebelum penangan kolom itu memuat ulang data. Isian di dalam tabel dan di dalam modal tidak dihitung.
+["input", "change"].forEach(type => document.addEventListener(type, e => {
+    const t = e.target;
+    if (!t?.closest || t.closest("dialog, [data-dt]")) return;
+    const scope = t.closest(".p-page-actions") ? $("#pContent") : t.closest(".p-card");
+    scope?.querySelectorAll("[data-dt]").forEach(el => { if (!el.closest("dialog")) el.resetPage?.(); });
+}, true));
 
 // Kartu berisi Card header (+ slot kanan) lalu isi.
 function card({title, desc, right, body, toolbar}) {
