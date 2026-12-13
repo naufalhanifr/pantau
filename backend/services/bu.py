@@ -403,7 +403,8 @@ def monitoring(conn: Any, params: dict[str, Any], show_l2: bool, show_l3: bool) 
             **cards,
             "total_aktivitas": conn.execute(count_in_period + f"(SELECT x.kode_bu FROM bu_l2 x WHERE {in_period})", p).fetchone()["n"],
             "trend": conn.execute(
-                f"SELECT x.bulan, COUNT(DISTINCT x.kode_bu) AS jumlah_bu, SUM(x.sisa_piutang)::bigint AS tunggakan FROM bu_l2 x WHERE {in_period} "
+                f"SELECT x.bulan, COUNT(DISTINCT x.kode_bu) AS jumlah_bu, SUM(x.sisa_piutang)::bigint AS tunggakan, "
+                f"SUM(x.jumlah_bayar)::bigint AS pembayaran FROM bu_l2 x WHERE {in_period} "
                 "GROUP BY x.bulan ORDER BY array_position(%(months)s::text[], x.bulan)", p).fetchall(),
             "top": top_sql(f"SELECT x.kode_bu, MIN(x.nama_bu) AS nama_bu, SUM(x.sisa_piutang)::bigint AS tunggakan FROM bu_l2 x WHERE {in_period} GROUP BY x.kode_bu"),
         }

@@ -394,7 +394,7 @@ with TestClient(app) as client:
     # Monitoring Badan Usaha.
     mon = client.get("/api/bu/monitoring?tahun=2026", headers=petugas).json()
     assert {k: mon["l2"][k] for k in ("jumlah_bu", "total_tunggakan", "total_aktivitas")} == {"jumlah_bu": 3, "total_tunggakan": 100, "total_aktivitas": 4}, mon["l2"]
-    assert mon["l2"]["trend"] == [{"bulan": "Januari", "jumlah_bu": 2, "tunggakan": 0}, {"bulan": "Desember", "jumlah_bu": 1, "tunggakan": 100}]
+    assert mon["l2"]["trend"] == [{"bulan": "Januari", "jumlah_bu": 2, "tunggakan": 0, "pembayaran": 5700}, {"bulan": "Desember", "jumlah_bu": 1, "tunggakan": 100, "pembayaran": 0}]
     assert [t["kode_bu"] for t in mon["l2"]["top"]][0] == "00000004"
     assert (mon["l3"]["jumlah_bu"], mon["l3"]["total_tunggakan"]) == (3, 12000) and mon["l3"]["top"][0]["kode_bu"] == "00000001"
     assert mon["l3"]["top"][0]["aktivitas_terakhir"] == {"jenis": "kantor", "tanggal": "2026-03-20"} and mon["l3"]["top"][1]["aktivitas_terakhir"]
