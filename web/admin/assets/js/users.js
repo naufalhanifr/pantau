@@ -47,7 +47,7 @@ function renderUsers(content) {
     const limit = isSuper ? null : me.batas_hak;
     let jenis = "", q = "";
 
-    content.append(pageHead("Kelola User", "Kelola akun pegawai dan akun luar (BU, SKPD, Satker).", canAdd ? [
+    content.append(pageHead("Kelola User", "Kelola akun pegawai dan akun luar (BU, SKPD, Satker). Akun luar tidak bisa masuk ke admin-pantau.", canAdd ? [
         button("Buat akun luar", {kind: "secondary", onClick: () => externalModal()}),
         button("Tambah akun internal", {onClick: () => internalModal()}),
     ] : []));

@@ -8,10 +8,10 @@ const JENIS = {
     ppu_pn: {label: "PPU PN", menu: "ppu_pn", prefix: "ppu", count: "Jumlah Peserta", total: "Total Tunggakan", fixed: true, direct: true},
 };
 const UPLOAD_DESC = {
-    tagihan: "Unggah data tagihan badan usaha per bulan atau banyak bulan sekaligus.",
-    pembayaran: "Unggah data pembayaran badan usaha per bulan atau banyak bulan sekaligus.",
-    karyawan: "Unggah data karyawan per bulan. Karyawan tidak punya upload banyak bulan sekaligus.",
-    ppu_pn: "Unggah file PPU PN dari sumbernya (sheet Gabungan), satu file per bulan. Isi file dicek dulu, baru disimpan.",
+    tagihan: "Unggah data tagihan badan usaha per bulan atau banyak bulan sekaligus. Pilih Ganti untuk menimpa bulan yang sudah ada.",
+    pembayaran: "Unggah data pembayaran badan usaha per bulan atau banyak bulan sekaligus. Pilih Ganti untuk menimpa bulan yang sudah ada.",
+    karyawan: "Unggah data karyawan per bulan. Karyawan tidak punya upload banyak bulan sekaligus. Pilih Ganti untuk menimpa bulan yang sudah ada. Satu baris tidak valid menolak seluruh upload.",
+    ppu_pn: "Unggah file PPU PN dari sumbernya (sheet Gabungan), satu file per bulan. Isi file dicek dulu, baru disimpan. Pilih Ganti untuk menimpa bulan yang sudah ada.",
 };
 const MAP_FIELDS = [["kode_bu", "Kode BU", true], ["nama_bu", "Nama BU", false], ["peserta", "Peserta", false], ["nominal", "Nominal", true]];
 const NUMERIC_FIELDS = ["peserta", "nominal", "bulan_menunggak", "nominal_tagihan", "jumlah_bayar"];

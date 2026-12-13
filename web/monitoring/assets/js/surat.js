@@ -44,7 +44,7 @@ async function suratBuat(body, jenis, st) {
     }
     const picked = new Set(), nomor = new Map();
     let rows = [];
-    const check = (r) => html`<input type="checkbox" class="p-check-input" data-id="${r.aktivitas_id}" aria-label="Pilih ${r.nama_bu} ${formatDate(r.tanggal)}"${r.surat ? raw(" disabled") : ""}${picked.has(r.aktivitas_id) ? raw(" checked") : ""}>`;
+    const check = (r) => html`<input type="checkbox" class="p-check-input" data-id="${r.aktivitas_id}" aria-label="Pilih ${r.nama_bu} ${formatDate(r.tanggal)}"${r.surat ? raw(' disabled title="Surat untuk aktivitas ini masih aktif."') : ""}${picked.has(r.aktivitas_id) ? raw(" checked") : ""}>`;
     const table = dataTable({pageSize: 20, sizes: [20, 50, 100], sort: "tanggal", dir: "asc", rowNo: true, columns: [
         {key: "_pick", label: raw('<input type="checkbox" class="p-check-input" data-all aria-label="Pilih semua aktivitas yang belum punya surat">'), width: 48, sortable: false, render: check},
         {key: "tanggal", label: "Tanggal Pemeriksaan", width: 200, render: r => formatDate(r.tanggal)},

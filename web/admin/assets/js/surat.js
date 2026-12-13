@@ -18,7 +18,7 @@ function renderSuratTemplate(jenis) {
         const S = SURAT_ADMIN[jenis];
         const canUbah = Session.can("surat", "ubah");
         const actions = document.createElement("div"); actions.className = "p-page-actions";
-        content.append(pageHead(S.title, S.desc, [actions]));
+        content.append(pageHead(S.title, `${S.desc} Tulis isian persis seperti daftar isian pada file template.`, [actions]));
         const info = card({title: "Template Aktif", desc: `Template .docx yang dipakai saat pegawai membuat surat ${S.title}.`});
         const infoBody = Object.assign(document.createElement("div"), {className: "p-card-body"});
         info.append(infoBody);

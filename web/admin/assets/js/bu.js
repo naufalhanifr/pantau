@@ -1,7 +1,7 @@
 // Badan Usaha → BU L2 dan BU L3: Upload Excel (pratinjau BU masuk/keluar dihitung server, lalu simpan) dan Riwayat Perubahan.
 const BU_ADMIN = {
     bu_l2: {level: "l2", label: "BU L2", menu: "bu_l2", other: "juga_l3", otherLabel: "L3",
-        desc: "Daftar L2 per bulan. Bulan tiap baris dibaca dari kolom Periode Awal Menunggak; tiap bulan di file mengganti data bulan itu, bulan lain tetap. BU yang keluar dari daftar tetap menyimpan riwayat aktivitasnya."},
+        desc: "Daftar L2 per bulan. Bulan tiap baris dibaca dari kolom Periode Awal Menunggak; tiap bulan di file mengganti data bulan itu, bulan lain tetap. Pilih Ganti untuk menimpa bulan yang sudah ada. File boleh berisi beberapa bulan sekaligus. BU yang keluar dari daftar tetap menyimpan riwayat aktivitasnya."},
     bu_l3: {level: "l3", label: "BU L3", menu: "bu_l3", other: "juga_l2", otherLabel: "L2",
         desc: "Daftar L3 setahun. Isi file mengganti seluruh daftar L3 tahun ini; bulan yang dipilih dicatat di Riwayat Perubahan. BU yang keluar dari daftar tetap menyimpan riwayat aktivitasnya."},
 };
@@ -103,7 +103,7 @@ function renderBuUpload(content, jenis) {
             return;
         }
         const bulanFile = (r.months || []).map(m => `${m.bulan} ${m.tahun}`).join(", ");
-        rv.innerHTML = html`<dl class="p-dl"><dt>Nama File</dt><dd>${r.filename}</dd><dt>${l2 ? "Bulan di File" : "Bulan Pencatatan"}</dt><dd>${l2 ? bulanFile : `${bulan} ${App.year}`}</dd><dt>Jumlah Baris</dt><dd>${formatNumber(r.rows)}</dd><dt>Total Sisa Piutang</dt><dd>${formatRupiah(r.total_tunggakan)}</dd><dt>Dibanding Data Sekarang</dt><dd>${formatNumber(r.masuk.length)} BU masuk, ${formatNumber(r.keluar.length)} BU keluar</dd></dl>`;
+        rv.innerHTML = html`<dl class="p-dl"><dt>Nama File</dt><dd>${r.filename}</dd><dt>${l2 ? "Bulan di File" : "Bulan Pencatatan"}</dt><dd>${l2 ? bulanFile : `${bulan} ${App.year}`}</dd><dt>Jumlah Baris</dt><dd>${formatNumber(r.rows)}</dd><dt>Total Sisa Piutang</dt><dd>${formatRupiah(r.total_tunggakan)}</dd><dt>Dibanding Data Sekarang</dt><dd>${formatNumber(r.masuk.length)} BU masuk, ${formatNumber(r.keluar.length)} BU keluar</dd></dl><p class="p-hint">BU Masuk: ada di file, belum ada di data sekarang. BU Keluar: ada di data sekarang, tidak ada di file.</p>`;
         const warn = [];
         if (l2 && bulan && !(r.months || []).some(m => m.bulan === bulan && m.tahun === Number(App.year))) warn.push(`Anda memilih ${bulan}, tetapi file tidak berisi bulan itu. Yang diganti adalah bulan di file: ${bulanFile}.`);
         if (r.beda_tahun?.length) warn.push(`${formatNumber(r.beda_tahun.length)} baris bertahun selain ${App.year} (mis. ${r.beda_tahun.slice(0, 3).map(x => `${x.kode_bu} ${x.bulan} ${x.tahun}`).join(", ")}). Baris ini disimpan ke tahunnya sendiri.`);

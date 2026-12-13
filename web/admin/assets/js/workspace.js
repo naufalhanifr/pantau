@@ -34,7 +34,7 @@ function renderWorkspace(content, jenis) {
     const fields = columns.map(c => c.field);
     let table = null, month = "", original = new Map(), deleted = new Set(), nextId = 0;
 
-    content.append(pageHead(`Workspace — ${j.label}`, "Edit langsung seperti spreadsheet. Klik dua kali sel untuk mengubah, atau tempel dari Excel."));
+    content.append(pageHead(`Workspace — ${j.label}`, "Edit langsung seperti spreadsheet. Klik dua kali sel untuk mengubah, atau tempel dari Excel. Perubahan belum tersimpan sebelum Simpan ditekan."));
     const monthField = selectField({label: "Bulan", options: [], onChange: v => changeMonth(v)});
     const search = searchField({placeholder: jenis === "karyawan" ? "Cari nama, noka, atau BU" : "Cari badan usaha atau kode BU", onInput: q => filter(q)});
     const add = button("Tambah baris", {kind: "secondary", iconName: "plus", onClick: () => addRow()});
