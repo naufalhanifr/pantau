@@ -38,6 +38,8 @@
 .p-user-name { display: block; color: var(--pantau-text-primary); font-weight: 600; }
 .p-user-role { display: block; font-size: var(--pantau-font-size-text-xs); line-height: var(--pantau-line-height-text-xs); color: var(--pantau-text-tertiary); }
 .p-user > .p-icon { color: var(--pantau-fg-secondary); }
+.p-user > .p-icon { transition: transform .15s; }
+.p-user[aria-expanded="true"] > .p-icon { transform: rotate(180deg); }
 
 .p-content { display: flex; flex-direction: column; gap: 24px; width: 100%; max-width: 1248px; padding: 24px; }
 .p-page-head { display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap; }

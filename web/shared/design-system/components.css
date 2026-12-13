@@ -52,6 +52,10 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .p-select-trigger { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 8px; margin: 0 -12px; padding: 0 12px; border: 0; background: none; color: var(--pantau-text-primary); text-align: left; cursor: pointer; box-shadow: none !important; }
 .p-select-trigger > .p-icon { flex: none; width: 20px; height: 20px; color: var(--pantau-fg-secondary); transition: transform .15s; }
 .p-select-trigger[role="combobox"][aria-expanded="true"] > .p-icon { transform: rotate(180deg); }
+.p-combo .p-control > .p-icon { flex: none; transition: transform .15s; }
+.p-combo .p-control[aria-expanded="true"] > .p-icon { transform: rotate(180deg); }
+.p-select-trigger[aria-haspopup="dialog"] > .p-icon { transition: color .15s; }
+.p-select-trigger[aria-haspopup="dialog"][aria-expanded="true"] > .p-icon { color: var(--pantau-fg-brand); }
 .p-select-trigger:disabled { color: var(--pantau-text-disabled); cursor: not-allowed; }
 .p-select-trigger:disabled > .p-icon { color: var(--pantau-text-disabled); }
 .p-control:hover:not(:has(:disabled)):not(:focus-within):has(.p-select-trigger) { border-color: var(--pantau-border-strong); }

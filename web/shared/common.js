@@ -228,7 +228,7 @@ function closeMenu() {
 function placeMenu(menu, trigger, matchWidth) {
     const r = trigger.getBoundingClientRect();
     menu.classList.remove("is-closing");
-    if (matchWidth) menu.style.minWidth = r.width + "px";
+    if (matchWidth) { menu.style.width = r.width + "px"; menu.style.minWidth = "0"; } // sama dengan pemicu; opsi panjang terpotong ellipsis
     (trigger.closest("dialog[open]") || document.body).append(menu); // di luar modal dialog semuanya inert
     const h = menu.offsetHeight, w = menu.offsetWidth;
     const below = innerHeight - r.bottom - 8 >= h || r.top < h;
@@ -300,7 +300,7 @@ function combobox({label, options = [], value = "", placeholder = "Semua", allLa
             const q = input.value.trim().toLowerCase();
             const all = [{value: "", label: allLabel}, ...opts].filter(o => o.value === "" ? allLabel !== null && !q : o.label.toLowerCase().includes(q));
             const shown = all.slice(0, 200);
-            list.innerHTML = shown.length ? shown.map(o => html`<button type="button" class="p-menu-item" role="option" aria-selected="${String(String(o.value) === String(current))}" data-v="${o.value}"><span>${o.label}</span>${String(o.value) === String(current) ? icon("check", "p-menu-check") : ""}</button>`).join("") : '<p class="p-menu-empty">Tidak ada yang cocok</p>';
+            list.innerHTML = shown.length ? shown.map(o => html`<button type="button" class="p-menu-item" role="option" aria-selected="${String(String(o.value) === String(current))}" data-v="${o.value}" title="${o.label}"><span>${o.label}</span>${String(o.value) === String(current) ? icon("check", "p-menu-check") : ""}</button>`).join("") : '<p class="p-menu-empty">Tidak ada yang cocok</p>';
             if (all.length > shown.length) list.insertAdjacentHTML("beforeend", `<p class="p-menu-empty">Ketik untuk mencari ${label} lain</p>`);
         };
         list.addEventListener("click", e => {
@@ -364,7 +364,7 @@ function enhanceSelect(sel) {
         list.className = "p-menu"; list.id = btn.id + "-list"; list._trigger = btn;
         list.setAttribute("role", "listbox");
         list.setAttribute("aria-label", sel.closest(".p-field")?.querySelector(".p-label")?.textContent || btn.getAttribute("aria-label") || "");
-        list.innerHTML = opts().map((o, i) => html`<div class="p-menu-item" role="option" id="${list.id}-${i}" data-i="${i}" aria-selected="${String(o.selected)}"${o.disabled ? raw(' aria-disabled="true"') : ""}><span>${o.text}</span>${o.selected ? icon("check", "p-menu-check") : ""}</div>`).join("");
+        list.innerHTML = opts().map((o, i) => html`<div class="p-menu-item" role="option" id="${list.id}-${i}" data-i="${i}" title="${o.text}" aria-selected="${String(o.selected)}"${o.disabled ? raw(' aria-disabled="true"') : ""}><span>${o.text}</span>${o.selected ? icon("check", "p-menu-check") : ""}</div>`).join("");
         list.addEventListener("mousedown", e => e.preventDefault()); // fokus tetap di tombol
         list.addEventListener("click", e => { const it = e.target.closest("[data-i]"); if (it) choose(+it.dataset.i); });
         list._onClose = () => btn.removeAttribute("aria-activedescendant");
@@ -462,8 +462,7 @@ function enhanceDate(input) {
         });
         pop.addEventListener("focusout", e => { if (pop && !pop.contains(e.relatedTarget) && e.relatedTarget !== btn && e.relatedTarget) closeMenu(); });
         draw();
-        placeMenu(pop, btn.closest(".p-control") || btn, true); // rata kiri dengan kolom
-        pop.style.minWidth = "";
+        placeMenu(pop, btn.closest(".p-control") || btn, false); // rata kanan dengan kolom, digeser bila tak muat
         btn.setAttribute("aria-expanded", "true"); openMenuEl = pop;
         $(`[data-iso="${isoOf(focusDay)}"]`, pop).focus();
     };
