@@ -132,7 +132,7 @@ function renderBuList(level) {
             {key: "nama_bu", label: "Nama BU", strong: true},
             {key: "jml_bulan_menunggak", label: "Jml Bulan Menunggak", num: true, width: 170, render: r => formatNumber(r.jml_bulan_menunggak)},
             {key: "sisa_piutang", label: "Tunggakan", num: true, width: 160, render: r => formatRupiah(r.sisa_piutang)},
-            {key: "status_kepatuhan", label: "Status Kepatuhan", width: 170, render: r => statusBadge(r.status_kepatuhan || "-", r.status_kepatuhan === "Selesai" ? "success" : "brand")},
+            {key: "status_kepatuhan", label: "Status Kepatuhan", width: 170, render: r => statusBadge(r.status_kepatuhan || "-", r.status_kepatuhan === "Lunas" ? "success" : "brand")},
             {key: "aktivitas", label: "Jumlah Aktivitas", num: true, width: 150, render: r => formatNumber(r.aktivitas)},
         ];
         const table = dataTable({sort: "sisa_piutang", columns: [...cols,
@@ -202,10 +202,8 @@ function buEditModal(level, r, done) {
     } else {
         f = {total: moneyField("Nilai Piutang per 31 Des", r.nilai_piutang), bayar: moneyField("Piutang Terbayar", r.piutang_terbayar),
             sisa: textField("Sisa Piutang", "", {disabled: true}),
-            status: selectField({label: "Status Kepatuhan", options: ["Dalam Pemantauan", "Selesai"], value: r.status_kepatuhan || "Dalam Pemantauan"}),
-            ket: textareaField("Keterangan", r.keterangan || "")};
-        f.ket.classList.add("p-span-2");
-        form.append(kode, nama, jml, f.total, f.bayar, f.sisa, f.status, f.ket);
+            status: selectField({label: "Status Kepatuhan", options: ["Dalam Pemantauan", "Lunas"], value: r.status_kepatuhan || "Dalam Pemantauan"})};
+        form.append(kode, nama, jml, f.total, f.bayar, f.sisa, f.status);
     }
     nama.classList.add("p-span-2"); if (level === "l3") kode.classList.add("p-span-2");
     const calc = () => { const s = numVal(f.total) - numVal(f.bayar); f.sisa.input.value = isNaN(s) ? "-" : formatRupiah(Math.max(0, s)) + (level === "l2" ? (s <= 0 ? " · Lunas" : " · Belum Bayar") : ""); };
@@ -221,7 +219,7 @@ function buEditModal(level, r, done) {
             if (bad) return false;
             const body = level === "l2"
                 ? {nama_bu: nama.input.value.trim(), jml_bulan_menunggak: numVal(jml), total_piutang: numVal(f.total), jumlah_bayar: numVal(f.bayar), tanggal_bayar: f.tgl.input.value || null}
-                : {nama_bu: nama.input.value.trim(), jml_bulan_menunggak: numVal(jml), nilai_piutang: numVal(f.total), piutang_terbayar: numVal(f.bayar), status_kepatuhan: $("select", f.status).value, keterangan: f.ket.input.value.trim()};
+                : {nama_bu: nama.input.value.trim(), jml_bulan_menunggak: numVal(jml), nilai_piutang: numVal(f.total), piutang_terbayar: numVal(f.bayar), status_kepatuhan: $("select", f.status).value};
             try { await api(`/api/bu/${level}/${r.id}`, {method: "PUT", body}); }
             catch (e) {
                 if (e.status === 422 && /Bayar|Terbayar/.test(e.message)) f.bayar.error(e.message);

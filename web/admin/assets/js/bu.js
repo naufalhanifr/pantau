@@ -21,7 +21,7 @@ function renderBuUpload(content, jenis) {
     let pending = null;
     picker.addEventListener("change", () => { const f = picker.files[0]; picker.value = ""; if (f) preview(f, pending); });
     const pick = bulan => { pending = bulan; picker.click(); };
-    content.append(picker, pageHead(`Upload Excel — ${B.label}`, B.desc, [button("Unduh template", {kind: "secondary", onClick: () => templateModal(jenis, B.label)})]));
+    content.append(picker, pageHead(`Upload Excel — ${B.label}`, B.desc, [button("Unduh template", {kind: "secondary", onClick: () => l2 ? templateModal(jenis, B.label) : downloadL3Template(B.label)})]));
 
     // L2: tabel 12 bulan (Upload/Ganti). L3: pilih bulan pencatatan lalu file.
     let months = null, bulanSel = null;
@@ -113,6 +113,11 @@ function renderBuUpload(content, jenis) {
 }
 
 const BU_AKSI = {upload: "Upload", ganti: "Ganti", hapus: "Hapus"};
+// L3 = satu daftar setahun tanpa kolom bulan: template langsung diunduh, tahun mengikuti filter Tahun.
+async function downloadL3Template(label) {
+    try { await apiDownload("/api/admin/template", {query: {jenis: "bu_l3", tahun: App.year}}, `Template ${label} ${App.year}.xlsx`); }
+    catch (e) { toast(`Gagal mengunduh template: ${e.message}`, "error"); }
+}
 function renderBuRiwayat(content, jenis) {
     const B = BU_ADMIN[jenis];
     content.append(pageHead(`Riwayat Perubahan — ${B.label}`, `Log tiap upload ${B.label} ${App.year}, dengan BU yang masuk dan keluar dibanding data sebelumnya.`));
