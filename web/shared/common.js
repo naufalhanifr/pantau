@@ -230,7 +230,8 @@ function placeMenu(menu, trigger, matchWidth) {
     menu.classList.remove("is-closing");
     // matchWidth true: persis selebar pemicu (opsi panjang ellipsis); "min": selebar pemicu tapi tidak lebih sempit dari opsi terlebar (Select).
     if (matchWidth) { menu.style.minWidth = matchWidth === "min" ? r.width + "px" : "0"; menu.style.width = matchWidth === "min" ? "max-content" : r.width + "px"; }
-    (trigger.closest("dialog[open]") || document.body).append(menu); // di luar modal dialog semuanya inert
+    const host = trigger.closest("dialog[open]") || document.body; // di luar modal dialog semuanya inert
+    if (menu.parentNode !== host) host.append(menu); // append ulang memindah node dan melepas fokus di dalamnya
     const h = menu.offsetHeight, w = menu.offsetWidth;
     const below = innerHeight - r.bottom - 8 >= h || r.top < h;
     menu.style.top = Math.max(8, below ? r.bottom + 4 : r.top - h - 4) + "px";
