@@ -10,8 +10,7 @@ App.init({
         ]},
         {label: "Badan Usaha", items: [
             {route: "bu/monitoring", label: "Monitoring", icon: "chart"},
-            {route: "bu/l2", label: "BU L2", icon: "building-l2"},
-            {route: "bu/l3", label: "BU L3", icon: "building-l3"},
+            {label: "Badan Usaha", icon: "building-l2", children: [{route: "bu/l2", label: "L2"}, {route: "bu/l3", label: "L3"}]},
             {label: "Aktivitas", icon: "clipboard", children: [{route: "aktivitas/rencana", label: "Rencana Pemeriksaan"}, ...Object.entries(AKT).map(([j, a]) => ({route: "aktivitas/" + j, label: a.title}))]},
             {label: "Surat", icon: "mail", children: [{route: "surat/riktor", label: "Riktor"}, {route: "surat/riklap", label: "Riklap"}, {route: "surat/lphp", label: "LPHP"}]},
         ]},
