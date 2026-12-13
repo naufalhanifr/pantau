@@ -692,11 +692,33 @@ function statusBadge(text, tone) { return html`<span class="p-badge p-badge-dot 
 function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
 function lineChart(canvas, {labels, series, money = true}) {
     const fmt = v => money ? (Math.abs(v) >= 1e9 ? (v / 1e9).toLocaleString("id-ID", {maximumFractionDigits: 2}) + " M" : Math.abs(v) >= 1e6 ? (v / 1e6).toLocaleString("id-ID", {maximumFractionDigits: 1}) + " jt" : formatNumber(v)) : formatNumber(v);
-    return new Chart(canvas, {
+    // Klik garis = sorot seri itu (seri lain redup, tidak disembunyikan); klik lagi atau area kosong = normal.
+    const fade = (hex, a) => /^#[0-9a-f]{6}$/i.test(hex) ? `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${a})` : hex;
+    const HIT = 12; // px dari garis yang masih dihitung kena
+    const hitSeries = (chart, e) => {
+        let best = -1, min = HIT;
+        chart.data.datasets.forEach((_, i) => {
+            if (!chart.isDatasetVisible(i)) return;
+            const pts = chart.getDatasetMeta(i).data;
+            for (let k = 0; k < pts.length; k++) {
+                const p = pts[k], q = pts[k + 1];
+                if (p.skip) continue;
+                let x1 = p.x, y1 = p.y, x2 = q && !q.skip ? q.x : p.x, y2 = q && !q.skip ? q.y : p.y;
+                const dx = x2 - x1, dy = y2 - y1, len = dx * dx + dy * dy;
+                const t = len ? Math.max(0, Math.min(1, ((e.x - x1) * dx + (e.y - y1) * dy) / len)) : 0;
+                const d = Math.hypot(e.x - (x1 + t * dx), e.y - (y1 + t * dy));
+                if (d <= min) { min = d; best = i; }
+            }
+        });
+        return best;
+    };
+    const chart = new Chart(canvas, {
         type: "line",
         data: {labels, datasets: series.map(s => ({label: s.label, data: s.data, borderColor: cssVar(s.color), backgroundColor: cssVar(s.color), borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: 0.25, hidden: s.hidden}))},
         options: {
             responsive: true, maintainAspectRatio: false, interaction: {mode: "index", intersect: false},
+            onClick: (e, _, c) => { const i = hitSeries(c, e); c.setFocus(i === c.focusIndex ? -1 : i); },
+            onHover: (e, _, c) => { canvas.style.cursor = hitSeries(c, e) >= 0 ? "pointer" : "default"; },
             plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => `${c.dataset.label}: ${money ? formatRupiah(c.parsed.y) : formatNumber(c.parsed.y)}`}}},
             scales: {
                 x: {grid: {display: false}, ticks: {color: cssVar("--pantau-text-tertiary"), font: {family: "Inter", size: 12}}},
@@ -704,6 +726,17 @@ function lineChart(canvas, {labels, series, money = true}) {
             },
         },
     });
+    chart.focusIndex = -1;
+    chart.setFocus = i => {
+        chart.focusIndex = i;
+        chart.data.datasets.forEach((ds, k) => {
+            const base = cssVar(series[k].color), on = i < 0 || i === k;
+            ds.borderColor = ds.backgroundColor = on ? base : fade(base, 0.25);
+            ds.borderWidth = i === k ? 3 : 2;
+        });
+        chart.update();
+    };
+    return chart;
 }
 function chartLegend(chart, series) {
     const el = document.createElement("div");
@@ -712,7 +745,8 @@ function chartLegend(chart, series) {
     el.addEventListener("click", e => {
         const b = e.target.closest("[data-i]"); if (!b) return;
         const ds = chart.data.datasets[b.dataset.i]; ds.hidden = !ds.hidden;
-        b.setAttribute("aria-pressed", String(!ds.hidden)); chart.update();
+        b.setAttribute("aria-pressed", String(!ds.hidden));
+        if (ds.hidden && chart.focusIndex === Number(b.dataset.i)) chart.setFocus(-1); else chart.update();
     });
     return el;
 }
