@@ -87,7 +87,7 @@ function aktRincianModal(jenis, bu, onChange) {
     ].filter(Boolean), emptyTitle: "Tidak ada aktivitas lagi untuk BU ini"});
     const body = document.createElement("div");
     body.className = "p-form";
-    body.append(info, t);
+    body.append(info, card({body: t}));
     const note = !canU && !canH ? Object.assign(document.createElement("p"), {className: "p-hint", textContent: "Ubah dan Hapus tersedia untuk pengguna dengan hak akses terkait."}) : null;
     if (note) body.append(note);
     let changed = false;
@@ -181,6 +181,6 @@ function aktLogModal() {
         {key: "data", label: "Isi", sortable: false, render: r => { const d = r.data || {}; const s = [d.jenis && jenisLabel(d.jenis), d.nama_bu, d.tanggal && formatDate(d.tanggal), d.hasil, d.bulan && `Seluruh bulan ${d.bulan} ${d.tahun ?? ""}`.trim(), r.objek === "bu_l3" && !r.kode_bu && d.tahun && `Seluruh daftar L3 ${d.tahun}`, d.baris != null && `${formatNumber(d.baris)} baris`].filter(Boolean).join(" · "); return html`<span class="p-truncate" title="${s}">${s || "-"}</span>`; }},
     ], emptyTitle: "Belum ada catatan perubahan"});
     t.setLoading();
-    openModal({title: "Catatan Perubahan", size: "lg", body: t});
+    openModal({title: "Catatan Perubahan", size: "lg", body: card({body: t})});
     api("/api/aktivitas/log").then(r => t.setRows(r.rows)).catch(e => t.setError(e));
 }

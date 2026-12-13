@@ -163,7 +163,7 @@ function renderBuList(level) {
 // Modal Lihat: riwayat aktivitas BU pada periode (hanya baca).
 function buAktivitasModal(bu, from, to) {
     const t = dataTable({pageSize: 10, sizes: [10], sort: "tanggal", columns: [
-        {key: "tanggal", label: "Tanggal", width: 140, render: r => formatDate(r.tanggal)},
+        {key: "tanggal", label: "Tanggal", width: 170, render: r => formatDate(r.tanggal)},
         {key: "jenis", label: "Jenis", width: 190, render: r => jenisLabel(r.jenis)},
         {key: "hasil", label: "Hasil", width: 130, sortable: false, render: r => hasilBadge(r)},
         {key: "catatan", label: "Catatan", sortable: false, render: r => html`<span class="p-truncate" title="${r.catatan || ""}">${r.catatan || "-"}</span>`},
@@ -176,7 +176,7 @@ function buAktivitasModal(bu, from, to) {
             ["Tgl Terakhir Bayar", formatDateShort(bu.tanggal_terakhir_bayar)], ["Status Kepatuhan", bu.status_kepatuhan || "-"], ["Kondisi BU", bu.kondisi_bu || "-"], ["Jumlah Aktivitas", formatNumber(bu.aktivitas)]]
         : [["Kode BU", bu.kode_bu], ["Nama BU", bu.nama_bu], ["Bulan Tagih", bu.bulan || "-"], ["Sisa Piutang", formatRupiah(bu.sisa_piutang)], ["Status", bu.status || "-"], ["Jumlah Aktivitas", formatNumber(bu.aktivitas)]];
     body.innerHTML = html`<dl class="p-dl-grid">${info.map(([k, v]) => html`<div><dt>${k}</dt><dd title="${v}">${v}</dd></div>`)}</dl>`;
-    body.append(t);
+    body.append(card({body: t}));
     t.setLoading();
     openModal({title: "Riwayat Aktivitas", size: "lg", body});
     api("/api/bu/aktivitas", {query: {kode_bu: bu.kode_bu, tahun: App.year, dari: from, sampai: to}}).then(r => t.setRows(r.rows)).catch(e => t.setError(e));
