@@ -128,17 +128,17 @@ function renderBuList(level) {
             {key: "status", label: "Status", width: 140, render: r => statusBadge(r.status, r.status === "Lunas" ? "success" : "warning")},
             {key: "aktivitas", label: "Jumlah Aktivitas", num: true, width: 150, render: r => formatNumber(r.aktivitas)},
         ] : [
-            {key: "kode_bu", label: "Kode BU", width: 110},
-            {key: "nama_bu", label: "Nama BU", strong: true},
-            {key: "jml_bulan_menunggak", label: "Jml Bulan Menunggak", num: true, width: 170, render: r => formatNumber(r.jml_bulan_menunggak)},
-            {key: "sisa_piutang", label: "Tunggakan", num: true, width: 160, render: r => formatRupiah(r.sisa_piutang)},
-            {key: "tanggal_terakhir_bayar", label: "Tgl Terakhir Bayar", width: 160, render: r => r.tanggal_terakhir_bayar ? formatDate(r.tanggal_terakhir_bayar) : "-"},
-            {key: "status_kepatuhan", label: "Status Kepatuhan", width: 170, render: r => statusBadge(r.status_kepatuhan || "-", r.status_kepatuhan === "Lunas" ? "success" : "brand")},
-            {key: "kondisi_bu", label: "Kondisi BU", width: 160, render: kondisiBadge},
-            {key: "aktivitas", label: "Jumlah Aktivitas", num: true, width: 150, render: r => formatNumber(r.aktivitas)},
+            {key: "kode_bu", label: "Kode BU", width: 104},
+            {key: "nama_bu", label: "Nama BU", strong: true, width: 142, render: r => html`<span class="p-truncate" title="${r.nama_bu}">${r.nama_bu}</span>`},
+            {key: "jml_bulan_menunggak", label: "Jml Bulan Menunggak", num: true, width: 132, render: r => formatNumber(r.jml_bulan_menunggak)},
+            {key: "sisa_piutang", label: "Tunggakan", num: true, width: 130, render: r => formatRupiah(r.sisa_piutang)},
+            {key: "tanggal_terakhir_bayar", label: "Tgl Terakhir Bayar", width: 120, sortable: false, render: r => formatDateShort(r.tanggal_terakhir_bayar)},
+            {key: "status_kepatuhan", label: "Status Kepatuhan", width: 155, render: r => statusBadge(r.status_kepatuhan || "-", r.status_kepatuhan === "Lunas" ? "success" : "brand")},
+            {key: "kondisi_bu", label: "Kondisi BU", width: 141, sortable: false, render: kondisiBadge},
+            {key: "aktivitas", label: "Jumlah Aktivitas", num: true, width: 112, render: r => formatNumber(r.aktivitas)},
         ];
-        const table = dataTable({sort: "sisa_piutang", columns: [...cols,
-            {key: "_aksi", label: "Aksi", center: true, width: 72, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))}],
+        const table = dataTable({sort: "sisa_piutang", noWidth: level === "l3" ? 52 : 64, dense: level === "l3", columns: [...cols,
+            {key: "_aksi", label: "Aksi", center: true, width: level === "l3" ? 64 : 72, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))}],
             emptyTitle: "Tidak ada BU yang cocok", emptyDesc: "Ubah rentang bulan, kata kunci, atau filter."});
         table.setLoading();
         content.append(head, card({title: `Daftar ${L.title}`, desc: "Pilih Lihat untuk riwayat aktivitas, Ubah BU atau Hapus BU untuk data BU.", toolbar: toolbar(filters), body: table}));
@@ -173,15 +173,17 @@ function buAktivitasModal(bu, from, to) {
     ], emptyTitle: "Belum ada aktivitas pada periode ini"});
     const body = document.createElement("div");
     body.className = "p-form";
-    body.innerHTML = html`<p class="p-page-desc">${bu.kode_bu} · ${bu.nama_bu} · ${periodLabel(from, to, App.year)}</p>`;
-    if ("status_kepatuhan" in bu) body.insertAdjacentHTML("beforeend", String(html`<dl class="p-dl"><dt>Tgl Terakhir Bayar</dt><dd>${bu.tanggal_terakhir_bayar ? formatDate(bu.tanggal_terakhir_bayar) : "-"}</dd><dt>Kondisi BU</dt><dd>${kondisiBadge(bu)}</dd></dl>`));
+    const ringkas = "status_kepatuhan" in bu
+        ? [bu.kode_bu, bu.nama_bu, `Tunggakan ${formatRupiah(bu.sisa_piutang)}`, `Tgl Terakhir Bayar ${formatDateShort(bu.tanggal_terakhir_bayar)}`, `Status Kepatuhan ${bu.status_kepatuhan || "-"}`, `Kondisi BU ${bu.kondisi_bu || "-"}`, `${formatNumber(bu.aktivitas)} aktivitas`]
+        : [bu.kode_bu, bu.nama_bu, periodLabel(from, to, App.year)];
+    body.innerHTML = html`<p class="p-page-desc">${ringkas.join(" · ")}</p>`;
     body.append(t);
     t.setLoading();
     openModal({title: "Riwayat Aktivitas", size: "lg", body});
     api("/api/bu/aktivitas", {query: {kode_bu: bu.kode_bu, tahun: App.year, dari: from, sampai: to}}).then(r => t.setRows(r.rows)).catch(e => t.setError(e));
 }
-// Kondisi BU L3: Ditemukan hijau, Tidak Ditemukan merah, kosong "-".
-const kondisiBadge = r => r.kondisi_bu ? statusBadge(r.kondisi_bu, r.kondisi_bu === "Ditemukan" ? "success" : "error") : "-";
+// Kondisi BU L3: Ditemukan netral, Tidak Ditemukan kuning (bukan hijau/merah agar tidak tertukar dengan Status); kosong "-".
+const kondisiBadge = r => r.kondisi_bu ? statusBadge(r.kondisi_bu, r.kondisi_bu === "Ditemukan" ? "neutral" : "warning") : "-";
 // Badge hasil aktivitas; null = Belum diisi (peringatan bila tanggal sudah lewat).
 function hasilBadge(r) {
     if (r.jenis === "lapse") return "-";
@@ -210,7 +212,7 @@ function buEditModal(level, r, done) {
             tgl: textField("Tanggal Terakhir Bayar", r.tanggal_terakhir_bayar || "", {type: "date"}),
             status: selectField({label: "Status Kepatuhan", options: ["Dalam Pemantauan", "Lunas"], value: r.status_kepatuhan || "Dalam Pemantauan"}),
             kondisi: selectField({label: "Kondisi Badan Usaha", options: ["Ditemukan", "Tidak Ditemukan"], placeholder: "Belum diisi", value: r.kondisi_bu || ""})};
-        form.append(kode, nama, jml, f.total, f.bayar, f.sisa, f.tgl, f.status, f.kondisi);
+        form.append(kode, nama, jml, f.total, f.bayar, f.tgl, f.status, f.kondisi, f.sisa);
     }
     nama.classList.add("p-span-2"); if (level === "l3") kode.classList.add("p-span-2");
     const calc = () => { const s = numVal(f.total) - numVal(f.bayar); f.sisa.input.value = isNaN(s) ? "-" : formatRupiah(Math.max(0, s)) + (level === "l2" ? (s <= 0 ? " · Lunas" : " · Belum Bayar") : ""); };
