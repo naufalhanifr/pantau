@@ -573,7 +573,7 @@ function dataTable({columns, pageSize = 10, sizes = [10, 20, 50, 100], fetch: fe
         if (state.loading) { tbody.innerHTML = Array.from({length: Math.min(state.size, 5)}, () => `<tr>${cols.map(() => '<td><span class="p-skeleton"></span></td>').join("")}</tr>`).join(""); tbody.parentElement.classList.remove("p-table-state"); }
         else if (state.error || !state.total) {
             tbody.innerHTML = `<tr class="p-table-state"><td colspan="${span}"></td></tr>`;
-            tbody.querySelector("td").append(state.error ? errorState(state.error, (retry || fetcher) && (() => { beginLoad(); (retry || load)(); })) : emptyState({title: emptyTitle || "Tidak ada data yang cocok", desc: emptyDesc}));
+            tbody.querySelector("td").append(state.error ? errorState(state.error, (retry || fetcher) && (() => { beginLoad(); (retry || load)(); })) : emptyState({title: (typeof emptyTitle === "function" ? emptyTitle() : emptyTitle) || "Tidak ada data yang cocok", desc: typeof emptyDesc === "function" ? emptyDesc() : emptyDesc}));
         } else {
             const rows = fetcher ? state.rows : [...state.rows].sort(state.sort ? cmp : () => 0).slice((state.page - 1) * state.size, state.page * state.size);
             tbody.innerHTML = rows.map((row, i) => `<tr>${cols.map(c => cell(c, row, i)).join("")}</tr>`).join("");

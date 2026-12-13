@@ -62,7 +62,7 @@ function renderRencana(content, params) {
         {key: "bulan_tagih", label: "Bulan Tagih", width: 130, sortable: false, render: bulanTagihText},
         {key: "status", label: "Status", width: 240, sortable: false, render: rencanaStatus},
         {key: "_aksi", label: "Aksi", center: true, width: 72, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))},
-    ].filter(Boolean), emptyTitle: "Belum ada rencana di bulan ini", emptyDesc: "Pilih bulan lain, ubah filter, atau tambah BU ke rencana."});
+    ].filter(Boolean), emptyTitle: () => q || kategori || status ? "Tidak ada data yang cocok" : "Belum ada rencana di bulan ini", emptyDesc: () => q || kategori || status ? "Ubah kata cari, Kategori, atau Status." : "Pilih bulan lain atau tambah BU ke rencana."});
     table.addEventListener("change", e => {
         const t = e.target;
         if (t.matches("[data-all]")) { rows.forEach(r => t.checked ? picked.add(r.id) : picked.delete(r.id)); table.setRows(rows); }
@@ -118,6 +118,7 @@ function rencanaTambah(bulan, done) {
         counts();
         if (state !== "ok") {
             area.replaceChildren(state === "error" ? errorState(err, loadCand)
+                : state === "rentang" ? emptyState({title: "Rentang bulan tidak valid", desc: "Dari Bulan Tagih tidak boleh setelah Sampai Dengan."})
                 : emptyState({title: state === "memuat" ? "Memuat BU..." : "Pilih kategori dulu", desc: state === "memuat" ? "" : "Daftar BU muncul setelah Kategori dipilih."}));
             return;
         }
@@ -130,12 +131,14 @@ function rencanaTambah(bulan, done) {
         if (list.length > shown.length) area.append(Object.assign(document.createElement("p"), {className: "p-hint", textContent: `Menampilkan ${shown.length} dari ${formatNumber(list.length)} BU. Ketik untuk mencari BU lain.`}));
     }
     area.addEventListener("change", e => { const k = e.target.dataset.k; if (!k) return; e.target.checked ? picked.add(k) : picked.delete(k); err_.set(""); counts(); });
+    let seq = 0; // hasil request usang diabaikan (termasuk saat rentang jadi tidak valid)
     async function loadCand() {
+        const my = ++seq;
         if (!kat) { state = "kosong"; cand = []; draw(); return; }
-        if (kat !== "l3" && MONTHS.indexOf($("select", dariF).value) > MONTHS.indexOf($("select", sampaiF).value)) { sampaiF.error("Sampai Dengan tidak boleh sebelum Dari Bulan Tagih."); state = "kosong"; cand = []; draw(); return; }
+        if (kat !== "l3" && MONTHS.indexOf($("select", dariF).value) > MONTHS.indexOf($("select", sampaiF).value)) { setTimeout(() => sampaiF.error("Sampai Dengan tidak boleh sebelum Dari Bulan Tagih.")); state = "rentang"; cand = []; draw(); return; } // ditunda: error field dihapus oleh event change yang sama
         sampaiF.error(""); state = "memuat"; draw();
-        try { cand = (await getCand("/api/rencana/kandidat", {query: {tahun: App.year, bulan, kategori: kat, dari: $("select", dariF).value, sampai: $("select", sampaiF).value}})).rows; state = "ok"; }
-        catch (e) { if (isAbort(e)) return; err = e; state = "error"; }
+        try { const rows = (await getCand("/api/rencana/kandidat", {query: {tahun: App.year, bulan, kategori: kat, dari: $("select", dariF).value, sampai: $("select", sampaiF).value}})).rows; if (my !== seq) return; cand = rows; state = "ok"; }
+        catch (e) { if (isAbort(e) || my !== seq) return; err = e; state = "error"; }
         const keep = new Set(cand.filter(r => !r.sudah).map(r => r.kode_bu));
         [...picked].forEach(k => { if (!keep.has(k)) picked.delete(k); });
         draw();
@@ -229,7 +232,7 @@ function rencanaUbah(r, done) {
     const bulanF = selectField({label: "Bulan Rencana", options: MONTHS, value: r.bulan});
     const katF = selectField({label: "Kategori Badan Usaha", options: AKT_KATEGORI, value: r.kategori, onChange: v => { kat = v; if (!locked) { bu = ""; buF.setValue(""); } buF.setOptions([]); loadCand(); }});
     const buF = combobox({label: "Badan Usaha", placeholder: "Pilih Badan Usaha", allLabel: null, value: r.kode_bu, options: [{value: r.kode_bu, label: `${r.kode_bu} · ${r.nama_bu}`}], onChange: v => { bu = v; drawTagih(); }});
-    if (locked) buF.setDisabled(true);
+    if (locked) { buF.setDisabled(true); $("select", katF).disabled = true; }
     // Bulan Tagih = kotak centang bulan yang ada datanya untuk BU itu (L3: tidak ada).
     const tagihF = document.createElement("fieldset");
     tagihF.className = "p-field p-radio-group";
