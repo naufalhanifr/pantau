@@ -12,7 +12,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .config import WEB_DIR
 from .db import init_db
-from .routers import admin, aktivitas, akun, bu, karyawan, monitoring, ppu_pn, surat
+from .routers import admin, aktivitas, akun, bu, karyawan, monitoring, ppu_pn, rencana, surat
 from .templating import render_error
 
 
@@ -140,7 +140,7 @@ async def server_error(request: Request, exc: Exception):
     return error_response(request, 500)
 
 
-for route in (monitoring.router, akun.auth, akun.users, admin.router, admin.api, karyawan.api, ppu_pn.api, bu.api, aktivitas.api, surat.api, surat.admin):
+for route in (monitoring.router, akun.auth, akun.users, admin.router, admin.api, karyawan.api, ppu_pn.api, bu.api, aktivitas.api, rencana.api, surat.api, surat.admin):
     app.include_router(route)
 
 app.mount("/assets", StaticFiles(directory=WEB_DIR / "monitoring" / "assets"), name="monitoring-assets")
