@@ -80,7 +80,7 @@ function renderBuUpload(content, jenis) {
         try {
             const r = await api("/api/admin/summary", {query: {tahun: App.year}});
             table.setRows(l2 ? r.per_bulan.map(m => ({bulan: m.bulan, n: m.bu_l2_rows || 0})) : [{n: r.bu_l3?.rows || 0, bulan: r.bu_l3?.rows > 0 ? r.bu_l3.bulan : null}]);
-        } catch (e) { table.setError(e); }
+        } catch (e) { table.setError(e, loadCounts); }
     }
     table.setLoading();
     loadCounts();
@@ -147,7 +147,8 @@ function renderBuRiwayat(content, jenis) {
         {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))},
     ]});
     content.append(card({title: "Log Perubahan", body: table}));
-    api("/api/admin/history", {query: {jenis, tahun: App.year}}).then(r => table.setRows(r.rows), e => table.setError(e));
+    const load = () => api("/api/admin/history", {query: {jenis, tahun: App.year}}).then(r => table.setRows(r.rows), e => table.setError(e, load));
+    load();
 }
 function buRiwayatDetail(B, r) {
     const d = r.detail || {}, masuk = d.masuk || [], keluar = d.keluar || [];

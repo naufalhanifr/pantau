@@ -96,7 +96,7 @@ function aktRincianModal(jenis, bu, onChange) {
             const r = await api("/api/aktivitas/rincian", {query: {jenis, kode_bu: bu.kode_bu, tahun: App.year}});
             setInfo(r.rows.length);
             t.setRows(r.rows);
-        } catch (e) { t.setError(e); }
+        } catch (e) { t.setError(e, refresh); }
     }
     openModal({title: `Rincian ${A.title}`, size: "lg", body, onClose: () => changed && onChange()});
     refresh().then(() => { changed = false; });
@@ -116,12 +116,6 @@ async function aktDelete(r, done) {
 // Form Tambah/Ubah aktivitas. r = null untuk Tambah.
 // Kategori Badan Usaha dan Bulan Tagih hanya penyaring daftar BU; tidak ikut dikirim ke server.
 const AKT_KATEGORI = [{value: "l2", label: "L2"}, {value: "l3", label: "L3"}, {value: "ppu_bu", label: "PPU BU"}];
-// Galat di bawah field (Select/Combobox): fe(field)(pesan) menampilkan, fe(field)("") menghapus.
-function fieldErr(f) {
-    f.insertAdjacentHTML("beforeend", '<p class="p-hint" role="alert" hidden></p>');
-    const h = f.lastElementChild;
-    return msg => { f.classList.toggle("p-field-error", !!msg); h.hidden = !msg; h.textContent = msg || ""; };
-}
 // Ganti isi Select yang sudah dibungkus enhanceSelect, lalu sinkronkan tampilannya.
 function resetSelect(field, options, {value = "", placeholder, disabled = false} = {}) {
     const sel = $("select", field);
@@ -138,7 +132,7 @@ async function aktForm(jenis, r, done) {
     let kat = asal?.kategori || "", bln = asal?.bulan || "";
     const kategoriF = selectField({label: "Kategori Badan Usaha", options: AKT_KATEGORI, placeholder: "Pilih kategori", value: kat, onChange: v => { kat = v; bln = ""; clearBu(); loadBulan(); katErr(""); blnErr(""); }});
     const bulanF = selectField({label: "Bulan Tagih", options: [], placeholder: "Pilih bulan", onChange: v => { bln = v; clearBu(); blnErr(""); }});
-    const katErr = fieldErr(kategoriF), blnErr = fieldErr(bulanF);
+    const katErr = kategoriF.error, blnErr = bulanF.error;
     const getBulan = latestRequest();
     async function loadBulan(keep = "") {
         if (kat === "l3") { resetSelect(bulanF, [{value: "", label: "-"}], {disabled: true}); syncBu(); return; }
@@ -156,7 +150,7 @@ async function aktForm(jenis, r, done) {
     const opt = b => ({value: b.kode_bu, label: `${b.kode_bu} · ${b.nama_bu}`});
     const buSearch = q => api("/api/aktivitas/bu", {query: {tahun: App.year, kategori: kat, bulan: kat === "l3" ? "" : bln, q}}).then(x => x.rows.map(opt));
     const buField = combobox({label: "Badan Usaha", placeholder: "Pilih Badan Usaha", allLabel: null, value: r?.kode_bu || "", options: r ? [opt(r)] : [], search: buSearch, onChange: () => buErr("")});
-    const buErr = fieldErr(buField);
+    const buErr = buField.error;
     const clearBu = () => { buField.setValue(""); buField.setOptions([]); buErr(""); syncBu(); };
     const syncBu = () => buField.setDisabled(!kat || (kat !== "l3" && !bln));
     loadBulan(bln);
@@ -170,6 +164,7 @@ async function aktForm(jenis, r, done) {
     const jamErr = document.createElement("p");
     jamErr.className = "p-hint p-error-text"; jamErr.setAttribute("role", "alert"); jamErr.hidden = true;
     const setJamErr = msg => { jamErr.hidden = !msg; jamErr.textContent = msg || ""; [mulai, selesai].forEach(f => f && $(".p-control", f).classList.toggle("is-error", !!msg)); };
+    [mulai, selesai].forEach(f => f?.addEventListener("change", () => setJamErr("")));
     const form = document.createElement("div");
     form.className = "p-form";
     const asalRow = Object.assign(document.createElement("div"), {className: "p-form-grid"});
@@ -222,5 +217,6 @@ function aktLogModal() {
     ], emptyTitle: "Belum ada catatan perubahan"});
     t.setLoading();
     openModal({title: "Catatan Perubahan", size: "lg", body: card({body: t})});
-    api("/api/aktivitas/log").then(r => t.setRows(r.rows)).catch(e => t.setError(e));
+    const load = () => api("/api/aktivitas/log").then(r => t.setRows(r.rows)).catch(e => t.setError(e, load));
+    load();
 }

@@ -15,5 +15,6 @@ function renderRiwayat(content, jenis) {
         {key: "rows_deleted", label: "Baris Dihapus", num: true, width: 144, render: r => formatNumber(r.rows_deleted)},
     ]});
     content.append(card({title: "Log Perubahan", body: table}));
-    api("/api/admin/history", {query: {jenis, tahun: App.year}}).then(r => table.setRows(r.rows), e => table.setError(e));
+    const load = () => api("/api/admin/history", {query: {jenis, tahun: App.year}}).then(r => table.setRows(r.rows), e => table.setError(e, load));
+    load();
 }

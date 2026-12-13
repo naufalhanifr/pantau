@@ -264,6 +264,15 @@ document.addEventListener("scroll", e => { if (openMenuEl && !openMenuEl.contain
 
 // Combobox: Select yang bisa dicari. options: [{value, label}]. Mengembalikan elemen .p-field.
 // search(q) → Promise<options>: opsi diambil dari server saat mengetik (mis. daftar BU).
+// f.error(pesan) menampilkan galat di bawah field; field mengosongkannya sendiri begitu nilainya berubah (input/change).
+function withError(f) {
+    let h = $(".p-hint", f);
+    if (!h) { h = document.createElement("p"); h.className = "p-hint"; h.setAttribute("role", "alert"); h.hidden = true; f.append(h); }
+    f.error = msg => { f.classList.toggle("p-field-error", !!msg); h.hidden = !msg; h.textContent = msg || ""; };
+    ["input", "change"].forEach(t => f.addEventListener(t, () => { if (!h.hidden) f.error(""); }));
+    return f;
+}
+
 function combobox({label, options = [], value = "", placeholder = "Semua", allLabel = "Semua", onChange, id, search}) {
     const field = document.createElement("div");
     field.className = "p-field p-combo";
@@ -296,7 +305,7 @@ function combobox({label, options = [], value = "", placeholder = "Semua", allLa
         };
         list.addEventListener("click", e => {
             const b = e.target.closest("[data-v]"); if (!b) return;
-            current = b.dataset.v; render(); closeMenu(); btn.focus(); onChange?.(current);
+            current = b.dataset.v; render(); closeMenu(); btn.focus(); field.dispatchEvent(new Event("change", {bubbles: true})); onChange?.(current);
         });
         const remote = debounce(async () => {
             const q = input.value.trim();
@@ -308,7 +317,7 @@ function combobox({label, options = [], value = "", placeholder = "Semua", allLa
         draw(); placeMenu(menu, btn, true); btn.setAttribute("aria-expanded", "true"); openMenuEl = menu; input.focus();
     });
     render();
-    return field;
+    return withError(field);
 }
 
 // Select DS (pola APG select-only combobox). <select> asli tetap sumber nilai (value, option, disabled, event change)
@@ -471,7 +480,7 @@ function selectField({label, options, value = "", id, onChange, placeholder}) {
     if (placeholder !== undefined) sel.dataset.placeholder = "";
     if (onChange) sel.addEventListener("change", () => onChange(sel.value));
     enhanceSelect(sel);
-    return field;
+    return withError(field);
 }
 function searchField({label = "Cari", placeholder, value = "", onInput, id}) {
     const sid = id || "q" + Math.random().toString(36).slice(2, 8);
@@ -492,8 +501,7 @@ function textField(label, value = "", {id, disabled, placeholder, autocomplete =
     $("input", f).value = value ?? "";
     f.input = $("input", f);
     if (type === "date") enhanceDate(f.input);
-    f.error = msg => { f.classList.toggle("p-field-error", !!msg); const h = $(".p-hint", f); h.hidden = !msg; h.textContent = msg || ""; };
-    return f;
+    return withError(f);
 }
 function textareaField(label, value = "", {placeholder = ""} = {}) {
     const fid = "f" + Math.random().toString(36).slice(2, 8);
@@ -501,8 +509,7 @@ function textareaField(label, value = "", {placeholder = ""} = {}) {
     f.className = "p-field";
     f.innerHTML = html`<label class="p-label" for="${fid}">${label}</label><div class="p-control p-control-textarea"><textarea id="${fid}" rows="3" maxlength="5000" placeholder="${placeholder}"></textarea></div><p class="p-hint" role="alert" hidden></p>`;
     f.input = $("textarea", f); f.input.value = value ?? "";
-    f.error = msg => { f.classList.toggle("p-field-error", !!msg); const h = $(".p-hint", f); h.hidden = !msg; h.textContent = msg || ""; };
-    return f;
+    return withError(f);
 }
 // Pilihan radio dalam fieldset; nilai "" = belum dipilih.
 function radioField(label, options, value = "") {
@@ -511,8 +518,7 @@ function radioField(label, options, value = "") {
     f.className = "p-field p-radio-group";
     f.innerHTML = html`<legend class="p-label">${label}</legend><div class="p-radio-row">${options.map(o => html`<label class="p-check"><input type="radio" name="${name}" value="${o}"${o === value ? raw(" checked") : ""}><span>${o}</span></label>`)}</div><p class="p-hint" role="alert" hidden></p>`;
     Object.defineProperty(f, "value", {get: () => $("input:checked", f)?.value || ""});
-    f.error = msg => { f.classList.toggle("p-field-error", !!msg); const h = $(".p-hint", f); h.hidden = !msg; h.textContent = msg || ""; };
-    return f;
+    return withError(f);
 }
 
 function emptyState({title = "Tidak ada data yang cocok", desc = "", error = false, retry} = {}) {
@@ -532,7 +538,8 @@ function errorState(err, retry) {
 function dataTable({columns, pageSize = 10, sizes = [10, 20, 50, 100], fetch: fetcher, sort = null, dir = "desc", emptyTitle, emptyDesc, rowNo = true, pagination = true, lazy = false}) {
     const root = document.createElement("div");
     const state = {rows: [], total: 0, page: 1, size: pageSize, sort, dir, loading: true, error: null};
-    let shown = false, ctl = null; // shown: sudah pernah tampil isi (bukan skeleton); ctl: permintaan terakhir
+    // shown: sudah pernah tampil isi (bukan skeleton); ctl: permintaan terakhir; retry: pemuat ulang halaman untuk tabel mode klien (setError)
+    let shown = false, ctl = null, retry = null;
     const cols = rowNo ? [{key: "_no", label: "No", width: 64, sortable: false}, ...columns] : columns;
     // Fixed layout squeezes auto columns to 0 on narrow screens; reserve 160px each so the wrap scrolls instead.
     const minW = cols.reduce((n, c) => n + (c.width || c.min || 160), 0);
@@ -563,7 +570,7 @@ function dataTable({columns, pageSize = 10, sizes = [10, 20, 50, 100], fetch: fe
         if (state.loading) { tbody.innerHTML = Array.from({length: Math.min(state.size, 5)}, () => `<tr>${cols.map(() => '<td><span class="p-skeleton"></span></td>').join("")}</tr>`).join(""); tbody.parentElement.classList.remove("p-table-state"); }
         else if (state.error || !state.total) {
             tbody.innerHTML = `<tr class="p-table-state"><td colspan="${span}"></td></tr>`;
-            tbody.querySelector("td").append(state.error ? errorState(state.error, load) : emptyState({title: emptyTitle || "Tidak ada data yang cocok", desc: emptyDesc}));
+            tbody.querySelector("td").append(state.error ? errorState(state.error, (retry || fetcher) && (() => { beginLoad(); (retry || load)(); })) : emptyState({title: emptyTitle || "Tidak ada data yang cocok", desc: emptyDesc}));
         } else {
             const rows = fetcher ? state.rows : [...state.rows].sort(state.sort ? cmp : () => 0).slice((state.page - 1) * state.size, state.page * state.size);
             tbody.innerHTML = rows.map((row, i) => `<tr>${cols.map(c => cell(c, row, i)).join("")}</tr>`).join("");
@@ -606,7 +613,7 @@ function dataTable({columns, pageSize = 10, sizes = [10, 20, 50, 100], fetch: fe
     root.addEventListener("change", e => { if (e.target.closest(".p-pagination-size")) { state.size = Number(e.target.value); state.page = 1; drawPager(); load(); } });
     root.setRows = rows => { state.rows = rows || []; state.total = state.rows.length; state.loading = false; state.error = null; state.page = Math.min(state.page, Math.max(1, Math.ceil(state.total / state.size))); draw(); };
     root.setLoading = beginLoad;
-    root.setError = err => { state.error = err; state.loading = false; state.total = 0; draw(); };
+    root.setError = (err, again) => { retry = again || null; state.error = err; state.loading = false; state.total = 0; draw(); };
     root.reload = (resetPage = true) => { if (resetPage) state.page = 1; return load(); };
     root.state = state;
     draw();
@@ -905,6 +912,7 @@ function bindPasswordForm(form, onDone, onCancel) {
     $$(".p-field", form).forEach(bindEye);
     $("[data-cancel]", form)?.addEventListener("click", onCancel);
     const setErr = (id, msg) => { const f = $(`#${id}F`, form); f.classList.toggle("p-field-error", !!msg); const h = $(".p-hint", f); h.hidden = !msg; h.textContent = msg || ""; };
+    form.addEventListener("input", e => { const f = e.target.closest(".p-field"); if (f?.classList.contains("p-field-error")) setErr(f.id.slice(0, -1), ""); });
     form.addEventListener("submit", async e => {
         e.preventDefault();
         const o = $("#pwOld", form).value, n = $("#pwNew", form).value, n2 = $("#pwNew2", form).value;

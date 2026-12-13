@@ -146,7 +146,7 @@ function renderBuList(level) {
             table.setLoading();
             let r;
             try { r = await api(`/api/bu/${level}`, {query: {tahun: App.year, dari: from, sampai: to, q, jenis, status}}); }
-            catch (e) { if (my === seq) table.setError(e); return; }
+            catch (e) { if (my === seq) table.setError(e, load); return; }
             if (my !== seq) return;
             if (!from) {
                 [from, to] = buPeriod(r);
@@ -180,7 +180,8 @@ function buAktivitasModal(bu, from, to) {
     body.append(card({body: t}));
     t.setLoading();
     openModal({title: "Riwayat Aktivitas", size: "lg", body});
-    api("/api/bu/aktivitas", {query: {kode_bu: bu.kode_bu, tahun: App.year, dari: from, sampai: to}}).then(r => t.setRows(r.rows)).catch(e => t.setError(e));
+    const load = () => api("/api/bu/aktivitas", {query: {kode_bu: bu.kode_bu, tahun: App.year, dari: from, sampai: to}}).then(r => t.setRows(r.rows)).catch(e => t.setError(e, load));
+    load();
 }
 // Kondisi BU L3: Ditemukan netral, Tidak Ditemukan kuning (bukan hijau/merah agar tidak tertukar dengan Status); kosong "-".
 const kondisiBadge = r => r.kondisi_bu ? statusBadge(r.kondisi_bu, r.kondisi_bu === "Ditemukan" ? "neutral" : "warning") : "-";

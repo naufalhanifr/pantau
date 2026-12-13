@@ -144,7 +144,7 @@ async function monitoringPn(head, body) {
                 const r = await api("/api/ppu-pn/sebaran", {query: {tahun: App.year, bulan: to}});
                 m.replaceWith(metricCards([{icon: "user-alert", label: "Peserta Menunggak", value: formatNumber(r.peserta), note: "Peserta dan keluarga"}, {icon: "calendar", tone: "brand", label: "Rata-rata Bulan Menunggak", value: Number(r.rata_rata_bulan || 0).toLocaleString("id-ID", {maximumFractionDigits: 1}), note: "Bulan per peserta"}, {icon: "wallet", label: "Total Tagihan", value: formatRupiah(r.tunggakan), note: `Tunggakan, ${pos}`}]));
                 t.setRows(r.rows || []);
-            } catch (e) { t.setError(e); }
+            } catch (e) { t.setError(e, draw); }
             return;
         }
         const cols = [

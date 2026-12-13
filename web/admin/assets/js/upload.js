@@ -45,7 +45,7 @@ function renderUpload(content, jenis) {
     async function loadMonths() {
         months.setLoading();
         try { months.setRows((await summaryRows()).map(m => ({bulan: m.bulan, rows: m[`${j.prefix}_rows`], total: m[`${j.prefix}_total`]}))); }
-        catch (e) { months.setError(e); }
+        catch (e) { months.setError(e, loadMonths); }
     }
     loadMonths();
 

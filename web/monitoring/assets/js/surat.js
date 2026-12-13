@@ -113,7 +113,7 @@ async function suratBuat(body, jenis, st) {
         table.setLoading();
         const [dari, sampai] = monthRange(st.from, st.to);
         try { rows = (await get("/api/surat/kandidat", {query: {jenis, dari, sampai}})).rows; }
-        catch (e) { if (!isAbort(e)) table.setError(e); return; }
+        catch (e) { if (!isAbort(e)) table.setError(e, load); return; }
         [...picked].forEach(id => { if (!rows.some(r => r.aktivitas_id === id && !r.surat)) picked.delete(id); });
         table.setRows(rows); syncAll(); drawPreview();
     }
@@ -198,7 +198,7 @@ async function suratRiwayat(body, jenis, st) {
         table.setLoading();
         const [dari, sampai] = monthRange(st.from, st.to);
         try { rows = (await get("/api/surat/riwayat", {query: {jenis, dari, sampai}})).rows; }
-        catch (e) { if (!isAbort(e)) table.setError(e); return; }
+        catch (e) { if (!isAbort(e)) table.setError(e, load); return; }
         [...picked].forEach(id => { if (!rows.some(r => r.id === id && r.status === "aktif")) picked.delete(id); });
         draw();
     }

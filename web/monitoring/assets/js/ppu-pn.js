@@ -90,13 +90,15 @@ function pnDetail(bulan, skpd, satker) {
             {key: "tunggakan", label: "Tunggakan", num: true, width: 200, render: r => formatRupiah(r.tunggakan)},
         ]});
         body.append(sectionBlock({title: "Daftar Satker", desc: "Tekan nama Satker untuk membuka menu Satker dengan Satker itu.", body: satkerTable}));
-        PnData.satker(bulan).then(d => satkerTable.setRows((d.rows || []).filter(r => r.skpd === skpd).map(r => ({...r, peserta: Number(r.peserta) || 0, tunggakan: Number(r.tunggakan) || 0})))).catch(e => satkerTable.setError(e));
+        const loadSatker = () => PnData.satker(bulan).then(d => satkerTable.setRows((d.rows || []).filter(r => r.skpd === skpd).map(r => ({...r, peserta: Number(r.peserta) || 0, tunggakan: Number(r.tunggakan) || 0})))).catch(e => satkerTable.setError(e, loadSatker));
+        loadSatker();
     }
-    api("/api/ppu-pn/detail", {query: {tahun: App.year, bulan, skpd, satker}}).then(d => {
+    const loadDetail = () => api("/api/ppu-pn/detail", {query: {tahun: App.year, bulan, skpd, satker}}).then(d => {
         const extra = satker ? [] : [{icon: "building", label: "Jumlah Satker", value: formatNumber(d.jumlah_satker)}];
         metrics.replaceChildren(metricCards([...extra, {icon: "users", tone: "brand", label: "Total Peserta", value: formatNumber(d.peserta), note: "Peserta dan keluarga"}, {icon: "wallet", label: "Total Tunggakan", value: formatRupiah(d.tunggakan), note: `Posisi ${bulan} ${App.year}`}]));
         jenis.setRows((d.per_jenis || []).map(r => ({...r, peserta: Number(r.peserta) || 0, tunggakan: Number(r.tunggakan) || 0})));
-    }).catch(e => { metrics.replaceChildren(errorState(e)); jenis.setError(e); });
+    }).catch(e => { metrics.replaceChildren(errorState(e, loadDetail)); jenis.setError(e, loadDetail); });
+    loadDetail();
     const m = openModal({title: satker ? "Detail Satker" : "Detail SKPD", size: "lg", body, footer: [
         {label: "Tutup", kind: "secondary"},
         App.allowed("ppu-pn/karyawan") && {label: "Lihat Karyawan", onClick: () => App.go("ppu-pn/karyawan", {skpd, satker, bulan})},
@@ -141,7 +143,7 @@ async function renderKaryawanPn(content, params) {
             $(".p-page-actions", head)?.remove();
             head.append(monthSelect(months, f.bulan, v => { f.bulan = v; load(); }));
             reload();
-        } catch (e) { table.setError(e); }
+        } catch (e) { table.setError(e, load); }
     };
     load();
 }
@@ -159,6 +161,7 @@ function karyawanPnDetail(r) {
     ], emptyTitle: "Belum ada riwayat"});
     t.setLoading();
     body.append(info, card({body: t}));
-    api("/api/ppu-pn/riwayat", {method: "POST", body: {tahun: App.year, id: r.id}}).then(d => { if (d.peserta) fill(d.peserta); t.setRows(d.rows); }).catch(e => t.setError(e));
+    const load = () => api("/api/ppu-pn/riwayat", {method: "POST", body: {tahun: App.year, id: r.id}}).then(d => { if (d.peserta) fill(d.peserta); t.setRows(d.rows); }).catch(e => t.setError(e, load));
+    load();
     openModal({title: r.nama_peserta, size: "md", body});
 }

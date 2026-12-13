@@ -55,7 +55,7 @@ async function renderKaryawanBu(content, params) {
             ]));
             if (buField) { buField.setOptions((meta.businesses || []).map(n => ({value: n, label: n}))); buField.setValue(f.bu); }
             reload();
-        } catch (e) { if (isAbort(e)) return; metrics.replaceChildren(errorState(e, loadMeta)); table.setError(e); }
+        } catch (e) { if (isAbort(e)) return; metrics.replaceChildren(errorState(e, loadMeta)); table.setError(e, loadMeta); }
     };
     table.setLoading();
     loadMeta();
@@ -75,6 +75,7 @@ function karyawanBuDetail(r, bulan) {
     ], emptyTitle: "Belum ada riwayat"});
     t.setLoading();
     body.append(card({body: t}));
-    api("/api/karyawan/riwayat", {method: "POST", body: {tahun: App.year, noka: r.noka_keluarga, bulan}}).then(d => t.setRows(d.rows)).catch(e => t.setError(e));
+    const load = () => api("/api/karyawan/riwayat", {method: "POST", body: {tahun: App.year, noka: r.noka_keluarga, bulan}}).then(d => t.setRows(d.rows)).catch(e => t.setError(e, load));
+    load();
     openModal({title: r.nama_keluarga, size: "lg", body});
 }

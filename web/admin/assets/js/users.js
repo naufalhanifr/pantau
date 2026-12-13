@@ -65,7 +65,7 @@ function renderUsers(content) {
     const get = latestRequest();
     async function load() {
         table.setLoading();
-        try { table.setRows((await get("/api/admin/users", {query: {jenis, q}})).rows); } catch (e) { if (!isAbort(e)) table.setError(e); }
+        try { table.setRows((await get("/api/admin/users", {query: {jenis, q}})).rows); } catch (e) { if (!isAbort(e)) table.setError(e, load); }
     }
     load();
 

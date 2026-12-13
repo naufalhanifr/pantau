@@ -14,7 +14,7 @@ async function renderBadanUsaha(content, params) {
     table.setLoading();
     content.append(head, card({title: "Daftar Badan Usaha", right: search, body: table}));
     let all;
-    try { all = await BuData.load(); } catch (e) { table.setError(e); return; }
+    try { all = await BuData.load(); } catch (e) { table.setError(e, () => { content.replaceChildren(); renderBadanUsaha(content, params); }); return; }
     const months = BuData.months(all);
     [from, to] = Period.get("bu", months, BuData.defaultRange(all));
     const draw = () => {
@@ -46,7 +46,8 @@ function openBusinessDetail(bu, _rows, from, to) {
         {key: "sisa", label: "Sisa Tagihan", num: true, width: 170, render: r => formatRupiah(r.sisa)},
     ], emptyTitle: "Belum ada data pada periode ini"});
     body.append(card({body: t}));
-    Promise.resolve(all).then(rows => t.setRows(BuData.perMonth(rows, from, to, bu.kode_bu).filter(r => r.has))).catch(e => t.setError(e));
+    const load = () => Promise.resolve(all).then(rows => t.setRows(BuData.perMonth(rows, from, to, bu.kode_bu).filter(r => r.has))).catch(e => t.setError(e, load));
+    load();
     openModal({title: "Detail Badan Usaha", size: "lg", body, footer: [
         {label: "Tutup", kind: "secondary"},
         App.allowed("ppu-bu/karyawan") && {label: "Lihat Karyawan", onClick: () => App.go("ppu-bu/karyawan", {bu: bu.nama_bu})},
