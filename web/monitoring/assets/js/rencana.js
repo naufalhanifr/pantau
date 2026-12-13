@@ -63,6 +63,7 @@ function renderRencana(content, params) {
         {key: "status", label: "Status", width: 240, sortable: false, render: rencanaStatus},
         {key: "_aksi", label: "Aksi", center: true, width: 72, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))},
     ].filter(Boolean), emptyTitle: () => q || kategori || status ? "Tidak ada data yang cocok" : "Belum ada rencana di bulan ini", emptyDesc: () => q || kategori || status ? "Ubah kata cari, Kategori, atau Status." : "Pilih bulan lain atau tambah BU ke rencana."});
+    shiftSelect(table, "input[data-id]");
     table.addEventListener("change", e => {
         const t = e.target;
         if (t.matches("[data-all]")) { rows.forEach(r => t.checked ? picked.add(r.id) : picked.delete(r.id)); table.setRows(rows); }
@@ -92,9 +93,11 @@ function rencanaTambah(bulan, done) {
     let kat = "", cand = [], state = "kosong", err = null, q = "";
     const picked = new Set();
     const getCand = latestRequest();
-    const katF = selectField({label: "Kategori Badan Usaha", options: AKT_KATEGORI, placeholder: "Pilih kategori", onChange: v => { kat = v; picked.clear(); dariF.error(""); sampaiF.error(""); $("select", dariF).disabled = $("select", sampaiF).disabled = kat === "l3"; loadCand(); }});
-    const dariF = selectField({label: "Dari Bulan Tagih", options: MONTHS, value: MONTHS[0], onChange: () => loadCand()});
-    const sampaiF = selectField({label: "Sampai Dengan", options: MONTHS, value: MONTHS[11], onChange: () => loadCand()});
+    const katF = selectField({label: "Kategori Badan Usaha", options: AKT_KATEGORI, placeholder: "Pilih kategori", onChange: v => { kat = v; picked.clear(); dariF.error(""); sampaiF.error(""); loadMonths(); }});
+    const dariF = selectField({label: "Dari Bulan Tagih", options: [], placeholder: "-", onChange: () => loadCand()});
+    const sampaiF = selectField({label: "Sampai Dengan", options: [], placeholder: "-", onChange: () => loadCand()});
+    [dariF, sampaiF].forEach(f => { $("select", f).disabled = true; });
+    const getMonths = latestRequest();
     const search = searchField({placeholder: "Cari nama BU atau Kode BU", onInput: v => { q = v.toLowerCase(); draw(); }});
     const countEl = Object.assign(document.createElement("p"), {className: "p-hint"});
     const allBtn = button("Centang semua", {kind: "secondary", onClick: () => {
@@ -117,8 +120,9 @@ function rencanaTambah(bulan, done) {
         const list = filtered();
         counts();
         if (state !== "ok") {
-            area.replaceChildren(state === "error" ? errorState(err, loadCand)
+            area.replaceChildren(state === "error" ? errorState(err, loadMonths)
                 : state === "rentang" ? emptyState({title: "Rentang bulan tidak valid", desc: "Dari Bulan Tagih tidak boleh setelah Sampai Dengan."})
+                : state === "tanpa-data" ? emptyState({title: "Belum ada data bulan tagih", desc: `Kategori ini belum punya data pada ${App.year}.`})
                 : emptyState({title: state === "memuat" ? "Memuat BU..." : "Pilih kategori dulu", desc: state === "memuat" ? "" : "Daftar BU muncul setelah Kategori dipilih."}));
             return;
         }
@@ -130,8 +134,23 @@ function rencanaTambah(bulan, done) {
         area.replaceChildren(wrap);
         if (list.length > shown.length) area.append(Object.assign(document.createElement("p"), {className: "p-hint", textContent: `Menampilkan ${shown.length} dari ${formatNumber(list.length)} BU. Ketik untuk mencari BU lain.`}));
     }
+    shiftSelect(area, "input[data-k]");
     area.addEventListener("change", e => { const k = e.target.dataset.k; if (!k) return; e.target.checked ? picked.add(k) : picked.delete(k); err_.set(""); counts(); });
     let seq = 0; // hasil request usang diabaikan (termasuk saat rentang jadi tidak valid)
+    // Pilihan bulan = bulan yang punya data kategori itu (endpoint yang sama dengan form Aktivitas); bawaan: bulan pertama sampai terakhir. L3 tanpa rentang.
+    async function loadMonths() {
+        const my = ++seq, mine = kat;
+        const blank = (opts, disabled, value) => [dariF, sampaiF].forEach((f, i) => resetSelect(f, opts, {placeholder: opts.length ? undefined : "-", disabled, value: value?.[i] ?? ""}));
+        if (!kat || kat === "l3") { blank([], true); loadCand(); return; }
+        blank([], true); state = "memuat"; cand = []; draw();
+        let list;
+        try { list = (await getMonths("/api/aktivitas/bulan", {query: {tahun: App.year, kategori: kat}})).rows.map(m => typeof m === "string" ? m : m.bulan ?? m.value).sort((a, b) => MONTHS.indexOf(a) - MONTHS.indexOf(b)); }
+        catch (e) { if (isAbort(e) || my !== seq) return; err = e; state = "error"; draw(); return; }
+        if (my !== seq || mine !== kat) return;
+        if (!list.length) { state = "tanpa-data"; draw(); return; }
+        blank(list, false, [list[0], list[list.length - 1]]);
+        loadCand();
+    }
     async function loadCand() {
         const my = ++seq;
         if (!kat) { state = "kosong"; cand = []; draw(); return; }
@@ -150,8 +169,10 @@ function rencanaTambah(bulan, done) {
     const bar = Object.assign(document.createElement("div"), {className: "p-pick-bar"});
     bar.append(search, allBtn, countEl);
     body.append(rentang, bar, area, err_);
+    // Bar dan header tabel menempel di atas saat body modal digulir; header tabel menempel tepat di bawah bar.
+    new ResizeObserver(() => body.style.setProperty("--pick-top", bar.offsetHeight - 16 + "px")).observe(bar);
     draw();
-    openModal({title: `Tambah BU ke Rencana ${bulan} ${App.year}`, size: "lg", body, footer: [
+    openModal({title: `Tambah Rencana Pemeriksaan ${bulan} ${App.year}`, size: "lg", body, footer: [
         {label: "Batal", kind: "secondary"},
         {label: "Simpan", onClick: async () => {
             err_.set("");

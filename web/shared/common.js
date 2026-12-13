@@ -150,6 +150,21 @@ function latestRequest() {
     return (path, opts) => { ctl?.abort(); ctl = new AbortController(); return api(path, {...opts, signal: ctl.signal}); };
 }
 const isAbort = e => e?.name === "AbortError";
+// Shift+klik kotak centang: semua kotak (yang tidak nonaktif) di antara klik terakhir dan yang ini ikut berstatus sama, sesuai urutan tampil.
+function shiftSelect(root, selector) {
+    let last = null;
+    root.addEventListener("click", e => {
+        const box = e.target.closest?.(selector);
+        if (!box || box.disabled) return;
+        if (e.shiftKey && last && last !== box && root.contains(last)) {
+            const all = [...root.querySelectorAll(selector)], from = all.indexOf(last), to = all.indexOf(box);
+            if (from >= 0 && to >= 0) all.slice(Math.min(from, to), Math.max(from, to) + 1).forEach(x => {
+                if (x !== box && !x.disabled && x.checked !== box.checked) { x.checked = box.checked; x.dispatchEvent(new Event("change", {bubbles: true})); }
+            });
+        }
+        last = box;
+    });
+}
 // Unduh file dari respons (template, surat): nama dari Content-Disposition.
 async function apiDownload(path, opts, fallbackName = "unduhan") {
     const response = await apiRaw(path, opts);

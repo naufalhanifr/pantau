@@ -205,7 +205,7 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .p-modal-title { flex: 1; min-width: 0; font-size: var(--pantau-font-size-text-lg); line-height: var(--pantau-line-height-text-lg); font-weight: 600; color: var(--pantau-text-primary); }
 .p-modal-close { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--pantau-radius-md); background: none; color: var(--pantau-fg-brand); }
 .p-modal-close:hover { background: var(--pantau-bg-brand-soft); }
-.p-modal-body { display: flex; flex-direction: column; gap: 16px; padding: 16px; overflow: auto; }
+.p-modal-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: 16px; min-height: 0; padding: 16px; overflow: auto; overscroll-behavior: contain; }
 .p-modal-body > .p-card { flex: none; }
 .p-modal-footer { display: flex; justify-content: flex-end; gap: 12px; padding: 16px; border-top: 1px solid var(--pantau-border-default); }
 .p-modal-sub { color: var(--pantau-text-tertiary); }
@@ -219,13 +219,19 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .p-alert-error { background: var(--pantau-bg-error); border-color: var(--pantau-red-100); color: var(--pantau-text-error); white-space: pre-line; }
 .p-alert-warning { background: var(--pantau-bg-warning); border-color: var(--pantau-amber-100); color: var(--pantau-text-warning); }
 /* Modal Tambah Rencana: daftar BU bergulir di dalam modal */
-.p-pick-scroll { max-height: 320px; overflow: auto; border: 1px solid var(--pantau-border-default); border-radius: var(--pantau-radius-md); }
-.p-pick-table { min-width: 780px; }
-.p-pick-table th { position: sticky; top: 0; z-index: 1; }
+/* Daftar pilih-banyak di modal: hanya body modal yang menggulir; bar cari dan header tabel menempel di atas. Di layar sempit tabel menggulir ke samping. */
+.p-pick-scroll { overflow: clip; border: 1px solid var(--pantau-border-default); border-radius: var(--pantau-radius-md); }
+.p-pick-table th { position: sticky; top: var(--pick-top, 0); z-index: 1; }
 .p-pick-table td { height: 44px; }
-.p-pick-bar { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.p-pick-bar { position: sticky; top: -16px; z-index: 3; display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin: -16px 0 -12px; padding: 16px 0 12px; background: var(--pantau-bg-primary); }
 .p-pick-bar .p-field { flex: 1 1 240px; }
 .p-pick-bar .p-hint { margin: 0 0 10px auto; }
+@media (max-width: 800px) {
+  .p-pick-scroll { overflow-x: auto; }
+  .p-pick-table { min-width: 780px; }
+  .p-pick-table th { position: static; }
+  .p-pick-bar { position: static; margin: 0; padding: 0; }
+}
 .p-alert-list { margin: 4px 0 0; padding-left: 20px; max-height: 240px; overflow-y: auto; }
 .p-toast-host { position: fixed; right: 24px; bottom: 24px; z-index: 80; display: flex; flex-direction: column; gap: 8px; max-width: min(420px, calc(100vw - 32px)); }
 .p-toast-host .p-alert { box-shadow: var(--pantau-shadow-lg); }
