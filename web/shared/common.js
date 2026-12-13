@@ -797,6 +797,8 @@ const App = {
         Session.startRefresh();
         this.renderShell();
         this.route();
+        // Keadaan awal (grup aktif terbuka, sidebar ciut dari penyimpanan) tanpa animasi.
+        requestAnimationFrame(() => requestAnimationFrame(() => $(".p-app")?.classList.remove("is-nav-init")));
     },
     async setYear(y) {
         const prev = this.year;
@@ -856,7 +858,7 @@ const App = {
                 const kids = it.children.map(c => item(c, depth + 1)).join("");
                 if (!kids) return "";
                 // Semua grup tertutup; route() membuka grup yang berisi menu aktif.
-                return html`<div class="p-nav-group" data-open="false"><button type="button" class="p-nav-item${depth ? " is-sub" : ""}" data-depth="${depth}" aria-expanded="false" title="${it.label}">${depth ? "" : icon(it.icon)}<span>${it.label}</span>${icon("chevron-down", "p-nav-chevron")}</button><div class="p-nav-sub">${raw(kids)}</div></div>`;
+                return html`<div class="p-nav-group" data-open="false"><button type="button" class="p-nav-item${depth ? " is-sub" : ""}" data-depth="${depth}" aria-expanded="false" title="${it.label}">${depth ? "" : icon(it.icon)}<span>${it.label}</span>${icon("chevron-down", "p-nav-chevron")}</button><div class="p-nav-sub"><div class="p-nav-sub-in">${raw(kids)}</div></div></div>`;
             }
             return this.allowed(it.route) ? html`<a class="p-nav-item${depth ? " is-sub" : ""}" data-depth="${depth}" title="${it.label}" href="#/${it.route}" data-route="${it.route}">${depth ? "" : icon(it.icon)}<span>${it.label}</span></a>` : "";
         };
@@ -864,7 +866,7 @@ const App = {
             const items = sec.items.map(it => item(it, 0)).join("");
             return items ? html`${sec.label ? html`<p class="p-nav-section">${sec.label}</p>` : ""}${raw(items)}` : "";
         }).join("");
-        document.body.innerHTML = html`<a class="p-sr" href="#pContent">Lewati ke konten</a><div class="p-app"><aside class="p-sidebar" id="pSidebar" aria-label="Menu utama"><div class="p-sidebar-brand"><img class="p-brand-full" src="/shared/brand/logo-full.svg" alt="Pantau${this.web === "admin" ? " Admin" : ""}" width="86" height="40"><img class="p-brand-mark" src="/shared/brand/logo-mark.svg" alt="Pantau${this.web === "admin" ? " Admin" : ""}" width="40" height="40"></div><nav>${raw(navHtml)}</nav></aside><div class="p-main"><header class="p-topbar"><button type="button" class="p-btn p-btn-tertiary p-topbar-toggle" aria-controls="pSidebar" aria-expanded="true">${icon("sidebar")}<span class="p-topbar-toggle-text"></span></button><span class="p-topbar-divider p-topbar-divider-clock" aria-hidden="true"></span><p class="p-topbar-clock" data-clock></p><div class="p-control p-select p-topbar-year"><select aria-label="Tahun data">${(u.years?.length ? u.years : [this.year]).map(y => html`<option value="${y}">Tahun ${y}</option>`)}</select></div><span class="p-topbar-divider" aria-hidden="true"></span><button type="button" class="p-user" aria-haspopup="menu" aria-expanded="false"><span class="p-avatar" aria-hidden="true">${initials(u.nama || u.username)}</span><span class="p-user-text"><span class="p-user-name">${u.nama || u.username}</span><span class="p-user-role">${role}</span></span>${icon("chevron-down")}</button></header><main class="p-content" id="pContent" tabindex="-1"></main></div></div>`;
+        document.body.innerHTML = html`<a class="p-sr" href="#pContent">Lewati ke konten</a><div class="p-app is-nav-init"><aside class="p-sidebar" id="pSidebar" aria-label="Menu utama"><div class="p-sidebar-brand"><img class="p-brand-full" src="/shared/brand/logo-full.svg" alt="Pantau${this.web === "admin" ? " Admin" : ""}" width="86" height="40"><img class="p-brand-mark" src="/shared/brand/logo-mark.svg" alt="Pantau${this.web === "admin" ? " Admin" : ""}" width="40" height="40"></div><nav>${raw(navHtml)}</nav></aside><div class="p-main"><header class="p-topbar"><button type="button" class="p-btn p-btn-tertiary p-topbar-toggle" aria-controls="pSidebar" aria-expanded="true">${icon("sidebar")}<span class="p-topbar-toggle-text"></span></button><span class="p-topbar-divider p-topbar-divider-clock" aria-hidden="true"></span><p class="p-topbar-clock" data-clock></p><div class="p-control p-select p-topbar-year"><select aria-label="Tahun data">${(u.years?.length ? u.years : [this.year]).map(y => html`<option value="${y}">Tahun ${y}</option>`)}</select></div><span class="p-topbar-divider" aria-hidden="true"></span><button type="button" class="p-user" aria-haspopup="menu" aria-expanded="false"><span class="p-avatar" aria-hidden="true">${initials(u.nama || u.username)}</span><span class="p-user-text"><span class="p-user-name">${u.nama || u.username}</span><span class="p-user-role">${role}</span></span>${icon("chevron-down")}</button></header><main class="p-content" id="pContent" tabindex="-1"></main></div></div>`;
         const yearSel = enhanceSelect($(".p-topbar-year select"));
         yearSel.value = this.year;
         yearSel.addEventListener("change", () => this.setYear(yearSel.value));
