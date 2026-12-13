@@ -83,7 +83,7 @@ function renderBuMonitoring(content, params) {
                 const data = series.map(s => ({...s, data: trend.map(r => r[s.key])}));
                 const c = lineChart(canvas, {labels: trend.map(r => r.bulan.slice(0, 3)), money, series: data});
                 charts.push(c);
-                if (data.length > 1) cb.prepend(chartLegend(c, data));
+                cb.prepend(chartLegend(c, data));
             };
             body.append(grid);
             chart("Total BU per Bulan", [{label: "Total BU", key: "jumlah_bu", color: "--pantau-chart-tagihan"}], false);
