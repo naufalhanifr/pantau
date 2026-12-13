@@ -34,7 +34,7 @@ function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.
 function passwordResult(title, username, password, note) {
     const body = el("div", "a-section");
     body.style.padding = "0";
-    body.innerHTML = html`<p>${note}</p><dl class="p-dl"><dt>Username</dt><dd>${username}</dd><dt>Kata Sandi</dt><dd><code>${password}</code></dd></dl><p class="p-alert p-alert-warning">Kata sandi ini hanya tampil sekali. Akun wajib mengganti kata sandi saat login pertama.</p>`;
+    body.innerHTML = html`<p>${note}</p>${descGrid([["Username", username], ["Kata Sandi", password]])}<p class="p-alert p-alert-warning">Kata sandi ini hanya tampil sekali. Akun wajib mengganti kata sandi saat login pertama.</p>`;
     openModal({title, body, footer: [
         {label: "Salin kata sandi", kind: "secondary", close: false, onClick: async () => { try { await navigator.clipboard.writeText(password); toast("Kata sandi disalin."); } catch { toast("Gagal menyalin. Salin manual dari layar.", "error"); } }},
         {label: "Selesai"},

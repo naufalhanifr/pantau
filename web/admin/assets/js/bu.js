@@ -7,9 +7,9 @@ const BU_ADMIN = {
 };
 const buKodeTable = (rows, withBulan) => {
     const t = dataTable({pageSize: 10, sizes: [10], sort: "kode_bu", dir: "asc", columns: [
-        {key: "kode_bu", label: "Kode BU", width: 120},
-        {key: "nama_bu", label: "Nama BU", strong: true},
-        withBulan && {key: "bulan", label: "Bulan", width: 160, render: r => `${r.bulan} ${r.tahun}`},
+        {key: "kode_bu", label: "Kode BU", width: 110},
+        {key: "nama_bu", label: "Nama BU", strong: true, min: 140},
+        withBulan && {key: "bulan", label: "Bulan", width: 152, render: r => `${r.bulan} ${r.tahun}`},
     ].filter(Boolean), emptyTitle: "Tidak ada"});
     t.setRows(rows || []);
     return t;
@@ -103,7 +103,7 @@ function renderBuUpload(content, jenis) {
             return;
         }
         const bulanFile = (r.months || []).map(m => `${m.bulan} ${m.tahun}`).join(", ");
-        rv.innerHTML = html`<dl class="p-dl"><dt>Nama File</dt><dd>${r.filename}</dd><dt>${l2 ? "Bulan di File" : "Bulan Pencatatan"}</dt><dd>${l2 ? bulanFile : `${bulan} ${App.year}`}</dd><dt>Jumlah Baris</dt><dd>${formatNumber(r.rows)}</dd><dt>Total Tunggakan</dt><dd>${formatRupiah(r.total_tunggakan)}</dd><dt>Dibanding Data Sekarang</dt><dd>${formatNumber(r.masuk.length)} BU masuk, ${formatNumber(r.keluar.length)} BU keluar</dd></dl>`;
+        rv.innerHTML = html`<dl class="p-dl"><dt>Nama File</dt><dd>${r.filename}</dd><dt>${l2 ? "Bulan di File" : "Bulan Pencatatan"}</dt><dd>${l2 ? bulanFile : `${bulan} ${App.year}`}</dd><dt>Jumlah Baris</dt><dd>${formatNumber(r.rows)}</dd><dt>Total Sisa Piutang</dt><dd>${formatRupiah(r.total_tunggakan)}</dd><dt>Dibanding Data Sekarang</dt><dd>${formatNumber(r.masuk.length)} BU masuk, ${formatNumber(r.keluar.length)} BU keluar</dd></dl>`;
         const warn = [];
         if (l2 && bulan && !(r.months || []).some(m => m.bulan === bulan && m.tahun === Number(App.year))) warn.push(`Anda memilih ${bulan}, tetapi file tidak berisi bulan itu. Yang diganti adalah bulan di file: ${bulanFile}.`);
         if (r.beda_tahun?.length) warn.push(`${formatNumber(r.beda_tahun.length)} baris bertahun selain ${App.year} (mis. ${r.beda_tahun.slice(0, 3).map(x => `${x.kode_bu} ${x.bulan} ${x.tahun}`).join(", ")}). Baris ini disimpan ke tahunnya sendiri.`);

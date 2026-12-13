@@ -147,7 +147,7 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .p-toolbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 /* ---------- Table ---------- */
-.p-table-wrap { overflow-x: auto; }
+.p-table-wrap { overflow-x: auto; container-type: inline-size; }
 .p-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
 .p-toolbar + * .p-table thead th { border-top: 1px solid var(--pantau-border-default); }
 .p-table th { height: 44px; padding: 0 16px; border-bottom: 1px solid var(--pantau-border-default); background: var(--pantau-bg-secondary); color: var(--pantau-text-tertiary); font-weight: 500; text-align: left; white-space: nowrap; }
@@ -161,7 +161,9 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .p-sort { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: inherit; font-weight: inherit; white-space: nowrap; }
 .p-sort:hover, .p-sort[aria-sort] { color: var(--pantau-text-primary); }
 .p-sort[data-sort] { color: var(--pantau-text-primary); font-weight: 600; }
-.p-table-state td { height: auto; padding: 0; white-space: normal; }
+.p-table-state td { height: auto; padding: 0; white-space: normal; overflow: visible; }
+/* State kosong/gagal: tengah di lebar kartu yang terlihat, bukan lebar tabel penuh yang bisa digulir. */
+.p-table-state td > * { position: sticky; left: 0; width: 100cqw; box-sizing: border-box; }
 .p-table-state tr:hover td { background: none; }
 
 /* ---------- Pagination ---------- */
