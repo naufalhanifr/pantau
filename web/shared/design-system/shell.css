@@ -11,8 +11,6 @@
 .p-nav-item > .p-icon { color: var(--pantau-fg-primary); }
 .p-nav-item > span { flex: 1; min-width: 0; }
 .p-nav-item.is-sub { padding-left: 44px; }
-.p-nav-item.is-sub[data-depth="2"] { padding-left: 60px; }
-.p-nav-item.is-sub[data-depth="3"] { padding-left: 76px; }
 /* Menu aktif (DS Nav item State=Active): latar blue/50, teks dan ikon blue/600 */
 .p-nav-item[aria-current="page"] { background: var(--pantau-bg-brand-soft); color: var(--pantau-fg-brand); font-weight: 600; }
 .p-nav-item[aria-current="page"]:hover { background: var(--pantau-bg-brand-soft-hover); }
@@ -23,7 +21,7 @@
 .p-nav-chevron { width: 16px; height: 16px; color: var(--pantau-fg-secondary); transition: transform .15s; }
 .p-nav-group[data-open="false"] .p-nav-chevron { transform: rotate(-90deg); }
 .p-nav-group[data-open="false"] > .p-nav-sub { display: none; }
-/* Jarak antar item 4px. Sub item tingkat 1 selebar dan sekiri menu induk, teksnya sejajar teks induk (44px); tingkat dalam menjorok 16px dari teks tingkat di atasnya. */
+/* Jarak antar item 4px. Sub item tingkat 1 selebar dan sekiri menu induk, teksnya sejajar teks induk (44px); semua tingkat sub memakai 44px, hierarki ditunjukkan chevron grup. */
 .p-sidebar nav { display: flex; flex-direction: column; gap: 4px; }
 .p-nav-sub { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
 
