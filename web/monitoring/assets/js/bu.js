@@ -69,20 +69,25 @@ function renderBuMonitoring(content, params) {
         body.replaceChildren(metricCards(cards));
         if (tab === "l2") {
             const grid = Object.assign(document.createElement("div"), {className: "p-grid-2"});
-            const chart = (title, desc, key, money, color) => {
+            const chart = (title, series, money) => {
                 const canvas = document.createElement("canvas");
                 canvas.setAttribute("role", "img"); canvas.setAttribute("aria-label", title);
                 const box = Object.assign(document.createElement("div"), {className: "p-chart"});
                 const cb = Object.assign(document.createElement("div"), {className: "p-card-body"});
+                cb.style.cssText = "display:flex;flex-direction:column;gap:16px";
                 const trend = d.trend || [];
                 if (!trend.length) cb.append(emptyState({title: "Belum ada data pada periode ini", desc: "Ubah rentang bulan di atas."}));
                 else { box.append(canvas); cb.append(box); }
-                grid.append(card({title, desc, body: cb}));
-                if (trend.length) charts.push(lineChart(canvas, {labels: trend.map(r => r.bulan.slice(0, 3)), money, series: [{label: title, color, data: trend.map(r => r[key])}]}));
+                grid.append(card({title, body: cb}));
+                if (!trend.length) return;
+                const data = series.map(s => ({...s, data: trend.map(r => r[s.key])}));
+                const c = lineChart(canvas, {labels: trend.map(r => r.bulan.slice(0, 3)), money, series: data});
+                charts.push(c);
+                if (data.length > 1) cb.prepend(chartLegend(c, data));
             };
             body.append(grid);
-            chart("Total BU per Bulan", "Jumlah BU L2 per bulan pada rentang filter.", "jumlah_bu", false, "--pantau-chart-tagihan");
-            chart("Total Tunggakan per Bulan", "Nilai tunggakan L2 per bulan pada rentang filter.", "tunggakan", true, "--pantau-chart-sisa");
+            chart("Total BU per Bulan", [{label: "Total BU", key: "jumlah_bu", color: "--pantau-chart-tagihan"}], false);
+            chart("Tunggakan dan Pembayaran per Bulan", [{label: "Total Tunggakan", key: "tunggakan", color: "--pantau-chart-sisa"}, {label: "Pembayaran", key: "pembayaran", color: "--pantau-chart-pembayaran"}], true);
         }
         const top = dataTable({pageSize: 5, sizes: [5], sort: "tunggakan", columns: [
             {key: "kode_bu", label: "Kode BU", width: 120},
