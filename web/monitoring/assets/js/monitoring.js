@@ -69,8 +69,9 @@ async function monitoringBu(head, body, keepChart) {
         ], emptyTitle: "Belum ada data pada periode ini"});
         body.append(card({title: "Tagihan dan Pembayaran per Bulan", body: perBulan}));
     } else {
-        topBayar = dataTable({columns: BU_COLUMNS, pageSize: 5, sizes: [5], sort: "bayar", emptyTitle: "Belum ada data pada periode ini"});
-        topSisa = dataTable({columns: BU_COLUMNS, pageSize: 5, sizes: [5], sort: "sisa", emptyTitle: "Belum ada data pada periode ini"});
+        const cols = [...BU_COLUMNS, ...lihatColumn("ppu_bu", r => openBusinessDetail(r, rows, from, to))];
+        topBayar = dataTable({columns: cols, pageSize: 5, sizes: [5], sort: "bayar", emptyTitle: "Belum ada data pada periode ini"});
+        topSisa = dataTable({columns: cols, pageSize: 5, sizes: [5], sort: "sisa", emptyTitle: "Belum ada data pada periode ini"});
         body.append(card({title: "Badan Usaha Pembayaran Tertinggi", body: topBayar}),
             card({title: "Badan Usaha Tagihan Tertinggi", body: topSisa}));
     }
@@ -170,8 +171,9 @@ async function monitoringPn(head, body) {
             {key: "satker", label: "Jumlah Satker", num: true, width: 160, render: r => formatNumber(r.satker)},
             {key: "peserta", label: "Peserta", num: true, width: 140, render: r => formatNumber(r.peserta)},
             {key: "tunggakan", label: "Total Tagihan", num: true, width: 200, render: r => formatRupiah(r.tunggakan)},
+            ...lihatColumn("ppu_pn", r => pnDetail(to, r.skpd, "")),
         ]});
-        const topSatker = dataTable({columns: cols, pageSize: 5, sizes: [5], sort: "tunggakan"});
+        const topSatker = dataTable({columns: [...cols, ...lihatColumn("ppu_pn", r => pnDetail(to, r.skpd, r.satker))], pageSize: 5, sizes: [5], sort: "tunggakan"});
         holder.append(metricCards([
             {icon: "building", label: "Total SKPD", value: formatNumber(skpd.length), note: `Posisi ${to} ${App.year}`},
             {icon: "users", tone: "brand", label: "Total Peserta", value: formatNumber(peserta), note: "Peserta dan keluarga"},

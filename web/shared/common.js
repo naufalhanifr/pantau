@@ -701,6 +701,12 @@ function bindRowActions(td, actions) {
     const b = $("button", td); if (!b) return;
     b.addEventListener("click", () => b.dataset.act === "more" ? openMenu(b, list) : list[0].onClick());
 }
+// Kolom Aksi tunggal "Lihat" (ikon mata) untuk tabel Monitoring; [] bila akun tak punya hak Lihat pada menu asal modal.
+function lihatColumn(menu, open) {
+    if (!Session.can(menu)) return [];
+    const acts = r => [{label: "Lihat", icon: "eye", onClick: () => open(r)}];
+    return [{key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))}];
+}
 function statusBadge(text, tone) { return html`<span class="p-badge p-badge-dot p-badge-${tone}">${text}</span>`; }
 
 // Grafik garis Chart.js dengan token DS.
