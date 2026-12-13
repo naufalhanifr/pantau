@@ -40,6 +40,7 @@ function renderBuMonitoring(content, params) {
             g.append(skeletonCard("Total BU per Bulan"), skeletonCard("Tunggakan dan Pembayaran per Bulan"));
             body.append(g);
         }
+        body.append(skeletonCard("", {rows: 5, cols: 6, pagination: true}));
         try { data = await get("/api/bu/monitoring", {query: {tahun: App.year, dari: from, sampai: to}}); }
         catch (e) { if (!isAbort(e)) body.replaceChildren(errorState(e, load)); return; }
         if (!from) {

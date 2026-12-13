@@ -34,7 +34,7 @@ function renderSurat(jenis) {
 
 async function suratBuat(body, jenis, st) {
     const S = SURAT[jenis];
-    body.append(Object.assign(document.createElement("div"), {className: "p-card", innerHTML: '<div class="p-card-body"><span class="p-skeleton" style="width:40%"></span></div>'}));
+    body.append(skeletonCard(`Aktivitas ${S.sumber}`, {rows: 8, cols: 5, pagination: true}), skeletonCard("Nomor Surat", {fields: 3}), skeletonCard("Pratinjau Nomor Surat", {rows: 3, cols: 4}));
     let tpl;
     try { tpl = await api("/api/surat/template", {query: {jenis}}); }
     catch (e) { body.replaceChildren(errorState(e, () => { body.innerHTML = ""; suratBuat(body, jenis, st); })); return; }

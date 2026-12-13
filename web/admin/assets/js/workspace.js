@@ -43,7 +43,11 @@ function renderWorkspace(content, jenis) {
     const saveBtn = button("Simpan", {onClick: () => save()});
     const status = document.createElement("div"); status.className = "a-status"; status.setAttribute("aria-live", "polite");
     const host = document.createElement("div"); host.className = "a-grid-tall";
-    const body = document.createElement("div"); body.className = "a-section"; body.append(status, host);
+    // Kerangka menutupi area grid sampai data bulan pertama selesai dimuat.
+    const wait = skeletonTable(12, 6, false);
+    wait.style.cssText = "position:absolute;inset:0;z-index:5;overflow:hidden;background:var(--pantau-bg-primary);border:1px solid var(--pantau-border-default);border-radius:var(--pantau-radius-md)";
+    const gridBox = document.createElement("div"); gridBox.style.position = "relative"; gridBox.append(host, wait);
+    const body = document.createElement("div"); body.className = "a-section"; body.append(status, gridBox);
     content.append(card({title: `Data ${j.label}`, toolbar: toolbar([search, monthField], [add, del, undo, saveBtn]), body}));
 
     const changedRow = (o, d) => fields.some(f => String(o[f] ?? "") !== String(d[f] ?? ""));
@@ -95,6 +99,7 @@ function renderWorkspace(content, jenis) {
             await table.setData(data);
             updateStatus();
         } catch (e) { status.replaceChildren(errorState(e, () => load(m))); }
+        wait.remove();
     }
     async function changeMonth(m) {
         $("select", monthField).value = month;

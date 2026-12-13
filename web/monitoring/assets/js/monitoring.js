@@ -44,7 +44,8 @@ async function monitoringBu(head, body, keepChart) {
     const isBu = Session.user.jenis === "bu";
     const metrics = document.createElement("div");
     metrics.append(metricCards([{icon: "wallet", label: "Total Tagihan"}, {icon: "payment", tone: "success", label: "Total Pembayaran"}, {icon: "hourglass", tone: "warning", label: "Sisa Tagihan"}]));
-    const ph = skeletonCard("Tren per Bulan");
+    const ph = Object.assign(document.createElement("div"), {style: "display:flex;flex-direction:column;gap:24px"});
+    ph.append(skeletonCard("Tren per Bulan"), ...(isBu ? [skeletonCard("Tagihan dan Pembayaran per Bulan", {rows: 12, cols: 4})] : [skeletonCard("Badan Usaha Pembayaran Tertinggi", {rows: 5, cols: 6, pagination: true}), skeletonCard("Badan Usaha Tagihan Tertinggi", {rows: 5, cols: 6, pagination: true})]));
     body.append(metrics, ph);
     let rows;
     try { rows = await BuData.load(); } catch (e) { ph.remove(); metrics.replaceWith(errorState(e, () => App.route())); return; }
@@ -109,12 +110,21 @@ async function monitoringBu(head, body, keepChart) {
     draw();
 }
 
+// Kerangka kartu tabel di bawah metrik Monitoring PPU PN, sesuai tampilan tiap jenis akun.
+function pnSkeleton(jenis) {
+    if (jenis === "satker") return [skeletonCard("Sebaran Lama Menunggak", {rows: 10, cols: 3})];
+    if (jenis === "skpd") return [skeletonCard("Tunggakan per Satker", {rows: 10, cols: 4, pagination: true})];
+    return [skeletonCard("SKPD Tunggakan Tertinggi", {rows: 5, cols: 5, pagination: true}), skeletonCard("Satker Tunggakan Tertinggi", {rows: 5, cols: 5, pagination: true})];
+}
+
 async function monitoringPn(head, body) {
     const jenis = Session.user.jenis;
     const metrics = metricCards([{icon: "building", label: "..."}, {icon: "users", label: "..."}, {icon: "wallet", label: "..."}]);
-    body.append(metrics);
+    const ph = pnSkeleton(jenis);
+    body.append(metrics, ...ph);
     let first;
-    try { first = await PnData.satker(); } catch (e) { metrics.replaceWith(errorState(e, () => App.route())); return; }
+    try { first = await PnData.satker(); } catch (e) { ph.forEach(x => x.remove()); metrics.replaceWith(errorState(e, () => App.route())); return; }
+    ph.forEach(x => x.remove());
     const months = first.months || [];
     if (!months.length) { metrics.replaceWith(emptyState({title: "Belum ada data PPU PN", desc: `Data PPU PN tahun ${App.year} belum diupload.`})); return; }
     let [from, to] = Period.get("pn", months, [months[0], months.at(-1)]);
@@ -124,7 +134,7 @@ async function monitoringPn(head, body) {
     const draw = async () => {
         Period.set("pn", from, to);
         holder.innerHTML = "";
-        holder.append(metricCards([{icon: "building", label: ""}, {icon: "users", label: ""}, {icon: "wallet", label: ""}]));
+        holder.append(metricCards([{icon: "building", label: ""}, {icon: "users", label: ""}, {icon: "wallet", label: ""}]), ...pnSkeleton(jenis));
         let data;
         try { data = await PnData.satker(to); } catch (e) { holder.replaceChildren(errorState(e, draw)); return; }
         const pos = `posisi ${to} ${App.year}`;

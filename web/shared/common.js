@@ -140,9 +140,15 @@ async function apiRaw(path, opts = {}) {
     }
     return response;
 }
+// Permintaan yang sedang jalan: dipakai App.route untuk tahu halaman baru masih menunggu data.
+const apiPending = new Set();
 async function api(path, opts) {
-    const response = await apiRaw(path, opts);
-    try { return await response.json(); } catch { throw new Error(PANTAU_UNREADABLE); }
+    const token = {};
+    apiPending.add(token);
+    try {
+        const response = await apiRaw(path, opts);
+        try { return await response.json(); } catch { throw new Error(PANTAU_UNREADABLE); }
+    } finally { apiPending.delete(token); App.settle?.(); }
 }
 // Satu permintaan terakhir saja: memanggil lagi membatalkan yang sebelumnya (AbortError, abaikan di catch), jadi respons basi tak menimpa yang baru.
 function latestRequest() {
@@ -704,11 +710,26 @@ function toolbar(filters = [], actions = []) {
 function skeletonChart() {
     return Object.assign(document.createElement("span"), {className: "p-skeleton p-skeleton-chart"});
 }
-function skeletonCard(title) {
-    const body = document.createElement("div");
-    body.className = "p-card-body"; body.setAttribute("aria-busy", "true");
-    body.append(skeletonChart());
-    return card({title, body});
+// Kerangka tunggu: tabel memakai dataTable asli (state memuat) supaya tinggi baris, header dan pagination sama dengan tabel jadinya.
+function skeletonTable(rows = 10, cols = 5, pagination = true) {
+    return dataTable({pageSize: rows, sizes: [rows], pagination, rowNo: false,
+        columns: Array.from({length: cols}, (_, i) => ({key: "k" + i, sortable: false, label: raw('<span class="p-skeleton" style="width:60%"></span>')}))});
+}
+// Kartu kerangka: {rows} tabel, {fields} baris isian, {toolbar} jumlah filter; tanpa semuanya = area grafik.
+function skeletonCard(title, {rows, cols = 5, pagination = false, fields = 0, toolbar = 0} = {}) {
+    const block = (w, h = 38) => `<span class="p-skeleton" style="display:block;width:${w};height:${h}px"></span>`;
+    let body;
+    if (rows) body = skeletonTable(rows, cols, pagination);
+    else {
+        body = document.createElement("div");
+        body.className = "p-card-body";
+        if (fields) body.innerHTML = `<div class="p-inline-form">${Array.from({length: fields}, () => block("220px")).join("")}</div>`;
+        else body.append(skeletonChart());
+    }
+    body.setAttribute("aria-busy", "true");
+    const el = card({title: title || "\u00a0", body});
+    if (toolbar) el.insertBefore(Object.assign(document.createElement("div"), {className: "p-toolbar", innerHTML: `<div class="p-toolbar-filters">${Array.from({length: toolbar}, () => block("220px")).join("")}</div>`}), body);
+    return el;
 }
 function metricCards(items) {
     const el = document.createElement("div");
@@ -890,7 +911,21 @@ const App = {
         const r = this.routes[path];
         document.title = `${r.title} · PANTAU${this.web === "admin" ? " Admin" : ""}`;
         try { const c = r.render(content, params); this.cleanup = typeof c === "function" ? c : null; } catch (e) { console.error(e); content.append(errorState(e, () => this.route())); }
+        this.frame(content);
         window.scrollTo(0, 0);
+    },
+    // Halaman yang menunggu data tanpa kerangka sendiri (tanpa skeleton/aria-busy) diberi kerangka tabel; hilang begitu halaman menambah isi atau semua permintaannya selesai.
+    frame(content) {
+        this.settle = null;
+        const waiting = () => apiPending.size > 0;
+        if (!waiting() || content.querySelector(".p-skeleton, [aria-busy=true], .p-empty")) return;
+        const el = skeletonCard("", {rows: 10, cols: 5, pagination: true, toolbar: 3});
+        content.append(el);
+        const stop = () => { el.remove(); watch.disconnect(); if (this.settle === check) this.settle = null; };
+        const watch = new MutationObserver(list => { if (list.some(m => !el.contains(m.target) && m.addedNodes.length)) stop(); });
+        watch.observe(content, {childList: true, subtree: true});
+        const check = () => setTimeout(() => { if (!waiting() || !el.isConnected) stop(); }, 0);
+        this.settle = check;
     },
     renderForbidden() {
         $("#pContent").replaceChildren(emptyState({title: "Tidak ada menu untuk akun ini", desc: "Akun Anda belum diberi hak Lihat di menu mana pun. Hubungi pengelola user PANTAU.", error: true}));
