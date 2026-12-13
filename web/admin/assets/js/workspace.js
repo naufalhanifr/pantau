@@ -44,7 +44,7 @@ function renderWorkspace(content, jenis) {
     const status = document.createElement("div"); status.className = "a-status"; status.setAttribute("aria-live", "polite");
     const host = document.createElement("div"); host.className = "a-grid-tall";
     const body = document.createElement("div"); body.className = "a-section"; body.append(status, host);
-    content.append(card({title: `Data ${j.label.toLowerCase()}`, desc: "Pilih bulan, ubah sel, lalu simpan. Perubahan belum tersimpan sebelum Simpan ditekan.", toolbar: toolbar([search, monthField], [add, del, undo, saveBtn]), body}));
+    content.append(card({title: `Data ${j.label}`, desc: "Pilih bulan, ubah sel, lalu simpan. Perubahan belum tersimpan sebelum Simpan ditekan.", toolbar: toolbar([search, monthField], [add, del, undo, saveBtn]), body}));
 
     const changedRow = (o, d) => fields.some(f => String(o[f] ?? "") !== String(d[f] ?? ""));
     function changes() {

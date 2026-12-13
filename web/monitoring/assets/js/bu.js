@@ -80,8 +80,8 @@ function renderBuMonitoring(content, params) {
                 if (trend.length) charts.push(lineChart(canvas, {labels: trend.map(r => r.bulan.slice(0, 3)), money, series: [{label: title, color, data: trend.map(r => r[key])}]}));
             };
             body.append(grid);
-            chart("Total BU per bulan", "Jumlah BU L2 per bulan pada rentang filter.", "jumlah_bu", false, "--pantau-chart-tagihan");
-            chart("Total Tunggakan per bulan", "Nilai tunggakan L2 per bulan pada rentang filter.", "tunggakan", true, "--pantau-chart-sisa");
+            chart("Total BU per Bulan", "Jumlah BU L2 per bulan pada rentang filter.", "jumlah_bu", false, "--pantau-chart-tagihan");
+            chart("Total Tunggakan per Bulan", "Nilai tunggakan L2 per bulan pada rentang filter.", "tunggakan", true, "--pantau-chart-sisa");
         }
         const top = dataTable({pageSize: 5, sizes: [5], sort: "tunggakan", columns: [
             {key: "kode_bu", label: "Kode BU", width: 120},
@@ -111,7 +111,7 @@ function renderBuList(level) {
         const reload = () => load();
         const filters = [
             searchField({placeholder: "Cari nama BU atau Kode BU", value: q, onInput: v => { q = v; reload(); }}),
-            selectField({label: "Jenis aktivitas", options: JENIS_AKTIVITAS, placeholder: "Semua jenis", onChange: v => { jenis = v; reload(); }}),
+            selectField({label: "Jenis Aktivitas", options: JENIS_AKTIVITAS, placeholder: "Semua jenis", onChange: v => { jenis = v; reload(); }}),
             level === "l2" && selectField({label: "Status", options: ["Belum Bayar", "Lunas"], placeholder: "Semua status", onChange: v => { status = v; reload(); }}),
         ];
         const canU = Session.can(L.menu, "ubah"), canH = Session.can(L.menu, "hapus");
@@ -126,14 +126,14 @@ function renderBuList(level) {
             {key: "bulan", label: "Bulan Tagih", width: 130},
             {key: "sisa_piutang", label: "Tunggakan", num: true, width: 160, render: r => formatRupiah(r.sisa_piutang)},
             {key: "status", label: "Status", width: 140, render: r => statusBadge(r.status, r.status === "Lunas" ? "success" : "warning")},
-            {key: "aktivitas", label: "Jumlah aktivitas", num: true, width: 150, render: r => formatNumber(r.aktivitas)},
+            {key: "aktivitas", label: "Jumlah Aktivitas", num: true, width: 150, render: r => formatNumber(r.aktivitas)},
         ] : [
             {key: "kode_bu", label: "Kode BU", width: 110},
             {key: "nama_bu", label: "Nama BU", strong: true},
             {key: "jml_bulan_menunggak", label: "Jml Bulan Menunggak", num: true, width: 170, render: r => formatNumber(r.jml_bulan_menunggak)},
             {key: "sisa_piutang", label: "Tunggakan", num: true, width: 160, render: r => formatRupiah(r.sisa_piutang)},
             {key: "status_kepatuhan", label: "Status Kepatuhan", width: 170, render: r => statusBadge(r.status_kepatuhan || "-", r.status_kepatuhan === "Selesai" ? "success" : "brand")},
-            {key: "aktivitas", label: "Jumlah aktivitas", num: true, width: 150, render: r => formatNumber(r.aktivitas)},
+            {key: "aktivitas", label: "Jumlah Aktivitas", num: true, width: 150, render: r => formatNumber(r.aktivitas)},
         ];
         const table = dataTable({sort: "sisa_piutang", columns: [...cols,
             {key: "_aksi", label: "Aksi", center: true, width: 72, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))}],

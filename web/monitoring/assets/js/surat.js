@@ -22,7 +22,7 @@ function renderSurat(jenis) {
         const st = SuratState[jenis] ||= {};
         if (st.year !== App.year) Object.assign(st, {year: App.year, from: MONTHS[0], to: MONTHS[11]});
         const canBuat = Session.can("surat", "tambah");
-        const list = [canBuat && {value: "buat", label: "Buat surat"}, {value: "riwayat", label: "Riwayat surat"}].filter(Boolean);
+        const list = [canBuat && {value: "buat", label: "Buat Surat"}, {value: "riwayat", label: "Riwayat Surat"}].filter(Boolean);
         let tab = list.some(t => t.value === params.tab) ? params.tab : list[0].value;
         const head = pageHead(S.title, S.desc, [periodFilter({months: MONTHS, from: st.from, to: st.to, onChange: (a, b) => { st.from = a; st.to = b; show(); }})]);
         const body = Object.assign(document.createElement("div"), {style: "display:flex;flex-direction:column;gap:24px"});
@@ -39,7 +39,7 @@ async function suratBuat(body, jenis, st) {
     try { tpl = await api("/api/surat/template", {query: {jenis}}); }
     catch (e) { body.replaceChildren(errorState(e, () => { body.innerHTML = ""; suratBuat(body, jenis, st); })); return; }
     if (!tpl.ada) {
-        body.replaceChildren(card({title: `Aktivitas ${S.sumber.toLowerCase()}`, body: emptyState({title: "Template belum ada", desc: `Template surat ${S.title} belum diupload. Minta pengelola mengupload template di admin-pantau → Surat → ${S.title}.`})}));
+        body.replaceChildren(card({title: `Aktivitas ${S.sumber}`, body: emptyState({title: "Template belum ada", desc: `Template surat ${S.title} belum diupload. Minta pengelola mengupload template di admin-pantau → Surat → ${S.title}.`})}));
         return;
     }
     const picked = new Set(), nomor = new Map();
@@ -47,17 +47,17 @@ async function suratBuat(body, jenis, st) {
     const check = (r) => html`<input type="checkbox" class="p-check-input" data-id="${r.aktivitas_id}" aria-label="Pilih ${r.nama_bu} ${formatDate(r.tanggal)}"${r.surat ? raw(" disabled") : ""}${picked.has(r.aktivitas_id) ? raw(" checked") : ""}>`;
     const table = dataTable({pageSize: 20, sizes: [20, 50, 100], sort: "tanggal", dir: "asc", rowNo: true, columns: [
         {key: "_pick", label: raw('<input type="checkbox" class="p-check-input" data-all aria-label="Pilih semua aktivitas yang belum punya surat">'), width: 48, sortable: false, render: check},
-        {key: "tanggal", label: "Tanggal pemeriksaan", width: 190, render: r => formatDate(r.tanggal)},
+        {key: "tanggal", label: "Tanggal Pemeriksaan", width: 190, render: r => formatDate(r.tanggal)},
         jenis === "riktor" && {key: "jam_mulai", label: "Waktu", width: 130, render: r => waktuText(r)},
         {key: "kode_bu", label: "Kode BU", width: 110},
         {key: "nama_bu", label: "Nama BU", strong: true},
-        {key: "surat", label: "Status surat", width: 200, sortable: false, render: r => r.surat ? html`<span class="p-badge p-badge-success" title="${r.surat.nomor}">Sudah dibuat · ${r.surat.nomor}</span>` : html`<span class="p-badge">Belum dibuat</span>`},
+        {key: "surat", label: "Status Surat", width: 200, sortable: false, render: r => r.surat ? html`<span class="p-badge p-badge-success" title="${r.surat.nomor}">Sudah dibuat · ${r.surat.nomor}</span>` : html`<span class="p-badge">Belum dibuat</span>`},
     ].filter(Boolean), emptyTitle: `Belum ada ${S.sumber} pada rentang ini`, emptyDesc: `Jadwalkan dulu lewat Aktivitas → ${S.sumber} → Tambah aktivitas, atau ubah rentang bulan.`});
-    const kandidat = card({title: `Aktivitas ${S.sumber.toLowerCase()}`, desc: "Pilih aktivitas yang akan dibuatkan surat. Aktivitas yang suratnya masih aktif tidak dapat dipilih lagi.", body: table});
+    const kandidat = card({title: `Aktivitas ${S.sumber}`, desc: "Pilih aktivitas yang akan dibuatkan surat. Aktivitas yang suratnya masih aktif tidak dapat dipilih lagi.", body: table});
 
-    const tglSurat = textField("Tanggal surat", st.tanggal || todayWib(), {type: "date"});
-    const batas = textField("Batas kirim dokumen", st.batas || "", {type: "date"});
-    const awal = textField("Nomor awal", "", {type: "number", placeholder: "Contoh: 76"}); awal.input.min = "1";
+    const tglSurat = textField("Tanggal Surat", st.tanggal || todayWib(), {type: "date"});
+    const batas = textField("Batas Kirim Dokumen", st.batas || "", {type: "date"});
+    const awal = textField("Nomor Awal", "", {type: "number", placeholder: "Contoh: 76"}); awal.input.min = "1";
     const isi = button("Isi otomatis +1", {kind: "secondary", onClick: () => {
         const n = Number(awal.input.value);
         if (!Number.isInteger(n) || n < 1) { awal.error("Isi bilangan bulat 1 atau lebih."); return; }
@@ -67,7 +67,7 @@ async function suratBuat(body, jenis, st) {
     }});
     const form = Object.assign(document.createElement("div"), {className: "p-inline-form"});
     form.append(tglSurat, batas, awal, isi);
-    const nomorCard = card({title: "Nomor surat", desc: "Atur tanggal surat dan nomor awal. Isi otomatis mengisi nomor aktivitas terpilih berurutan; tiap nomor tetap bisa diubah.", body: Object.assign(document.createElement("div"), {className: "p-card-body"})});
+    const nomorCard = card({title: "Nomor Surat", desc: "Atur tanggal surat dan nomor awal. Isi otomatis mengisi nomor aktivitas terpilih berurutan; tiap nomor tetap bisa diubah.", body: Object.assign(document.createElement("div"), {className: "p-card-body"})});
     $(".p-card-body", nomorCard).append(form);
 
     const prevBody = document.createElement("div");
@@ -75,7 +75,7 @@ async function suratBuat(body, jenis, st) {
     const errLine = Object.assign(document.createElement("p"), {className: "p-error-text p-pre", role: "alert"});
     const buat = button("Buat surat", {onClick: () => submit()});
     prevFoot.append(errLine, buat);
-    const preview = card({title: "Pratinjau nomor surat", desc: "Nomor urut dapat diubah per baris. Nomor lengkap mengikuti bulan Tanggal surat.", body: [prevBody, prevFoot]});
+    const preview = card({title: "Pratinjau Nomor Surat", desc: "Nomor urut dapat diubah per baris. Nomor lengkap mengikuti bulan Tanggal surat.", body: [prevBody, prevFoot]});
     body.replaceChildren(kandidat, nomorCard, preview);
 
     const selected = () => rows.filter(r => picked.has(r.aktivitas_id)).sort((a, b) => (a.tanggal + (a.jam_mulai || "")).localeCompare(b.tanggal + (b.jam_mulai || "")) || a.aktivitas_id - b.aktivitas_id);
@@ -84,7 +84,7 @@ async function suratBuat(body, jenis, st) {
         $("span", buat).textContent = `Buat surat (${sel.length})`;
         buat.disabled = !sel.length;
         if (!sel.length) { prevBody.replaceChildren(emptyState({title: "Belum ada aktivitas dipilih", desc: "Centang aktivitas di tabel di atas."})); return; }
-        prevBody.innerHTML = html`<div class="p-table-wrap"><table class="p-table"><colgroup><col style="width:64px"><col><col style="width:240px"><col style="width:200px"></colgroup><thead><tr><th scope="col">No</th><th scope="col">Nama BU</th><th scope="col">Nomor urut</th><th scope="col">Nomor lengkap</th></tr></thead><tbody>${sel.map((r, i) => html`<tr><td>${i + 1}</td><td class="is-strong">${r.nama_bu}<span class="p-hint" style="display:block;font-weight:400">${formatDate(r.tanggal)}</span></td><td><div class="p-field${errors[r.aktivitas_id] ? " p-field-error" : ""}"><div class="p-control"><input type="number" min="1" step="1" inputmode="numeric" data-nomor="${r.aktivitas_id}" aria-label="Nomor urut ${r.nama_bu}" value="${nomor.get(r.aktivitas_id) || ""}" placeholder="Isi nomor urut"></div>${errors[r.aktivitas_id] ? html`<p class="p-hint" role="alert">${errors[r.aktivitas_id]}</p>` : ""}</div></td><td data-lengkap="${r.aktivitas_id}">${nomorLengkap(nomor.get(r.aktivitas_id), tgl)}</td></tr>`)}</tbody></table></div>`;
+        prevBody.innerHTML = html`<div class="p-table-wrap"><table class="p-table"><colgroup><col style="width:64px"><col><col style="width:240px"><col style="width:200px"></colgroup><thead><tr><th scope="col">No</th><th scope="col">Nama BU</th><th scope="col">Nomor Urut</th><th scope="col">Nomor Lengkap</th></tr></thead><tbody>${sel.map((r, i) => html`<tr><td>${i + 1}</td><td class="is-strong">${r.nama_bu}<span class="p-hint" style="display:block;font-weight:400">${formatDate(r.tanggal)}</span></td><td><div class="p-field${errors[r.aktivitas_id] ? " p-field-error" : ""}"><div class="p-control"><input type="number" min="1" step="1" inputmode="numeric" data-nomor="${r.aktivitas_id}" aria-label="Nomor urut ${r.nama_bu}" value="${nomor.get(r.aktivitas_id) || ""}" placeholder="Isi nomor urut"></div>${errors[r.aktivitas_id] ? html`<p class="p-hint" role="alert">${errors[r.aktivitas_id]}</p>` : ""}</div></td><td data-lengkap="${r.aktivitas_id}">${nomorLengkap(nomor.get(r.aktivitas_id), tgl)}</td></tr>`)}</tbody></table></div>`;
     }
     prevBody.addEventListener("input", e => {
         const id = Number(e.target.dataset.nomor); if (!id) return;
@@ -165,11 +165,11 @@ async function suratRiwayat(body, jenis, st) {
     const table = dataTable({sort: "dibuat_at", dir: "desc", columns: [
         {key: "_pick", label: raw('<input type="checkbox" class="p-check-input" data-all aria-label="Pilih semua surat aktif">'), width: 48, sortable: false,
             render: r => html`<input type="checkbox" class="p-check-input" data-id="${r.id}" aria-label="Pilih surat ${r.nomor}"${r.status !== "aktif" ? raw(" disabled") : ""}${picked.has(r.id) ? raw(" checked") : ""}>`},
-        {key: "dibuat_at", label: "Tanggal dibuat", width: 180, render: r => formatDate(String(r.dibuat_at).slice(0, 10))},
+        {key: "dibuat_at", label: "Tanggal Dibuat", width: 180, render: r => formatDate(String(r.dibuat_at).slice(0, 10))},
         {key: "nomor", label: "Nomor", width: 140},
         {key: "nama_bu", label: "BU", strong: true, render: r => html`<span class="p-truncate" title="${r.kode_bu} · ${r.nama_bu}">${r.nama_bu}</span>`},
-        {key: "tanggal_pemeriksaan", label: "Tanggal pemeriksaan", width: 180, render: r => formatDate(r.tanggal_pemeriksaan)},
-        {key: "dibuat_oleh", label: "Dibuat oleh", width: 150},
+        {key: "tanggal_pemeriksaan", label: "Tanggal Pemeriksaan", width: 180, render: r => formatDate(r.tanggal_pemeriksaan)},
+        {key: "dibuat_oleh", label: "Dibuat Oleh", width: 150},
         {key: "status", label: "Status", width: 130, render: r => r.status === "aktif" ? statusBadge("Aktif", "success") : html`<span class="p-badge p-badge-error" title="Dibatalkan ${r.dibatalkan_oleh || ""} ${r.dibatalkan_at ? formatDateTime(r.dibatalkan_at) : ""}">Dibatalkan</span>`},
         {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false,
             render: r => acts(r).length ? html`<button type="button" class="p-icon-btn" title="Aksi" aria-label="Aksi surat ${r.nomor}" aria-haspopup="menu" aria-expanded="false">${icon("more-vertical")}</button>` : "-",
@@ -177,7 +177,7 @@ async function suratRiwayat(body, jenis, st) {
     ], emptyTitle: "Belum ada surat pada rentang ini", emptyDesc: "Riwayat memakai tanggal surat dibuat."});
     const unduh = button("Unduh terpilih (.zip)", {kind: "secondary", iconName: "download", onClick: () => suratDownload("/api/surat/unduh", {method: "POST", body: {ids: [...picked]}}, "Surat terpilih.zip")});
     const search = searchField({placeholder: "Cari nomor surat atau nama BU", onInput: v => { q = v.toLowerCase(); draw(); }});
-    body.append(card({title: `Riwayat surat ${S.title}`, desc: "Surat yang dibuat pada rentang bulan terpilih. Centang beberapa surat aktif untuk mengunduh sekaligus.", toolbar: toolbar([search], [unduh]), body: table}));
+    body.append(card({title: `Riwayat Surat ${S.title}`, desc: "Surat yang dibuat pada rentang bulan terpilih. Centang beberapa surat aktif untuk mengunduh sekaligus.", toolbar: toolbar([search], [unduh]), body: table}));
     const draw = () => {
         table.setRows(rows.filter(r => !q || r.nomor.toLowerCase().includes(q) || String(r.nama_bu).toLowerCase().includes(q) || String(r.kode_bu).includes(q)));
         const all = $("[data-all]", table), free = rows.filter(r => r.status === "aktif");
@@ -201,7 +201,7 @@ async function suratRiwayat(body, jenis, st) {
         draw();
     }
     async function batal(r) {
-        if (!await confirmDialog({title: "Batalkan surat", message: `Surat ${r.nomor} untuk ${r.nama_bu} dibatalkan.\nNomor dilepas dari aktivitas, jadi aktivitas itu bisa dibuatkan surat lagi. Baris riwayat tetap ada dengan status Dibatalkan.`, confirmText: "Batalkan surat", tone: "danger"})) return;
+        if (!await confirmDialog({title: "Batalkan Surat", message: `Surat ${r.nomor} untuk ${r.nama_bu} dibatalkan.\nNomor dilepas dari aktivitas, jadi aktivitas itu bisa dibuatkan surat lagi. Baris riwayat tetap ada dengan status Dibatalkan.`, confirmText: "Batalkan surat", tone: "danger"})) return;
         try { await api(`/api/surat/${r.id}/batalkan`, {method: "POST"}); toast(`Surat ${r.nomor} dibatalkan.`); load(); }
         catch (e) { toast(suratError(e), "error"); }
     }

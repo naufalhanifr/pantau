@@ -34,7 +34,7 @@ function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.
 function passwordResult(title, username, password, note) {
     const body = el("div", "a-section");
     body.style.padding = "0";
-    body.innerHTML = html`<p>${note}</p><dl class="p-dl"><dt>Username</dt><dd>${username}</dd><dt>Kata sandi</dt><dd><code>${password}</code></dd></dl><p class="p-alert p-alert-warning">Kata sandi ini hanya tampil sekali. Akun wajib mengganti kata sandi saat login pertama.</p>`;
+    body.innerHTML = html`<p>${note}</p><dl class="p-dl"><dt>Username</dt><dd>${username}</dd><dt>Kata Sandi</dt><dd><code>${password}</code></dd></dl><p class="p-alert p-alert-warning">Kata sandi ini hanya tampil sekali. Akun wajib mengganti kata sandi saat login pertama.</p>`;
     openModal({title, body, footer: [
         {label: "Salin kata sandi", kind: "secondary", close: false, onClick: async () => { try { await navigator.clipboard.writeText(password); toast("Kata sandi disalin."); } catch { toast("Gagal menyalin. Salin manual dari layar.", "error"); } }},
         {label: "Selesai"},
@@ -54,14 +54,14 @@ function renderUsers(content) {
     const table = dataTable({sort: null, emptyDesc: "Ubah kata kunci atau jenis akun.", columns: [
         {key: "nama", label: "Nama / Username", render: u => html`<span class="is-strong">${u.nama || u.username}</span>${u.nama && u.nama !== u.username ? html`<br><span class="p-hint">${u.username}</span>` : ""}`},
         {key: "jenis", label: "Jenis", width: 140, render: u => html`<span class="p-badge p-badge-dot${["superadmin", "pegawai"].includes(u.jenis) ? " p-badge-brand" : ""}">${JENIS_AKUN[u.jenis] || u.jenis}</span>`},
-        {key: "hak", label: "Hak akses", sortable: false, render: u => { const s = hakSummary(u); return html`<span class="p-truncate" title="${s}">${s}</span>`; }},
+        {key: "hak", label: "Hak Akses", sortable: false, render: u => { const s = hakSummary(u); return html`<span class="p-truncate" title="${s}">${s}</span>`; }},
         {key: "aktif", label: "Status", width: 160, render: u => u.aktif ? statusBadge("Aktif", "success") : html`<span class="p-badge p-badge-dot">Nonaktif</span>`},
         {key: "_aksi", label: "Aksi", center: true, width: 80, sortable: false,
             render: u => rowActions(actionsFor(u)), mount: (td, u) => bindRowActions(td, actionsFor(u))},
     ]});
     const search = searchField({placeholder: "Cari nama atau username", onInput: v => { q = v; load(); }});
-    const jenisSel = selectField({label: "Jenis akun", options: [{value: "", label: "Semua"}, ...Object.entries(JENIS_AKUN).map(([value, label]) => ({value, label: value === "pegawai" ? "Internal (pegawai)" : label}))], onChange: v => { jenis = v; load(); }});
-    content.append(card({title: "Daftar akun", desc: "Akun luar tidak bisa masuk ke admin-pantau.", toolbar: toolbar([search, jenisSel]), body: table}));
+    const jenisSel = selectField({label: "Jenis Akun", options: [{value: "", label: "Semua"}, ...Object.entries(JENIS_AKUN).map(([value, label]) => ({value, label: value === "pegawai" ? "Internal (pegawai)" : label}))], onChange: v => { jenis = v; load(); }});
+    content.append(card({title: "Daftar Akun", desc: "Akun luar tidak bisa masuk ke admin-pantau.", toolbar: toolbar([search, jenisSel]), body: table}));
     async function load() {
         table.setLoading();
         try { table.setRows((await api("/api/admin/users", {query: {jenis, q}})).rows); } catch (e) { table.setError(e); }
@@ -84,7 +84,7 @@ function renderUsers(content) {
         try {
             const r = await api(`/api/admin/users/${u.id}/reset`, {method: "POST"});
             after?.();
-            passwordResult("Kata sandi baru", u.username, r.password, u.jenis === "pegawai" || u.jenis === "superadmin" ? "Berikan langsung ke pemilik akun." : `Kirim hanya ke nomor WhatsApp PIC terdaftar${u.pic_wa ? ` (${u.pic_wa})` : ""}, bukan ke nomor yang menghubungi.`);
+            passwordResult("Kata Sandi Baru", u.username, r.password, u.jenis === "pegawai" || u.jenis === "superadmin" ? "Berikan langsung ke pemilik akun." : `Kirim hanya ke nomor WhatsApp PIC terdaftar${u.pic_wa ? ` (${u.pic_wa})` : ""}, bukan ke nomor yang menghubungi.`);
             load();
         } catch (e) { toast(e.message, "error"); }
     }
@@ -105,7 +105,7 @@ function renderUsers(content) {
         const batas = isSuper ? batasSection(null) : null;
         if (batas) body.append(batas);
         body.append(el("p", "p-hint", HAK_NOTE));
-        openModal({title: "Tambah akun internal", size: "md", body, footer: [
+        openModal({title: "Tambah Akun Internal", size: "md", body, footer: [
             {label: "Batal", kind: "secondary"},
             {label: "Simpan akun", onClick: async () => {
                 const n = nama.input.value.trim(), un = username.input.value.trim();
@@ -123,7 +123,7 @@ function renderUsers(content) {
     // Batas hak (hanya superadmin): "Tanpa batas" = null.
     function batasSection(value) {
         const sec = el("div", "a-section"); sec.style.padding = "0";
-        sec.innerHTML = html`<div><p class="p-label">Hak yang boleh diberikan</p><p class="p-hint">Untuk akun yang memegang Kelola User. Pengelola hanya bisa memberi hak sampai batas ini.</p></div><label class="p-check"><input type="checkbox" data-nolimit${value ? "" : raw(" checked")}><span>Tanpa batas</span></label>`;
+        sec.innerHTML = html`<div><p class="p-label">Hak yang Boleh Diberikan</p><p class="p-hint">Untuk akun yang memegang Kelola User. Pengelola hanya bisa memberi hak sampai batas ini.</p></div><label class="p-check"><input type="checkbox" data-nolimit${value ? "" : raw(" checked")}><span>Tanpa batas</span></label>`;
         const m = hakMatrix(value || {}, null, "Batas hak yang boleh diberikan");
         m.hidden = !value; sec.append(m);
         $("[data-nolimit]", sec).addEventListener("change", e => { m.hidden = e.target.checked; });
@@ -151,7 +151,7 @@ function renderUsers(content) {
             } else body.append(el("p", "p-hint", "Superadmin memegang semua hak."));
         }
         const st = el("div", "a-row");
-        st.innerHTML = html`<span class="p-label">Status akun</span>${u.aktif ? statusBadge("Aktif", "success") : raw('<span class="p-badge p-badge-dot">Nonaktif</span>')}${u.must_change_password ? raw('<span class="p-badge">Wajib ganti kata sandi</span>') : ""}`;
+        st.innerHTML = html`<span class="p-label">Status Akun</span>${u.aktif ? statusBadge("Aktif", "success") : raw('<span class="p-badge p-badge-dot">Nonaktif</span>')}${u.must_change_password ? raw('<span class="p-badge">Wajib ganti kata sandi</span>') : ""}`;
         body.append(st);
         let m;
         if (!readOnly) {
@@ -181,12 +181,12 @@ function renderUsers(content) {
         const suggest = r => (kind === "skpd" ? r.skpd : r.satker).toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, ".").replace(/^\.|\.$/g, "").slice(0, 40);
         const body = el("div", "a-section"); body.style.padding = "0";
         body.append(el("p", "", "Akun dibuat sekaligus dari daftar. Kata sandi awal acak dan wajib diganti saat login pertama."));
-        const kindSel = selectField({label: "Jenis akun", options: [{value: "bu", label: "BU"}, {value: "skpd", label: "SKPD"}, {value: "satker", label: "Satker"}], value: kind, onChange: v => { kind = v; chosen.clear(); fetchRows(); }});
-        const search = searchField({label: "Cari kandidat", placeholder: "Cari badan usaha atau kode BU", onInput: v => { filterText = v.toLowerCase(); draw(); }});
+        const kindSel = selectField({label: "Jenis Akun", options: [{value: "bu", label: "BU"}, {value: "skpd", label: "SKPD"}, {value: "satker", label: "Satker"}], value: kind, onChange: v => { kind = v; chosen.clear(); fetchRows(); }});
+        const search = searchField({label: "Cari Kandidat", placeholder: "Cari badan usaha atau kode BU", onInput: v => { filterText = v.toLowerCase(); draw(); }});
         const list = el("div", "a-pick"); list.setAttribute("role", "group"); list.setAttribute("aria-label", "Kandidat akun");
         const info = el("p", "p-hint"); info.setAttribute("aria-live", "polite");
         body.append(kindSel, search, list, info);
-        const m = openModal({title: "Buat akun luar", size: "md", body, footer: [
+        const m = openModal({title: "Buat Akun Luar", size: "md", body, footer: [
             {label: "Batal", kind: "secondary"},
             {label: "Buat akun dan unduh daftar", id: "bulkSubmit", onClick: submit},
         ]});

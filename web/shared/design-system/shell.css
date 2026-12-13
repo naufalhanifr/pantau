@@ -61,10 +61,13 @@
   .p-sidebar { position: fixed; left: 0; z-index: 40; box-shadow: var(--pantau-shadow-lg); }
   .p-app:not(.is-nav-open) .p-sidebar { display: none; }
   .p-topbar { padding: 16px; gap: 12px; }
-  .p-topbar-clock { display: none; }
+  .p-topbar-clock, .p-topbar-divider-clock { display: none; }
   .p-user-text { display: none; }
   .p-content { padding: 16px; }
 }
+
+/* Label tombol sidebar tidak muat di layar sangat sempit: ikon saja, aria-label tetap. */
+@media (max-width: 479px) { .p-topbar-toggle-text { display: none; } }
 
 /* Login dan ganti kata sandi */
 .p-login { display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 24px 16px; background: var(--pantau-bg-primary); }

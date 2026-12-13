@@ -42,7 +42,7 @@ function renderBuUpload(content, jenis) {
         const info = document.createElement("p"); info.className = "p-hint"; info.dataset.l3info = "";
         row.append(bulanSel, button("Pilih file", {iconName: "upload", onClick: () => pick($("select", bulanSel).value)}));
         sec.append(row, info);
-        content.append(card({title: `Upload daftar L3 ${App.year}`, desc: "Pilih bulan pencatatan, lalu pilih file. Isi file mengganti daftar L3 tahun ini.", body: sec}));
+        content.append(card({title: `Upload Daftar L3 ${App.year}`, desc: "Pilih bulan pencatatan, lalu pilih file. Isi file mengganti daftar L3 tahun ini.", body: sec}));
     }
     // Jumlah BU dari /api/admin/summary (L2: bu_l2_rows per bulan; L3: satu daftar per tahun).
     async function loadCounts() {
@@ -55,7 +55,7 @@ function renderBuUpload(content, jenis) {
     months?.setLoading();
     loadCounts();
 
-    const review = card({title: "Pratinjau upload", desc: "Dihitung dari isi file dibanding data sekarang. Belum ada yang disimpan."});
+    const review = card({title: "Pratinjau Upload", desc: "Dihitung dari isi file dibanding data sekarang. Belum ada yang disimpan."});
     review.hidden = true;
     const rv = document.createElement("div"); rv.className = "a-section"; review.append(rv);
     content.append(review);
@@ -73,7 +73,7 @@ function renderBuUpload(content, jenis) {
             return;
         }
         const bulanFile = (r.months || []).map(m => `${m.bulan} ${m.tahun}`).join(", ");
-        rv.innerHTML = html`<dl class="p-dl"><dt>Nama file</dt><dd>${r.filename}</dd><dt>${l2 ? "Bulan di file" : "Bulan pencatatan"}</dt><dd>${l2 ? bulanFile : `${bulan} ${App.year}`}</dd><dt>Jumlah baris</dt><dd>${formatNumber(r.rows)}</dd><dt>Total tunggakan</dt><dd>${formatRupiah(r.total_tunggakan)}</dd><dt>Dibanding data sekarang</dt><dd>${formatNumber(r.masuk.length)} BU masuk, ${formatNumber(r.keluar.length)} BU keluar</dd></dl>`;
+        rv.innerHTML = html`<dl class="p-dl"><dt>Nama File</dt><dd>${r.filename}</dd><dt>${l2 ? "Bulan di File" : "Bulan Pencatatan"}</dt><dd>${l2 ? bulanFile : `${bulan} ${App.year}`}</dd><dt>Jumlah Baris</dt><dd>${formatNumber(r.rows)}</dd><dt>Total Tunggakan</dt><dd>${formatRupiah(r.total_tunggakan)}</dd><dt>Dibanding Data Sekarang</dt><dd>${formatNumber(r.masuk.length)} BU masuk, ${formatNumber(r.keluar.length)} BU keluar</dd></dl>`;
         const warn = [];
         if (l2 && bulan && !(r.months || []).some(m => m.bulan === bulan && m.tahun === Number(App.year))) warn.push(`Anda memilih ${bulan}, tetapi file tidak berisi bulan itu. Yang diganti adalah bulan di file: ${bulanFile}.`);
         if (r.beda_tahun?.length) warn.push(`${formatNumber(r.beda_tahun.length)} baris bertahun selain ${App.year} (mis. ${r.beda_tahun.slice(0, 3).map(x => `${x.kode_bu} ${x.bulan} ${x.tahun}`).join(", ")}). Baris ini disimpan ke tahunnya sendiri.`);
@@ -81,8 +81,8 @@ function renderBuUpload(content, jenis) {
         warn.forEach(w => rv.insertAdjacentHTML("beforeend", String(html`<div class="p-alert p-alert-warning" role="status">${w}</div>`)));
         if (r.peringatan?.length) rv.insertAdjacentHTML("beforeend", String(html`<div class="p-alert p-alert-warning" role="status"><div><p>Nilai di file berbeda dengan hitungan server. Upload tetap bisa disimpan; yang disimpan hitungan server.</p><ul class="p-alert-list">${r.peringatan.map(p => html`<li>${p}</li>`)}</ul></div></div>`));
         const lists = document.createElement("div"); lists.className = "p-grid-2";
-        lists.append(card({title: `BU masuk (${r.masuk.length})`, desc: "Ada di file, belum ada di data sekarang.", body: buKodeTable(r.masuk, l2)}),
-            card({title: `BU keluar (${r.keluar.length})`, desc: "Ada di data sekarang, tidak ada di file.", body: buKodeTable(r.keluar, l2)}));
+        lists.append(card({title: `BU Masuk (${r.masuk.length})`, desc: "Ada di file, belum ada di data sekarang.", body: buKodeTable(r.masuk, l2)}),
+            card({title: `BU Keluar (${r.keluar.length})`, desc: "Ada di data sekarang, tidak ada di file.", body: buKodeTable(r.keluar, l2)}));
         const foot = document.createElement("div"); foot.className = "a-footer";
         const save = button("Simpan", {onClick: async () => {
             save.disabled = true;
@@ -105,19 +105,19 @@ function renderBuRiwayat(content, jenis) {
         {key: "created_at", label: "Waktu (WIB)", width: 190, render: r => formatDateTime(r.created_at)},
         {key: "action", label: "Jenis", width: 110, render: r => r.action === "ganti" ? "Ganti" : "Upload"},
         {key: "bulan", label: "Bulan", width: 200, render: r => html`<span class="p-truncate" title="${r.bulan || ""}">${r.bulan || "-"}</span>`},
-        {key: "source", label: "Nama file", render: r => html`<span class="p-truncate" title="${r.source || ""}">${r.source || "-"}</span>`},
+        {key: "source", label: "Nama File", render: r => html`<span class="p-truncate" title="${r.source || ""}">${r.source || "-"}</span>`},
         {key: "rows_written", label: "Baris Disimpan", num: true, width: 140, render: r => formatNumber(r.rows_written)},
         {key: "rows_deleted", label: "Baris Dihapus", num: true, width: 140, render: r => formatNumber(r.rows_deleted)},
         {key: "_aksi", label: "Aksi", center: true, width: 72, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))},
     ]});
-    content.append(card({title: "Log perubahan", desc: "Terbaru di atas. Waktu dalam WIB.", body: table}));
+    content.append(card({title: "Log Perubahan", desc: "Terbaru di atas. Waktu dalam WIB.", body: table}));
     api("/api/admin/history", {query: {jenis, tahun: App.year}}).then(r => table.setRows(r.rows), e => table.setError(e));
 }
 function buRiwayatDetail(B, r) {
     const d = r.detail || {}, masuk = d.masuk || [], keluar = d.keluar || [];
     const body = document.createElement("div"); body.className = "p-form";
-    body.innerHTML = html`<dl class="p-dl"><dt>Waktu (WIB)</dt><dd>${formatDateTime(r.created_at)}</dd><dt>Jenis</dt><dd>${r.action === "ganti" ? "Ganti" : "Upload"}</dd><dt>Bulan</dt><dd>${/^[A-Za-z]+$/.test(r.bulan || "") ? `${r.bulan} ${r.tahun || App.year}` : r.bulan || "-"}</dd><dt>Nama file</dt><dd>${r.source || "-"}</dd></dl><p>${formatNumber(masuk.length)} BU masuk, ${formatNumber(keluar.length)} BU keluar dibanding data sebelumnya. Baris disimpan ${formatNumber(r.rows_written)}, baris dihapus ${formatNumber(r.rows_deleted)}.</p>`;
+    body.innerHTML = html`<dl class="p-dl"><dt>Waktu (WIB)</dt><dd>${formatDateTime(r.created_at)}</dd><dt>Jenis</dt><dd>${r.action === "ganti" ? "Ganti" : "Upload"}</dd><dt>Bulan</dt><dd>${/^[A-Za-z]+$/.test(r.bulan || "") ? `${r.bulan} ${r.tahun || App.year}` : r.bulan || "-"}</dd><dt>Nama File</dt><dd>${r.source || "-"}</dd></dl><p>${formatNumber(masuk.length)} BU masuk, ${formatNumber(keluar.length)} BU keluar dibanding data sebelumnya. Baris disimpan ${formatNumber(r.rows_written)}, baris dihapus ${formatNumber(r.rows_deleted)}.</p>`;
     const l2 = B.level === "l2";
-    body.append(card({title: `BU masuk (${masuk.length})`, body: buKodeTable(masuk, l2)}), card({title: `BU keluar (${keluar.length})`, body: buKodeTable(keluar, l2)}));
-    openModal({title: "Detail perubahan", size: "md", body});
+    body.append(card({title: `BU Masuk (${masuk.length})`, body: buKodeTable(masuk, l2)}), card({title: `BU Keluar (${keluar.length})`, body: buKodeTable(keluar, l2)}));
+    openModal({title: "Detail Perubahan", size: "md", body});
 }

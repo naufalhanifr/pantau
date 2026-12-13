@@ -64,7 +64,7 @@ function renderUpload(content, jenis) {
     }
 
     // Pratinjau: muncul setelah file terbaca
-    const review = card({title: "Pratinjau upload", desc: "Periksa dan perbaiki isi file sebelum disimpan. Klik dua kali untuk mengubah sel; salin/tempel seperti di Excel."});
+    const review = card({title: "Pratinjau Upload", desc: "Periksa dan perbaiki isi file sebelum disimpan. Klik dua kali untuk mengubah sel; salin/tempel seperti di Excel."});
     review.hidden = true;
     const rv = document.createElement("div"); rv.className = "a-section"; review.append(rv);
     content.append(review);
@@ -140,7 +140,7 @@ function renderUpload(content, jenis) {
         const s = sheets[active], host = $(".a-mapping", rv);
         host.innerHTML = "";
         if (!s) return;
-        const monthSel = selectField({label: "Bulan sheet ini", options: MONTHS, value: s.bulan || "", placeholder: "Pilih bulan", onChange: v => { s.bulan = v || null; if (v) s.include = true; drawTabs(); drawMapping(); }});
+        const monthSel = selectField({label: "Bulan Sheet Ini", options: MONTHS, value: s.bulan || "", placeholder: "Pilih bulan", onChange: v => { s.bulan = v || null; if (v) s.include = true; drawTabs(); drawMapping(); }});
         if (month) $("select", monthSel).disabled = true;
         monthSel.classList.toggle("is-missing", !s.bulan);
         host.append(monthSel);
@@ -250,7 +250,7 @@ function templateModal(jenis, label = JENIS[jenis].label) {
     const body = document.createElement("div");
     body.append(field, Object.assign(document.createElement("p"), {className: "p-hint", textContent: jenis === "ppu_pn" ? "Template berisi sheet Gabungan dan 1 baris contoh." : "Template berisi 1 sheet untuk bulan itu dan 1 baris contoh."}));
     body.style.cssText = "display:flex;flex-direction:column;gap:16px";
-    openModal({title: "Unduh template", body, footer: [
+    openModal({title: "Unduh Template", body, footer: [
         {label: "Batal", kind: "secondary"},
         {label: "Unduh", onClick: async () => {
             const bulan = $("select", field).value;

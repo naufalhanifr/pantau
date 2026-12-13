@@ -717,7 +717,7 @@ const App = {
         const link = $(`.p-nav-item[data-route="${path}"]`);
         if (link) link.setAttribute("aria-current", "page");
         $$(".p-nav-group").forEach(g => { const has = !!g.querySelector('[aria-current="page"]'); g.classList.toggle("has-active", has); g.dataset.open = String(has); g.firstElementChild.setAttribute("aria-expanded", String(has)); });
-        $(".p-app")?.classList.remove("is-nav-open");
+        $(".p-app")?.classList.remove("is-nav-open"); this.syncNav?.();
         this.cleanup?.(); this.cleanup = null;
         const content = $("#pContent");
         content.innerHTML = "";
@@ -746,17 +746,22 @@ const App = {
             const items = sec.items.map(it => item(it, 0)).join("");
             return items ? html`${sec.label ? html`<p class="p-nav-section">${sec.label}</p>` : ""}${raw(items)}` : "";
         }).join("");
-        document.body.innerHTML = html`<a class="p-sr" href="#pContent">Lewati ke konten</a><div class="p-app"><aside class="p-sidebar" id="pSidebar" aria-label="Menu utama"><div class="p-sidebar-brand"><img class="p-brand-full" src="/shared/brand/logo-full.svg" alt="Pantau${this.web === "admin" ? " Admin" : ""}" width="86" height="40"><img class="p-brand-mark" src="/shared/brand/logo-mark.svg" alt="Pantau${this.web === "admin" ? " Admin" : ""}" width="40" height="40"></div><nav>${raw(navHtml)}</nav></aside><div class="p-main"><header class="p-topbar"><button type="button" class="p-btn p-btn-tertiary p-topbar-toggle" aria-controls="pSidebar" aria-expanded="true">${icon("sidebar")}<span>Menu</span></button><p class="p-topbar-clock" data-clock></p><div class="p-control p-select p-topbar-year"><select aria-label="Tahun data">${(u.years?.length ? u.years : [this.year]).map(y => html`<option value="${y}">Tahun ${y}</option>`)}</select></div><span class="p-topbar-divider" aria-hidden="true"></span><button type="button" class="p-user" aria-haspopup="menu" aria-expanded="false"><span class="p-avatar" aria-hidden="true">${initials(u.nama || u.username)}</span><span class="p-user-text"><span class="p-user-name">${u.nama || u.username}</span><span class="p-user-role">${role}</span></span>${icon("chevron-down")}</button></header><main class="p-content" id="pContent" tabindex="-1"></main></div></div>`;
+        document.body.innerHTML = html`<a class="p-sr" href="#pContent">Lewati ke konten</a><div class="p-app"><aside class="p-sidebar" id="pSidebar" aria-label="Menu utama"><div class="p-sidebar-brand"><img class="p-brand-full" src="/shared/brand/logo-full.svg" alt="Pantau${this.web === "admin" ? " Admin" : ""}" width="86" height="40"><img class="p-brand-mark" src="/shared/brand/logo-mark.svg" alt="Pantau${this.web === "admin" ? " Admin" : ""}" width="40" height="40"></div><nav>${raw(navHtml)}</nav></aside><div class="p-main"><header class="p-topbar"><button type="button" class="p-btn p-btn-tertiary p-topbar-toggle" aria-controls="pSidebar" aria-expanded="true">${icon("sidebar")}<span class="p-topbar-toggle-text"></span></button><span class="p-topbar-divider p-topbar-divider-clock" aria-hidden="true"></span><p class="p-topbar-clock" data-clock></p><div class="p-control p-select p-topbar-year"><select aria-label="Tahun data">${(u.years?.length ? u.years : [this.year]).map(y => html`<option value="${y}">Tahun ${y}</option>`)}</select></div><span class="p-topbar-divider" aria-hidden="true"></span><button type="button" class="p-user" aria-haspopup="menu" aria-expanded="false"><span class="p-avatar" aria-hidden="true">${initials(u.nama || u.username)}</span><span class="p-user-text"><span class="p-user-name">${u.nama || u.username}</span><span class="p-user-role">${role}</span></span>${icon("chevron-down")}</button></header><main class="p-content" id="pContent" tabindex="-1"></main></div></div>`;
         const yearSel = enhanceSelect($(".p-topbar-year select"));
         yearSel.value = this.year;
         yearSel.addEventListener("change", () => this.setYear(yearSel.value));
-        // Tombol Menu: desktop = sidebar ciut 68px/lebar (disimpan), layar sempit = laci.
-        const app = $(".p-app"), toggle = $(".p-topbar-toggle"), narrow = () => matchMedia("(max-width: 1023px)").matches;
-        const setCollapsed = c => { app.classList.toggle("is-nav-collapsed", c); localStorage.setItem("pantau.nav.collapsed", c ? "1" : ""); toggle.setAttribute("aria-expanded", String(!c)); };
+        // Tombol sidebar: desktop = sidebar ciut 68px/lebar (disimpan), layar sempit = laci. Label ikut status: Sembunyikan/Tampilkan.
+        const app = $(".p-app"), toggle = $(".p-topbar-toggle"), media = matchMedia("(max-width: 1023px)"), narrow = () => media.matches;
+        this.syncNav = () => {
+            const shown = narrow() ? app.classList.contains("is-nav-open") : !app.classList.contains("is-nav-collapsed"), text = shown ? "Sembunyikan" : "Tampilkan";
+            toggle.setAttribute("aria-expanded", String(shown)); toggle.setAttribute("aria-label", `${text} menu`); $(".p-topbar-toggle-text", toggle).textContent = text;
+        };
+        const setCollapsed = c => { app.classList.toggle("is-nav-collapsed", c); localStorage.setItem("pantau.nav.collapsed", c ? "1" : ""); this.syncNav(); };
         app.classList.toggle("is-nav-collapsed", localStorage.getItem("pantau.nav.collapsed") === "1");
-        toggle.setAttribute("aria-expanded", String(narrow() ? false : !app.classList.contains("is-nav-collapsed")));
+        this.syncNav();
+        media.addEventListener("change", () => { app.classList.remove("is-nav-open"); this.syncNav(); });
         toggle.addEventListener("click", () => {
-            if (narrow()) toggle.setAttribute("aria-expanded", String(app.classList.toggle("is-nav-open")));
+            if (narrow()) { app.classList.toggle("is-nav-open"); this.syncNav(); }
             else setCollapsed(!app.classList.contains("is-nav-collapsed"));
         });
         $$(".p-nav-group > .p-nav-item").forEach(b => b.addEventListener("click", () => {
@@ -766,7 +771,7 @@ const App = {
             g.dataset.open = String(open); b.setAttribute("aria-expanded", String(open));
         }));
         $(".p-user").addEventListener("click", e => openMenu(e.currentTarget, [
-            {label: "Ganti kata sandi", onClick: () => this.changePasswordModal()},
+            {label: "Ganti Kata Sandi", onClick: () => this.changePasswordModal()},
             this.web === "pantau" && Session.internal && Object.keys(u.hak || {}).some(m => Session.canEdit(m)) ? {label: "Buka admin-pantau", onClick: () => { location.href = APP_URL.admin; }} : null,
             this.web === "admin" ? {label: "Buka pantau", onClick: () => { location.href = APP_URL.pantau; }} : null,
             {label: "Keluar", danger: true, onClick: () => this.logout()},
@@ -789,7 +794,7 @@ const App = {
     },
     showLogin(notice) {
         clearInterval(Session.timer); Session.user = null; this.leaveGuard = null;
-        this.loginShell(html`<div><h1>Masuk${this.web === "admin" ? " ke admin-pantau" : ""}</h1><p class="p-login-desc">${this.web === "admin" ? "Khusus akun internal yang mengelola data. Gunakan nama pengguna dan kata sandi akun Anda." : "Gunakan nama pengguna dan kata sandi akun Anda. Akun BU memakai Kode BU 8 digit."}</p></div>${notice ? html`<p class="p-alert p-alert-warning" role="status">${notice}</p>` : ""}<form novalidate><div class="p-field"><label class="p-label" for="lgUser">Nama pengguna</label><div class="p-control"><input id="lgUser" name="username" autocomplete="username" required autocapitalize="off" spellcheck="false"></div></div><div class="p-field" id="lgPassField"><label class="p-label" for="lgPass">Kata sandi</label><div class="p-control"><input id="lgPass" name="password" type="password" autocomplete="current-password" required><button type="button" class="p-search-clear" aria-label="Tampilkan kata sandi" aria-pressed="false">${icon("eye")}</button></div><p class="p-hint" id="lgError" role="alert" hidden></p></div><button type="submit" class="p-btn p-btn-primary p-btn-lg p-btn-block">Masuk</button></form>`);
+        this.loginShell(html`<div><h1>Masuk${this.web === "admin" ? " ke admin-pantau" : ""}</h1><p class="p-login-desc">${this.web === "admin" ? "Khusus akun internal yang mengelola data. Gunakan nama pengguna dan kata sandi akun Anda." : "Gunakan nama pengguna dan kata sandi akun Anda. Akun BU memakai Kode BU 8 digit."}</p></div>${notice ? html`<p class="p-alert p-alert-warning" role="status">${notice}</p>` : ""}<form novalidate><div class="p-field"><label class="p-label" for="lgUser">Nama Pengguna</label><div class="p-control"><input id="lgUser" name="username" autocomplete="username" required autocapitalize="off" spellcheck="false"></div></div><div class="p-field" id="lgPassField"><label class="p-label" for="lgPass">Kata Sandi</label><div class="p-control"><input id="lgPass" name="password" type="password" autocomplete="current-password" required><button type="button" class="p-search-clear" aria-label="Tampilkan kata sandi" aria-pressed="false">${icon("eye")}</button></div><p class="p-hint" id="lgError" role="alert" hidden></p></div><button type="submit" class="p-btn p-btn-primary p-btn-lg p-btn-block">Masuk</button></form>`);
         bindEye($("#lgPassField"));
         const form = $("form"), err = $("#lgError"), submit = $("button[type=submit]", form);
         const sync = () => { submit.disabled = !form.username.value.trim() || !form.password.value; };
@@ -813,7 +818,7 @@ const App = {
     },
     // Wajib ganti kata sandi (login pertama / setelah reset).
     showPassword() {
-        this.loginShell(html`<div><h1>Ganti kata sandi</h1><p class="p-login-desc">Kata sandi awal harus diganti sebelum Anda melanjutkan.</p></div>${passwordForm(true)}`);
+        this.loginShell(html`<div><h1>Ganti Kata Sandi</h1><p class="p-login-desc">Kata sandi awal harus diganti sebelum Anda melanjutkan.</p></div>${passwordForm(true)}`);
         bindPasswordForm($("form"), async () => {
             Session.user = await api("/api/auth/me");
             toast("Kata sandi berhasil diganti.");
@@ -821,7 +826,7 @@ const App = {
         });
     },
     changePasswordModal() {
-        const m = openModal({title: "Ganti kata sandi", body: passwordForm(false), footer: []});
+        const m = openModal({title: "Ganti Kata Sandi", body: passwordForm(false), footer: []});
         bindPasswordForm($("form", m.body), () => { m.close(); toast("Kata sandi berhasil diganti."); }, m.close);
     },
     fatal(e) {
@@ -841,7 +846,7 @@ function bindEye(field) {
 }
 function passwordForm(first) {
     const pw = (id, label, ac) => html`<div class="p-field" id="${id}F"><label class="p-label" for="${id}">${label}</label><div class="p-control"><input id="${id}" type="password" autocomplete="${ac}" required><button type="button" class="p-search-clear" aria-label="Tampilkan kata sandi" aria-pressed="false">${icon("eye")}</button></div><p class="p-hint" role="alert" hidden></p></div>`;
-    return html`<form novalidate>${pw("pwOld", first ? "Kata sandi awal" : "Kata sandi lama", "current-password")}${pw("pwNew", "Kata sandi baru", "new-password")}${pw("pwNew2", "Ulangi kata sandi baru", "new-password")}<div class="p-modal-actions" style="display:flex;gap:12px;justify-content:flex-end">${first ? "" : raw('<button type="button" class="p-btn p-btn-secondary" data-cancel>Batal</button>')}<button type="submit" class="p-btn p-btn-primary${first ? " p-btn-lg p-btn-block" : ""}">Simpan kata sandi</button></div></form>`;
+    return html`<form novalidate>${pw("pwOld", first ? "Kata Sandi Awal" : "Kata Sandi Lama", "current-password")}${pw("pwNew", "Kata Sandi Baru", "new-password")}${pw("pwNew2", "Ulangi Kata Sandi Baru", "new-password")}<div class="p-modal-actions" style="display:flex;gap:12px;justify-content:flex-end">${first ? "" : raw('<button type="button" class="p-btn p-btn-secondary" data-cancel>Batal</button>')}<button type="submit" class="p-btn p-btn-primary${first ? " p-btn-lg p-btn-block" : ""}">Simpan kata sandi</button></div></form>`;
 }
 function bindPasswordForm(form, onDone, onCancel) {
     $$(".p-field", form).forEach(bindEye);
@@ -868,8 +873,8 @@ function periodFilter({months, from, to, onChange}) {
     const wrap = document.createElement("div");
     wrap.className = "p-page-actions";
     const list = months?.length ? months : MONTHS;
-    const a = selectField({label: "Dari bulan", options: list, value: from});
-    const b = selectField({label: "s.d. bulan", options: list, value: to});
+    const a = selectField({label: "Dari Bulan", options: list, value: from});
+    const b = selectField({label: "s.d. Bulan", options: list, value: to});
     const sa = $("select", a), sb = $("select", b);
     const fire = which => {
         if (list.indexOf(sa.value) > list.indexOf(sb.value)) (which === "a" ? sb : sa).value = which === "a" ? sa.value : sb.value;

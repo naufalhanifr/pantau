@@ -81,7 +81,7 @@ function pnDetail(bulan, skpd, satker) {
         {key: "tunggakan", label: "Tunggakan", num: true, width: 200, render: r => formatRupiah(r.tunggakan)},
     ]});
     jenis.setLoading();
-    body.append(metrics, card({title: "Rincian per jenis peserta", body: jenis}));
+    body.append(metrics, card({title: "Rincian per Jenis Peserta", body: jenis}));
     let satkerTable;
     if (!satker) {
         satkerTable = dataTable({pagination: false, pageSize: 500, sizes: [500], sort: "tunggakan", columns: [
@@ -159,7 +159,7 @@ function karyawanPnDetail(r) {
         {key: "saldo", label: "Tunggakan", num: true, sortable: false, render: h => formatRupiah(h.saldo)},
     ], emptyTitle: "Belum ada riwayat"});
     t.setLoading();
-    body.append(info, card({title: "Riwayat tunggakan", desc: `Tunggakan per bulan tahun ${App.year}.`, body: t}));
+    body.append(info, card({title: "Riwayat Tunggakan", desc: `Tunggakan per bulan tahun ${App.year}.`, body: t}));
     api("/api/ppu-pn/riwayat", {method: "POST", body: {tahun: App.year, id: r.id}}).then(d => { if (d.peserta) fill(d.peserta); t.setRows(d.rows); }).catch(e => t.setError(e));
     openModal({title: r.nama_peserta, size: "md", body});
 }

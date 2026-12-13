@@ -8,12 +8,12 @@ function renderRiwayat(content, jenis) {
     const table = dataTable({sort: "id", dir: "desc", emptyTitle: "Belum ada perubahan data", emptyDesc: `Upload ${j.label} ${App.year} akan tercatat di sini.`, columns: [
         {key: "created_at", label: "Waktu (WIB)", width: 190, render: r => formatDateTime(r.created_at)},
         {key: "action", label: "Sumber", width: 140, render: r => html`<span title="${r.source || ""}">${SUMBER[r.action] || r.action || "-"}</span>`},
-        {key: "source", label: "Nama file", render: r => r.action === "upload" ? r.source || "-" : "-"},
+        {key: "source", label: "Nama File", render: r => r.action === "upload" ? r.source || "-" : "-"},
         {key: "jenis", label: "Jenis", width: 180, render: r => JENIS_LOG[r.jenis] || r.jenis || "-"},
         {key: "bulan", label: "Bulan", width: 150, render: r => r.bulan ? `${r.bulan} ${r.tahun || App.year}` : "-"},
         {key: "rows_written", label: "Baris Disimpan", num: true, width: 150, render: r => formatNumber(r.rows_written)},
         {key: "rows_deleted", label: "Baris Dihapus", num: true, width: 150, render: r => formatNumber(r.rows_deleted)},
     ]});
-    content.append(card({title: "Log perubahan", desc: "Terbaru di atas. Waktu dalam WIB.", body: table}));
+    content.append(card({title: "Log Perubahan", desc: "Terbaru di atas. Waktu dalam WIB.", body: table}));
     api("/api/admin/history", {query: {jenis, tahun: App.year}}).then(r => table.setRows(r.rows), e => table.setError(e));
 }

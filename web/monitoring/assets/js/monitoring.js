@@ -56,7 +56,7 @@ async function monitoringBu(head, body, keepChart) {
     chartBox.append(chartCanvas);
     const chartBody = Object.assign(document.createElement("div"), {className: "p-card-body"});
     chartBody.style.cssText = "display:flex;flex-direction:column;gap:16px";
-    const chartCard = card({title: "Tren per bulan", desc: "Tagihan, pembayaran, dan sisa tagihan. Pilih seri untuk menampilkan atau menyembunyikan.", body: chartBody});
+    const chartCard = card({title: "Tren per Bulan", desc: "Tagihan, pembayaran, dan sisa tagihan. Pilih seri untuk menampilkan atau menyembunyikan.", body: chartBody});
     let chart;
     body.append(chartCard);
     let topBayar, topSisa, perBulan;
@@ -67,7 +67,7 @@ async function monitoringBu(head, body, keepChart) {
             {key: "bayar", label: "Pembayaran", num: true, width: 200, render: r => formatRupiah(r.bayar)},
             {key: "sisa", label: "Sisa Tagihan", num: true, width: 200, render: r => formatRupiah(r.sisa)},
         ], emptyTitle: "Belum ada data pada periode ini"});
-        body.append(card({title: "Tagihan dan pembayaran per bulan", desc: "Rincian untuk BU ini saja.", body: perBulan}));
+        body.append(card({title: "Tagihan dan Pembayaran per Bulan", desc: "Rincian untuk BU ini saja.", body: perBulan}));
     } else {
         topBayar = dataTable({columns: BU_COLUMNS, pageSize: 5, sizes: [5], sort: "bayar", emptyTitle: "Belum ada data pada periode ini"});
         topSisa = dataTable({columns: BU_COLUMNS, pageSize: 5, sizes: [5], sort: "sisa", emptyTitle: "Belum ada data pada periode ini"});
@@ -133,12 +133,12 @@ async function monitoringPn(head, body) {
             const sat = Session.user.scope?.satker || satkers[0]?.satker || "";
             setHeadDesc(head, `Tunggakan peserta PPU PN di ${sat}. Posisi ${to} ${App.year}.`);
             const t = dataTable({pageSize: 10, sizes: [10], pagination: false, sort: "urut", dir: "asc", columns: [
-                {key: "urut", label: "Lama menunggak", strong: true, render: r => r.label},
+                {key: "urut", label: "Lama Menunggak", strong: true, render: r => r.label},
                 {key: "peserta", label: "Peserta", num: true, width: 200, render: r => formatNumber(r.peserta)},
                 {key: "tunggakan", label: "Total Tagihan", num: true, width: 220, render: r => formatRupiah(r.tunggakan)},
             ]});
             const m = metricCards([{icon: "user-alert", label: "Peserta Menunggak"}, {icon: "calendar", tone: "brand", label: "Rata-rata Bulan Menunggak"}, {icon: "wallet", label: "Total Tagihan"}]);
-            holder.append(m, card({title: "Sebaran lama menunggak", desc: "Peserta menurut lama menunggak di Satker ini.", body: t}));
+            holder.append(m, card({title: "Sebaran Lama Menunggak", desc: "Peserta menurut lama menunggak di Satker ini.", body: t}));
             t.setLoading();
             try {
                 const r = await api("/api/ppu-pn/sebaran", {query: {tahun: App.year, bulan: to}});

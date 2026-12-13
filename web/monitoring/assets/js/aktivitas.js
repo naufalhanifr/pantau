@@ -40,12 +40,12 @@ function renderAktivitas(jenis) {
             {key: "kategori", label: "Kategori", width: 120, sortable: false, render: r => kategoriBadges(r.kategori)},
         ];
         const cols = grouped ? [...base,
-            {key: "jumlah", label: "Jumlah pemeriksaan", num: true, width: 170, render: r => formatNumber(r.jumlah)},
-            {key: "tanggal", label: "Tanggal terakhir", width: 260, render: r => html`${formatDate(r.tanggal_terakhir)}${r.perlu_diisi ? html` <span class="p-badge p-badge-warning" title="Ada pemeriksaan yang hasilnya belum diisi">Perlu diisi</span>` : ""}`},
+            {key: "jumlah", label: "Jumlah Pemeriksaan", num: true, width: 170, render: r => formatNumber(r.jumlah)},
+            {key: "tanggal", label: "Tanggal Terakhir", width: 260, render: r => html`${formatDate(r.tanggal_terakhir)}${r.perlu_diisi ? html` <span class="p-badge p-badge-warning" title="Ada pemeriksaan yang hasilnya belum diisi">Perlu diisi</span>` : ""}`},
             {key: "_aksi", label: "Aksi", center: true, width: 72, sortable: false, render: r => rowActions(lihat(r)), mount: (td, r) => bindRowActions(td, lihat(r))},
         ] : jenis === "skk" ? [...base,
             {key: "semester", label: "Kegiatan", width: 120, sortable: false, render: r => `Semester ${r.semester}`},
-            {key: "tanggal", label: "Tanggal kegiatan", width: 160, render: r => formatDate(r.tanggal)},
+            {key: "tanggal", label: "Tanggal Kegiatan", width: 160, render: r => formatDate(r.tanggal)},
             {key: "hasil", label: "Kehadiran", width: 130, sortable: false, render: r => hasilBadge(r)},
             {key: "_aksi", label: "Aksi", center: true, width: 72, sortable: false, render: r => rowActions(lihat(r)), mount: (td, r) => bindRowActions(td, lihat(r))},
         ] : [...base,
@@ -80,7 +80,7 @@ function aktRincianModal(jenis, bu, onChange) {
         jenis === "skk" && {key: "semester", label: "Kegiatan", width: 110, render: r => `Semester ${r.semester}`},
         A.jam && {key: "jam_mulai", label: "Waktu", width: 120, render: r => waktuText(r)},
         {key: "hasil", label: A.hasilLabel, width: 130, sortable: false, render: r => hasilBadge(r)},
-        A.surat && {key: "surat", label: "Nomor surat", width: 140, sortable: false, render: r => r.surat?.nomor || "-"},
+        A.surat && {key: "surat", label: "Nomor Surat", width: 140, sortable: false, render: r => r.surat?.nomor || "-"},
         {key: "catatan", label: "Catatan", sortable: false, render: r => html`<span class="p-truncate" title="${r.catatan || ""}">${r.catatan || "-"}</span>`},
         {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false, render: r => acts(r).length ? html`<button type="button" class="p-icon-btn" title="Aksi" aria-label="Aksi" aria-haspopup="menu" aria-expanded="false">${icon("more-vertical")}</button>` : "-",
             mount: (td, r) => $("button", td)?.addEventListener("click", e => openMenu(e.currentTarget, acts(r)))},
@@ -110,7 +110,7 @@ function aktDetailModal(jenis, r) {
 }
 
 async function aktDelete(r, done) {
-    if (!await confirmDialog({title: "Hapus aktivitas", message: `${jenisLabel(r.jenis)} ${r.nama_bu} tanggal ${formatDate(r.tanggal)} akan dihapus.`, confirmText: "Hapus", tone: "danger"})) return;
+    if (!await confirmDialog({title: "Hapus Aktivitas", message: `${jenisLabel(r.jenis)} ${r.nama_bu} tanggal ${formatDate(r.tanggal)} akan dihapus.`, confirmText: "Hapus", tone: "danger"})) return;
     try { await api(`/api/aktivitas/${r.id}`, {method: "DELETE"}); toast("Aktivitas dihapus."); done(); }
     catch (e) { toast(e.message, "error"); }
 }
@@ -130,8 +130,8 @@ function aktForm(jenis, r, done) {
     const buErr = msg => { buField.classList.toggle("p-field-error", !!msg); const h = $(".p-hint", buField); h.hidden = !msg; h.textContent = msg; };
     const tanggal = textField("Tanggal", r?.tanggal || "", {type: "date"});
     const jamOpts = v => [...new Set([...JAM, ...(v ? [v] : [])])].sort();
-    const mulai = A.jam && selectField({label: "Jam mulai", options: jamOpts(r?.jam_mulai), placeholder: "Pilih jam", value: r?.jam_mulai || ""});
-    const selesai = A.jam && selectField({label: "Jam selesai", options: jamOpts(r?.jam_selesai), placeholder: "Pilih jam", value: r?.jam_selesai || ""});
+    const mulai = A.jam && selectField({label: "Jam Mulai", options: jamOpts(r?.jam_mulai), placeholder: "Pilih jam", value: r?.jam_mulai || ""});
+    const selesai = A.jam && selectField({label: "Jam Selesai", options: jamOpts(r?.jam_selesai), placeholder: "Pilih jam", value: r?.jam_selesai || ""});
     const hasil = A.hasil && radioField(A.hasilLabel, A.hasil, r?.hasil || "");
     const catatan = textareaField("Catatan", r?.catatan || "", {placeholder: "Tulis catatan di sini."});
     const jamErr = document.createElement("p");
@@ -181,6 +181,6 @@ function aktLogModal() {
         {key: "data", label: "Isi", sortable: false, render: r => { const d = r.data || {}; const s = [d.jenis && jenisLabel(d.jenis), d.nama_bu, d.tanggal && formatDate(d.tanggal), d.hasil].filter(Boolean).join(" · "); return html`<span class="p-truncate" title="${s}">${s || "-"}</span>`; }},
     ], emptyTitle: "Belum ada catatan perubahan"});
     t.setLoading();
-    openModal({title: "Catatan perubahan", size: "lg", body: t});
+    openModal({title: "Catatan Perubahan", size: "lg", body: t});
     api("/api/aktivitas/log").then(r => t.setRows(r.rows)).catch(e => t.setError(e));
 }

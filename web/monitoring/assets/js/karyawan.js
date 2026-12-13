@@ -3,7 +3,7 @@ const STATUS_PESERTA = ["Peserta", "Istri", "Suami", "Anak", "Keluarga Tambahan"
 const BAYAR = {lunas: ["Lunas", "success"], nyicil: ["Nyicil", "warning"], belum: ["Belum Bayar", "error"]};
 
 function monthSelect(months, value, onChange) {
-    const f = selectField({label: "Bulan tagih", options: months, value, onChange});
+    const f = selectField({label: "Bulan Tagih", options: months, value, onChange});
     f.style.width = "180px";
     const wrap = Object.assign(document.createElement("div"), {className: "p-page-actions"});
     wrap.append(f);
@@ -75,7 +75,7 @@ function karyawanBuDetail(r, bulan) {
         {key: "jumlah_bayar", label: "Nominal Bayar", num: true, sortable: false, render: h => h.jumlah_bayar == null ? "-" : formatRupiah(h.jumlah_bayar)},
     ], emptyTitle: "Belum ada riwayat"});
     t.setLoading();
-    body.append(card({title: "Riwayat pembayaran", desc: `Januari s.d. ${bulan} ${App.year}.`, body: t}));
+    body.append(card({title: "Riwayat Pembayaran", desc: `Januari s.d. ${bulan} ${App.year}.`, body: t}));
     api("/api/karyawan/riwayat", {method: "POST", body: {tahun: App.year, noka: r.noka_keluarga, bulan}}).then(d => t.setRows(d.rows)).catch(e => t.setError(e));
     openModal({title: r.nama_keluarga, size: "md", body});
 }
