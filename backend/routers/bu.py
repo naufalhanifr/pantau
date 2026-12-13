@@ -1,14 +1,15 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from ..auth import allow, current_user, rights
 from ..config import MONTHS
-from ..db import audit, connect
+from ..db import audit, connect, log_change
 from ..services import aktivitas, bu
+from ..services.backup import backup_db
 from ..services.normalize import normalize_name
-from . import QText, year
+from . import QText, check_month, year
 
 api = APIRouter(prefix="/api/bu")
 
@@ -108,6 +109,23 @@ def update_l2(row_id: int, body: L2Body, user: dict = Depends(allow("bu_l2", "ub
         raise HTTPException(status_code=422, detail="Tanggal Bayar harus di antara tahun 2000 dan 2100.")
     sisa = body.total_piutang - body.jumlah_bayar
     return _edit("bu_l2", row_id, {**body.model_dump(), "nama_bu": normalize_name(body.nama_bu), "sisa_piutang": sisa, "status": bu.status_l2(sisa)}, user)
+
+
+# Sebelum /l2/{row_id}: route pertama yang cocok yang dipakai.
+@api.delete("/l2/bulan")
+def delete_l2_month(bulan: str, tahun: int = Query(ge=2000, le=2100), user: dict = Depends(allow("bu_l2", "hapus"))):
+    """Hapus Data Bulan L2: semua BU L2 satu bulan; aktivitas tetap. Backup dulu seperti upload ganti."""
+    check_month(bulan)
+    with connect() as conn:
+        if not conn.execute("SELECT 1 FROM bu_l2 WHERE tahun = %s AND bulan = %s LIMIT 1", (tahun, bulan)).fetchone():
+            raise HTTPException(status_code=404, detail=f"Tidak ada data BU L2 bulan {bulan} {tahun}.")
+    backup_db("sebelum-ganti")
+    with connect() as conn:
+        rows = conn.execute("DELETE FROM bu_l2 WHERE tahun = %s AND bulan = %s RETURNING kode_bu, nama_bu", (tahun, bulan)).fetchall()
+        keluar = [{"kode_bu": r["kode_bu"], "nama_bu": r["nama_bu"], "bulan": bulan, "tahun": tahun} for r in sorted(rows, key=lambda r: r["kode_bu"])]
+        log_change(conn, "hapus", "Hapus Data Bulan", "bu_l2", tahun, bulan, 0, len(rows), {"masuk": [], "keluar": keluar})
+        audit(conn, user, "hapus", "bu_l2", None, None, {"tahun": tahun, "bulan": bulan, "baris": len(rows)})
+    return {"deleted": len(rows)}
 
 
 @api.delete("/l2/{row_id}")

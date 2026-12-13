@@ -117,7 +117,7 @@ def read_workbook(content: Any, level: str, tahun: int) -> tuple[list[dict[str, 
                 kode = normalize_kode(cell["kode_bu"])
                 if not kode or kode == "CONTOH":   # baris kosong / baris contoh template
                     continue
-                where = f"{sheet.title} baris {position} (Kode {kode[:20]})"
+                where = f"Sheet {sheet.title} baris {position} (Kode {kode[:20]})"
                 errors = [amount_error(cell[field], columns[field]) for field in (L2_AMOUNTS if level == "l2" else L3_AMOUNTS)]
                 if not (kode.isdigit() and len(kode) == 8):
                     errors.append(f"Kode Entitas harus 8 digit angka ({kode[:40]}).")

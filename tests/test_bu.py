@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from openpyxl import Workbook, load_workbook
 
 from backend.auth import hash_password
+from backend.services.backup import BACKUP_DIR
 from backend.db import connect, init_db
 from backend.main import app
 
@@ -111,6 +112,8 @@ with TestClient(app) as client:
     assert beda["total_tunggakan"] == 60 and [w.split(": ", 1)[1] for w in beda["peringatan"]] == [
         "Sisa Piutang di file 99, dihitung 60.", "Status di file Lunas, dihitung Belum Bayar."], beda
     assert l2(rows).json()["peringatan"] == []
+    assert beda["peringatan"][0].startswith("Sheet Sheet baris 4 (Kode 00000007): ")   # "Sheet <nama sheet>": nama sheet bukan bulan
+    assert "Sheet Sheet baris 4 (Kode 00000007): " in odd.json()["detail"]
 
     # Upload L3: kolom Nilai Piutang dicocokkan dari awalannya; bulan wajib dan dicatat; juga_l2 = BU yang juga di L2.
     l3_rows = [["00000001", "PT SATU", 12, 20000, 5000, 15000, "Dalam Pemantauan", "Cicilan", "Budi"],
@@ -134,6 +137,23 @@ with TestClient(app) as client:
     assert l3(l3_rows, simpan=True).json()["written"] == 2
     assert client.get("/api/admin/history?jenis=bu_l3&tahun=2026", headers=root).json()["rows"][0]["bulan"] == "Maret"
     assert client.get("/api/admin/summary?tahun=2026", headers=root).json()["bu_l3"] == {"rows": 2, "total": 15000, "bulan": "Maret"}
+
+    # Hapus Data Bulan L2 (tahun 2027 agar data 2026 di tes lain tetap): hak Hapus BU L2, tahun wajib, bulan kosong 404,
+    # backup dulu, tercatat di Riwayat dan audit, bulan lain tetap.
+    assert l2([["00000001", "PT SATU", "Maret", 1, 10, 0, 10, None, "", None, None], ["00000002", "PT DUA", "Maret", 1, 20, 0, 20, None, "", None, None],
+               ["00000001", "PT SATU", "April", 1, 30, 0, 30, None, "", None, None]], simpan=True, tahun=2027).json()["written"] == 3
+    hapus = lambda **params: client.delete("/api/bu/l2/bulan", headers=params.pop("headers", root), params=params)
+    assert hapus(tahun=2027, bulan="Maret", headers=uploader).status_code == 403
+    assert hapus(bulan="Maret").status_code == 422 and hapus(tahun=2027, bulan="Bulan13").status_code == 422
+    assert "Tidak ada data BU L2 bulan Mei 2027" in hapus(tahun=2027, bulan="Mei").json()["detail"]
+    dumps = lambda: len(list(BACKUP_DIR.glob("pantau-sebelum-ganti-*.dump")))
+    before = dumps()
+    assert hapus(tahun=2027, bulan="Maret").json() == {"deleted": 2} and dumps() == before + 1
+    assert [(r["bulan"], r["kode_bu"]) for r in client.get("/api/bu/l2?tahun=2027&dari=Januari&sampai=Desember", headers=root).json()["rows"]] == [("April", "00000001")]
+    last = client.get("/api/admin/history?jenis=bu_l2&tahun=2027", headers=root).json()["rows"][0]
+    assert (last["action"], last["bulan"], last["rows_deleted"], len(last["detail"]["keluar"])) == ("hapus", "Maret", 2, 2), last
+    entry = client.get("/api/aktivitas/log", headers=root).json()["rows"][0]
+    assert (entry["aksi"], entry["objek"], entry["data"]) == ("hapus", "bu_l2", {"tahun": 2027, "bulan": "Maret", "baris": 2}), entry
     # Template: header aplikasi terbaca kembali; berisi baris CONTOH saja = tidak ada yang disimpan.
     for jenis, header in (("bu_l2", "Status"), ("bu_l3", "Nilai Piutang TMT 31 Desember 2025")):
         content = client.get(f"/api/admin/template?jenis={jenis}&bulan=Maret&tahun=2026", headers=root).content
