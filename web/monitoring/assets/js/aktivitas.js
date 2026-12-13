@@ -177,8 +177,8 @@ function aktLogModal() {
         {key: "username", label: "Pengguna", width: 160},
         {key: "aksi", label: "Aksi", width: 100, render: r => r.aksi[0].toUpperCase() + r.aksi.slice(1)},
         {key: "objek", label: "Objek", width: 110, render: r => objek[r.objek] || r.objek},
-        {key: "kode_bu", label: "Kode BU", width: 110},
-        {key: "data", label: "Isi", sortable: false, render: r => { const d = r.data || {}; const s = [d.jenis && jenisLabel(d.jenis), d.nama_bu, d.tanggal && formatDate(d.tanggal), d.hasil].filter(Boolean).join(" · "); return html`<span class="p-truncate" title="${s}">${s || "-"}</span>`; }},
+        {key: "kode_bu", label: "Kode BU", width: 110, render: r => r.kode_bu || "-"},
+        {key: "data", label: "Isi", sortable: false, render: r => { const d = r.data || {}; const s = [d.jenis && jenisLabel(d.jenis), d.nama_bu, d.tanggal && formatDate(d.tanggal), d.hasil, d.bulan && `Seluruh bulan ${d.bulan} ${d.tahun ?? ""}`.trim(), d.baris != null && `${formatNumber(d.baris)} baris`].filter(Boolean).join(" · "); return html`<span class="p-truncate" title="${s}">${s || "-"}</span>`; }},
     ], emptyTitle: "Belum ada catatan perubahan"});
     t.setLoading();
     openModal({title: "Catatan Perubahan", size: "lg", body: t});

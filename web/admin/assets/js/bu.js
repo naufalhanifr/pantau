@@ -54,8 +54,7 @@ function renderBuUpload(content, jenis) {
             message: `${formatNumber(r.n)} BU L2 bulan ${r.bulan} ${App.year} akan dihapus. Bulan lain tidak berubah.\nRiwayat aktivitas BU tetap tersimpan. Database dibackup otomatis sebelum dihapus; data bisa dipulihkan dari backup lewat admin server.`});
         if (!ok) return;
         try {
-            // shortcut: bentuk endpoint menunggu BE (vault 01 §A Hapus Data Bulan L2); sesuaikan path/respons setelah BE lapor.
-            const s = await api("/api/admin/bu-l2/bulan", {method: "DELETE", query: {tahun: App.year, bulan: r.bulan}});
+            const s = await api("/api/bu/l2/bulan", {method: "DELETE", query: {tahun: App.year, bulan: r.bulan}});
             toast(`BU L2 ${r.bulan} ${App.year} dihapus: ${formatNumber(s?.deleted ?? r.n)} baris.`);
             loadCounts();
         } catch (e) { toast(`Gagal menghapus: ${uploadError(e)}`, "error"); }
@@ -113,13 +112,14 @@ function renderBuUpload(content, jenis) {
     }
 }
 
+const BU_AKSI = {upload: "Upload", ganti: "Ganti", hapus: "Hapus"};
 function renderBuRiwayat(content, jenis) {
     const B = BU_ADMIN[jenis];
     content.append(pageHead(`Riwayat Perubahan — ${B.label}`, `Log tiap upload ${B.label} ${App.year}, dengan BU yang masuk dan keluar dibanding data sebelumnya.`));
     const acts = r => [{label: "Lihat detail", icon: "eye", onClick: () => buRiwayatDetail(B, r)}];
     const table = dataTable({sort: "created_at", dir: "desc", emptyTitle: "Belum ada perubahan data", emptyDesc: `Upload ${B.label} ${App.year} akan tercatat di sini.`, columns: [
         {key: "created_at", label: "Waktu (WIB)", width: 190, render: r => formatDateTime(r.created_at)},
-        {key: "action", label: "Jenis", width: 110, render: r => r.action === "ganti" ? "Ganti" : "Upload"},
+        {key: "action", label: "Jenis", width: 110, render: r => BU_AKSI[r.action] || "Upload"},
         {key: "bulan", label: "Bulan", width: 200, render: r => html`<span class="p-truncate" title="${r.bulan || ""}">${r.bulan || "-"}</span>`},
         {key: "source", label: "Nama File", render: r => html`<span class="p-truncate" title="${r.source || ""}">${r.source || "-"}</span>`},
         {key: "rows_written", label: "Baris Disimpan", num: true, width: 140, render: r => formatNumber(r.rows_written)},
@@ -132,7 +132,7 @@ function renderBuRiwayat(content, jenis) {
 function buRiwayatDetail(B, r) {
     const d = r.detail || {}, masuk = d.masuk || [], keluar = d.keluar || [];
     const body = document.createElement("div"); body.className = "p-form";
-    body.innerHTML = html`<dl class="p-dl"><dt>Waktu (WIB)</dt><dd>${formatDateTime(r.created_at)}</dd><dt>Jenis</dt><dd>${r.action === "ganti" ? "Ganti" : "Upload"}</dd><dt>Bulan</dt><dd>${/^[A-Za-z]+$/.test(r.bulan || "") ? `${r.bulan} ${r.tahun || App.year}` : r.bulan || "-"}</dd><dt>Nama File</dt><dd>${r.source || "-"}</dd></dl><p>${formatNumber(masuk.length)} BU masuk, ${formatNumber(keluar.length)} BU keluar dibanding data sebelumnya. Baris disimpan ${formatNumber(r.rows_written)}, baris dihapus ${formatNumber(r.rows_deleted)}.</p>`;
+    body.innerHTML = html`<dl class="p-dl"><dt>Waktu (WIB)</dt><dd>${formatDateTime(r.created_at)}</dd><dt>Jenis</dt><dd>${BU_AKSI[r.action] || "Upload"}</dd><dt>Bulan</dt><dd>${/^[A-Za-z]+$/.test(r.bulan || "") ? `${r.bulan} ${r.tahun || App.year}` : r.bulan || "-"}</dd><dt>Nama File</dt><dd>${r.source || "-"}</dd></dl><p>${formatNumber(masuk.length)} BU masuk, ${formatNumber(keluar.length)} BU keluar dibanding data sebelumnya. Baris disimpan ${formatNumber(r.rows_written)}, baris dihapus ${formatNumber(r.rows_deleted)}.</p>`;
     const l2 = B.level === "l2";
     body.append(card({title: `BU Masuk (${masuk.length})`, body: buKodeTable(masuk, l2)}), card({title: `BU Keluar (${keluar.length})`, body: buKodeTable(keluar, l2)}));
     openModal({title: "Detail Perubahan", size: "md", body});
