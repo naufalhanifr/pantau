@@ -124,7 +124,7 @@ function renderBuList(level) {
             {key: "kode_bu", label: "Kode BU", width: 104},
             {key: "nama_bu", label: "Nama BU", strong: true},
             {key: "bulan", label: "Bulan Tagih", width: 130},
-            {key: "sisa_piutang", label: "Tunggakan", num: true, width: 160, render: r => formatRupiah(r.sisa_piutang)},
+            {key: "sisa_piutang", label: "Sisa Piutang", num: true, width: 160, render: r => formatRupiah(r.sisa_piutang)},
             {key: "status", label: "Status", width: 140, render: r => statusBadge(r.status, r.status === "Lunas" ? "success" : "warning")},
             {key: "aktivitas", label: "Jumlah Aktivitas", num: true, width: 164, render: r => formatNumber(r.aktivitas)},
         ] : [
@@ -175,7 +175,7 @@ function buAktivitasModal(bu, from, to) {
         ? [["Kode BU", bu.kode_bu], ["Nama BU", bu.nama_bu], ["Jml Bulan Menunggak", formatNumber(bu.jml_bulan_menunggak)], ["Sisa Piutang", formatRupiah(bu.sisa_piutang)],
             ["Tgl Terakhir Bayar", formatDateShort(bu.tanggal_terakhir_bayar)], ["Status Kepatuhan", bu.status_kepatuhan || "-"], ["Kondisi BU", bu.kondisi_bu || "-"], ["Jumlah Aktivitas", formatNumber(bu.aktivitas)]]
         : [["Kode BU", bu.kode_bu], ["Nama BU", bu.nama_bu], ["Bulan Tagih", bu.bulan || "-"], ["Sisa Piutang", formatRupiah(bu.sisa_piutang)], ["Status", bu.status || "-"], ["Jumlah Aktivitas", formatNumber(bu.aktivitas)]];
-    body.innerHTML = html`<dl class="p-dl-grid">${info.map(([k, v]) => html`<div><dt>${k}</dt><dd title="${v}">${v}</dd></div>`)}</dl>`;
+    body.innerHTML = descGrid(info);
     body.append(card({body: t}));
     t.setLoading();
     openModal({title: "Riwayat Aktivitas", size: "lg", body});

@@ -33,7 +33,7 @@ function openBusinessDetail(bu, _rows, from, to) {
     const body = document.createElement("div");
     body.style.cssText = "display:flex;flex-direction:column;gap:16px";
     const note = `Periode ${periodShort(from, to, App.year)}`;
-    body.innerHTML = html`<p class="p-page-desc">${bu.kode_bu} · ${bu.nama_bu} · ${periodLabel(from, to, App.year)}</p>`;
+    body.innerHTML = descGrid([["Kode BU", bu.kode_bu], ["Nama BU", bu.nama_bu], ["Periode", periodLabel(from, to, App.year)]]);
     body.append(metricCards([
         {icon: "wallet", label: "Tagihan", value: formatRupiah(bu.tagihan), note},
         {icon: "payment", tone: "success", label: "Total Pembayaran", value: formatRupiah(bu.bayar), note},

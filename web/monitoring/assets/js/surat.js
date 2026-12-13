@@ -51,7 +51,7 @@ async function suratBuat(body, jenis, st) {
         jenis === "riktor" && {key: "jam_mulai", label: "Waktu", width: 130, render: r => waktuText(r)},
         {key: "kode_bu", label: "Kode BU", width: 110},
         {key: "nama_bu", label: "Nama BU", strong: true},
-        {key: "surat", label: "Status Surat", width: 200, sortable: false, render: r => r.surat ? html`<span class="p-badge p-badge-success" title="${r.surat.nomor}">Sudah dibuat · ${r.surat.nomor}</span>` : html`<span class="p-badge">Belum dibuat</span>`},
+        {key: "surat", label: "Status Surat", width: 250, sortable: false, render: r => r.surat ? html`<span class="p-badge p-badge-success" title="${r.surat.nomor}">Sudah dibuat · ${r.surat.nomor}</span>` : html`<span class="p-badge">Belum dibuat</span>`},
     ].filter(Boolean), emptyTitle: `Belum ada ${S.sumber} pada rentang ini`, emptyDesc: `Jadwalkan dulu lewat Aktivitas → ${S.sumber} → Tambah aktivitas, atau ubah rentang bulan.`});
     const kandidat = card({title: `Aktivitas ${S.sumber}`, desc: "Pilih aktivitas yang akan dibuatkan surat. Aktivitas yang suratnya masih aktif tidak dapat dipilih lagi.", body: table});
 

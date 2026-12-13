@@ -52,7 +52,7 @@ function renderUsers(content) {
         button("Tambah akun internal", {onClick: () => internalModal()}),
     ] : []));
     const table = dataTable({sort: null, emptyDesc: "Ubah kata kunci atau jenis akun.", columns: [
-        {key: "nama", label: "Nama / Username", render: u => html`<span class="is-strong">${u.nama || u.username}</span>${u.nama && u.nama !== u.username ? html`<br><span class="p-hint">${u.username}</span>` : ""}`},
+        {key: "nama", label: "Nama / Username", render: u => { const s = u.nama && u.nama !== u.username ? `${u.nama} · ${u.username}` : u.username; return html`<span class="p-truncate" title="${s}"><span class="is-strong">${u.nama || u.username}</span>${u.nama && u.nama !== u.username ? html` · <span class="p-hint">${u.username}</span>` : ""}</span>`; }},
         {key: "jenis", label: "Jenis", width: 140, render: u => html`<span class="p-badge p-badge-dot${["superadmin", "pegawai"].includes(u.jenis) ? " p-badge-brand" : ""}">${JENIS_AKUN[u.jenis] || u.jenis}</span>`},
         {key: "hak", label: "Hak Akses", sortable: false, render: u => { const s = hakSummary(u); return html`<span class="p-truncate" title="${s}">${s}</span>`; }},
         {key: "aktif", label: "Status", width: 160, render: u => u.aktif ? statusBadge("Aktif", "success") : html`<span class="p-badge p-badge-dot">Nonaktif</span>`},

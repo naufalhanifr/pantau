@@ -72,7 +72,7 @@ function renderSatker(content, params) {
 function pnDetail(bulan, skpd, satker) {
     const body = document.createElement("div");
     body.style.cssText = "display:flex;flex-direction:column;gap:16px";
-    body.innerHTML = html`<p class="p-page-desc">${satker ? `${satker} · ${skpd}` : skpd} · Posisi ${bulan} ${App.year}</p>`;
+    body.innerHTML = descGrid([["SKPD", skpd], ...(satker ? [["Satker", satker]] : []), ["Posisi", `${bulan} ${App.year}`]]);
     const metrics = document.createElement("div");
     metrics.append(metricCards([{icon: "users", tone: "brand", label: "Total Peserta"}, {icon: "wallet", label: "Total Tunggakan"}]));
     const jenis = dataTable({pagination: false, pageSize: 50, sizes: [50], sort: "tunggakan", columns: [
@@ -149,9 +149,8 @@ async function renderKaryawanPn(content, params) {
 function karyawanPnDetail(r) {
     const body = document.createElement("div");
     body.style.cssText = "display:flex;flex-direction:column;gap:16px";
-    const info = document.createElement("dl");
-    info.className = "p-dl";
-    const fill = p => { info.innerHTML = html`<dt>Status Peserta</dt><dd>${p.status || "-"}</dd><dt>SKPD</dt><dd>${p.skpd || "-"}</dd><dt>Satker</dt><dd>${p.satker || "-"}</dd><dt>No HP</dt><dd>${p.nomor_hp || "-"}</dd><dt>Email</dt><dd>${p.email || "-"}</dd><dt>No HP Mobile JKN</dt><dd>${p.nohp_mobjkn || "-"}</dd><dt>Email Mobile JKN</dt><dd>${p.email_mobjkn || "-"}</dd>`; };
+    const info = document.createElement("div");
+    const fill = p => { info.innerHTML = descGrid([["Status Peserta", p.status || "-"], ["SKPD", p.skpd || "-"], ["Satker", p.satker || "-"], ["No HP", p.nomor_hp || "-"], ["Email", p.email || "-"], ["No HP Mobile JKN", p.nohp_mobjkn || "-"], ["Email Mobile JKN", p.email_mobjkn || "-"]]); };
     fill(r);
     const t = dataTable({pagination: false, pageSize: 12, sizes: [12], columns: [
         {key: "bulan", label: "Bulan", strong: true, sortable: false},

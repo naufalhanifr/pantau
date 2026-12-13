@@ -68,8 +68,9 @@ function renderAktivitas(jenis) {
 function aktRincianModal(jenis, bu, onChange) {
     const A = AKT[jenis];
     const canU = Session.can("aktivitas", "ubah"), canH = Session.can("aktivitas", "hapus");
-    const info = document.createElement("p");
-    info.className = "p-page-desc";
+    const info = document.createElement("div");
+    const setInfo = n => { info.innerHTML = descGrid([["Kode BU", bu.kode_bu], ["Nama BU", bu.nama_bu], ["Kategori", kategoriText(bu.kategori)], [jenis === "skk" ? "Jumlah Kegiatan" : "Jumlah Pemeriksaan", `${formatNumber(n)} di ${App.year}`]]); };
+    setInfo(bu.jumlah ?? 0);
     const acts = r => [
         r.surat && {label: "Unduh surat", onClick: () => apiDownload(`/api/surat/${r.surat.id}/unduh`, {}, `Surat ${r.surat.nomor}.pdf`).catch(e => toast(e.message, "error"))},
         canU && {label: "Ubah", onClick: () => aktForm(jenis, r, refresh)},
@@ -96,7 +97,7 @@ function aktRincianModal(jenis, bu, onChange) {
         t.setLoading();
         try {
             const r = await api("/api/aktivitas/rincian", {query: {jenis, kode_bu: bu.kode_bu, tahun: App.year}});
-            info.textContent = `${bu.kode_bu} · ${bu.nama_bu} · ${kategoriText(bu.kategori)} · ${r.rows.length} ${jenis === "skk" ? "kegiatan" : "pemeriksaan"} di ${App.year}`;
+            setInfo(r.rows.length);
             t.setRows(r.rows);
         } catch (e) { t.setError(e); }
     }
@@ -106,7 +107,7 @@ function aktRincianModal(jenis, bu, onChange) {
 
 // Modal Lihat satu aktivitas (Lapse).
 function aktDetailModal(jenis, r) {
-    openModal({title: `Detail ${AKT[jenis].title}`, size: "md", body: html`<dl class="p-dl"><dt>Kode BU</dt><dd>${r.kode_bu}</dd><dt>Nama BU</dt><dd>${r.nama_bu}</dd><dt>Kategori</dt><dd>${kategoriText(r.kategori)}</dd><dt>Tanggal</dt><dd>${formatDate(r.tanggal)}</dd><dt>Catatan</dt><dd class="p-pre">${r.catatan || "-"}</dd></dl>`});
+    openModal({title: `Detail ${AKT[jenis].title}`, size: "md", body: descGrid([["Kode BU", r.kode_bu], ["Nama BU", r.nama_bu], ["Kategori", kategoriText(r.kategori)], ["Tanggal", formatDateShort(r.tanggal)], ["Catatan", r.catatan || "-", true]])});
 }
 
 async function aktDelete(r, done) {

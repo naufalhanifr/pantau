@@ -23,7 +23,7 @@ function renderSuratTemplate(jenis) {
         const infoBody = Object.assign(document.createElement("div"), {className: "p-card-body"});
         info.append(infoBody);
         const isian = dataTable({pagination: false, rowNo: false, pageSize: 20, sizes: [20], columns: [
-            {key: "nama", label: "Isian", width: 200, sortable: false, render: r => html`<code>{${r.nama}}</code>${r.hilang ? html` <span class="p-badge p-badge-warning" title="Isian ini tidak ditemukan di template terpasang">Tidak ada di template</span>` : ""}`},
+            {key: "nama", label: "Isian", width: 200, sortable: false, render: r => html`<code title="{${r.nama}}">{${r.nama}}</code>${r.hilang ? html` <span class="p-badge p-badge-warning" title="Isian ini tidak ditemukan di template terpasang">Tidak ada di template</span>` : ""}`},
             {key: "ket", label: "Keterangan", sortable: false},
             {key: "contoh", label: "Contoh Nilai", width: 260, sortable: false},
         ]});

@@ -18,16 +18,13 @@ async function renderKaryawanBu(content, params) {
     const f = {bulan: params.bulan || "", q: params.q || "", bu: params.bu || "", status: "", bayar: ""};
     const table = dataTable({pageSize: 10, sort: "", lazy: true, fetch: ({page, size, sort, dir}) => api("/api/karyawan/search", {method: "POST", body: {tahun: App.year, bulan: f.bulan, q: f.q, status: f.status, bu: isBu ? "" : f.bu, bayar: f.bayar, sort: sort || "", dir, page, size}}),
         columns: [
-            !isBu && {key: "nama_bu", label: "Nama Badan Usaha", min: 190},
-            {key: "nama_peserta", label: "Nama Peserta", width: 150},
-            {key: "nama_keluarga", label: "Nama Peserta/Keluarga", strong: true, ...(isBu ? {min: 212} : {width: 212})},
-            {key: "status", label: "Status Peserta", width: 152},
-            {key: "bulan_menunggak", label: "Bulan Menunggak", num: true, width: 172, render: r => formatNumber(r.bulan_menunggak)},
-            {key: "nominal_tagihan", label: "Tagihan", num: true, width: 130, render: r => formatRupiah(r.nominal_tagihan)},
-            {key: "jumlah_bayar", label: "Nominal Pembayaran", num: true, width: 196, render: r => r.tanggal_bayar || r.jumlah_bayar ? formatRupiah(r.jumlah_bayar) : "-"},
-            {key: "tanggal_bayar", label: "Terakhir Pembayaran", width: 196, render: r => formatDate(r.tanggal_bayar)},
-            {key: "status_bayar", label: "Status Bayar", width: 140, render: r => statusBadge(...(BAYAR[r.status_bayar] || [r.status_bayar, "brand"]))},
-            {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false, render: () => rowActions([{label: "Lihat detail", icon: "eye"}]), mount: (td, r) => bindRowActions(td, [{label: "Lihat detail", onClick: () => karyawanBuDetail(r, f.bulan)}])},
+            !isBu && {key: "nama_bu", label: "Badan Usaha", min: 140},
+            {key: "nama_keluarga", label: "Peserta", strong: true, min: 140},
+            {key: "status", label: "Status Peserta", width: 163},
+            {key: "nominal_tagihan", label: "Tagihan", num: true, width: 122, render: r => formatRupiah(r.nominal_tagihan)},
+            {key: "jumlah_bayar", label: "Dibayar", num: true, width: 122, render: r => r.tanggal_bayar || r.jumlah_bayar ? formatRupiah(r.jumlah_bayar) : "-"},
+            {key: "status_bayar", label: "Status Bayar", width: 148, render: r => statusBadge(...(BAYAR[r.status_bayar] || [r.status_bayar, "brand"]))},
+            {key: "_aksi", label: "Aksi", center: true, width: 72, sortable: false, render: () => rowActions([{label: "Lihat detail", icon: "eye"}]), mount: (td, r) => bindRowActions(td, [{label: "Lihat detail", onClick: () => karyawanBuDetail(r, f.bulan)}])},
         ].filter(Boolean)});
     const reload = () => table.reload();
     const buField = !isBu && combobox({label: "Badan Usaha", value: f.bu, allLabel: "Semua badan usaha", placeholder: "Semua badan usaha", onChange: v => { f.bu = v; reload(); }});
@@ -66,7 +63,8 @@ async function renderKaryawanBu(content, params) {
 function karyawanBuDetail(r, bulan) {
     const body = document.createElement("div");
     body.style.cssText = "display:flex;flex-direction:column;gap:16px";
-    body.innerHTML = html`<p class="p-modal-sub">${r.status} · ${r.nama_bu} · Bulan tagih ${bulan} ${App.year}</p><dl class="p-dl"><dt>Peserta</dt><dd>${r.nama_peserta}</dd><dt>Peserta/Keluarga</dt><dd>${r.nama_keluarga}</dd><dt>Kode BU</dt><dd>${r.kode_bu}</dd><dt>Bulan Menunggak</dt><dd>${formatNumber(r.bulan_menunggak)}</dd><dt>Tagihan</dt><dd>${formatRupiah(r.nominal_tagihan)}</dd><dt>Status Bayar</dt><dd>${statusBadge(...(BAYAR[r.status_bayar] || [r.status_bayar, "brand"]))}</dd></dl>`;
+    body.innerHTML = descGrid([["Badan Usaha", r.nama_bu], ["Nama Peserta", r.nama_peserta], ["Peserta/Keluarga", r.nama_keluarga], ["Status Peserta", r.status],
+        ["Bulan Menunggak", formatNumber(r.bulan_menunggak)], ["Terakhir Pembayaran", formatDateShort(r.tanggal_bayar)]]);
     const t = dataTable({pagination: false, rowNo: true, pageSize: 12, sizes: [12], columns: [
         {key: "bulan", label: "Bulan", strong: true, sortable: false},
         {key: "bulan_menunggak", label: "Bulan Menunggak", num: true, sortable: false, render: h => formatNumber(h.bulan_menunggak)},

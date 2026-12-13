@@ -242,6 +242,8 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .p-dl-row dt { color: var(--pantau-text-tertiary); }
 .p-dl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 24px; margin: 0; }
 .p-dl-grid > div { min-width: 0; }
+.p-dl-grid .is-wide { grid-column: 1 / -1; }
+.p-dl-grid .is-wide dd { overflow: visible; text-overflow: clip; white-space: pre-line; }
 .p-dl-grid dt { color: var(--pantau-text-secondary); font-size: var(--pantau-font-size-text-xs); line-height: var(--pantau-line-height-text-xs); }
 .p-dl-grid dd { margin: 4px 0 0; color: var(--pantau-text-primary); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .p-dl-row dd { margin: 4px 0 0; color: var(--pantau-text-primary); font-weight: 500; }
