@@ -296,7 +296,7 @@ def letter(image="media/image2.emf", rid="rId11", wrap="<wp:wrapNone/>", after=N
     after = para(run("<w:t>Lampiran nomor : {nomor}</w:t>"), '<w:pStyle w:val="TableParagraph"/><w:spacing w:before="117"/>') if after is None else after
     body = (f'<w:document {NS}><w:body>' + para(run(shape("rId8", pos_v="0")) + run("<w:t>Kepada {nama_bu}</w:t>")) + para(run("<w:t>isi surat</w:t>"))
             + para(run("<w:t>RW/nr/PP.01.02</w:t>")) + para() + para('<w:bookmarkStart w:id="3" w:name="x"/>', "<w:tabs/>")
-            + between + para() + para(run(shape(rid, wrap, pos_v)) + run("<w:t>Kantor Cabang Bekasi</w:t>"), '<w:tabs><w:tab w:val="center" w:pos="4906"/></w:tabs><w:jc w:val="both"/>')
+            + between + para() + para(run(shape(rid, wrap, pos_v)) + run("<w:t>Kantor Cabang Bekasi</w:t>") + '<w:bookmarkEnd w:id="3"/>', '<w:tabs><w:tab w:val="center" w:pos="4906"/></w:tabs><w:jc w:val="both"/>')
             + para() + para(run("<w:tab/>"), "<w:tabs/>") + after + sect + "</w:body></w:document>")
     out = BytesIO()
     with zipfile.ZipFile(BytesIO(surat.sample("riktor"))) as source, zipfile.ZipFile(out, "w") as target:
@@ -323,6 +323,9 @@ assert body.find("<w:drawing>", body.index("isi surat")) == -1 and body.count("<
 # Baris "Kantor Cabang" jadi frame: x kiri teks, lebar teks, y = puncak gambar - 135890 EMU, tinggi sampai dasar gambar; isi tidak berubah.
 frame = f'<w:framePr w:w="9026" w:h="{round((970280 + 135890) / 635)}" w:hRule="exact" w:wrap="around" w:vAnchor="page" w:hAnchor="page" w:x="1440" w:y="{round((bottom - 970280 - 135890) / 635)}"/>'
 assert f"<w:pPr>{frame}<w:tabs>" in body and "Kantor Cabang Bekasi" in body and "RW/nr/PP.01.02" in body, body
+# Frame menempel ke paragraf sesudahnya: harus tepat di atas paragraf pertama (halaman 1), bukan di dasar alur sebelum paragraf Lampiran; bookmarkEnd tetap di tempat lama.
+assert body.index(frame) < body.index("Kepada PT A") < body.index("isi surat") < body.index("RW/nr/PP.01.02") < body.index("<w:bookmarkEnd") < body.index("pageBreakBefore"), body
+assert body.index("<w:bookmarkStart") < body.index("<w:bookmarkEnd") and body.count("<w:bookmarkEnd") == 1 and "<w:bookmarkEnd" not in body[body.index(frame):body.index("Kepada PT A")]
 # Spasi kosong di depan & belakang blok hilang (yang berisi bookmark atau teks tetap); paragraf Lampiran mulai halaman baru.
 assert body.count("</w:p>") == 10 - 3, body.count("</w:p>")
 assert '<w:pPr><w:pStyle w:val="TableParagraph"/><w:pageBreakBefore/><w:spacing w:before="117"/></w:pPr>' in body and 'w:id="3"' in body
@@ -333,7 +336,7 @@ fromstring(short.encode())
 assert text(surat.fill(letter(after=para(run("<w:t>L</w:t>"), "<w:pageBreakBefore/>")), values)).count("pageBreakBefore") == 1
 assert text(surat.fill(letter(after=para(run('<w:br w:type="page"/><w:t>L</w:t>'))), values)).count("pageBreakBefore") == 0
 # Struktur tidak dikenali: tidak ada yang diubah (hanya isian yang terisi).
-for odd in (letter(image="media/image2.png"), letter(wrap='<wp:wrapSquare wrapText="bothSides"/>'), letter(pos_v="-5"), letter(sect=SECT + SECT),
+for odd in (with_part(letter(), "word/document.xml", text(letter()).replace('<w:bookmarkEnd w:id="3"/>', '<w:bookmarkStart w:id="4" w:name="z"/>')), letter(image="media/image2.png"), letter(wrap='<wp:wrapSquare wrapText="bothSides"/>'), letter(pos_v="-5"), letter(sect=SECT + SECT),
             letter(after="<w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>"), letter(after=""), letter(rid="rId99"),
             letter(after=para(run("<w:t>L</w:t>"), "<w:framePr/>"))):
     original = text(odd)

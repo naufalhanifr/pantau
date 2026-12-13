@@ -102,7 +102,7 @@ def _fill_paragraph(xml: str, data: dict[str, str]) -> str:
 
 
 # Blok alamat (baris "Kantor Cabang" + gambar EMF) ikut mengalir di badan: nama BU panjang menurunkannya ke pita hijau di dasar halaman.
-# Salinan dikunci ke halaman 1: gambar 27 pt dari tepi bawah (teks terbawah ±5 mm di atas pita), baris "Kantor Cabang" jadi frame di atasnya.
+# Salinan dikunci ke halaman 1: gambar 27 pt dari tepi bawah (teks terbawah ±5 mm di atas pita), baris "Kantor Cabang" jadi frame di atasnya (dipasang di atas paragraf pertama).
 _PARAGRAPH = re.compile(r"<w:tbl[ >]|</w:tbl>|<w:p(?:\s[^>]*)?(?<!/)>.*?</w:p>", re.S)
 _PPR_HEAD = re.compile(r"(<w:pPr>(?:<w:(?:pStyle|keepNext|keepLines)\b[^>]*/>)*)")
 _EMU, _BLOCK_BOTTOM = 635, 27 * 12700   # EMU per twip; jarak dasar gambar ke tepi bawah halaman
@@ -180,6 +180,11 @@ def _pin_address(xml: str, targets: dict[str, str]) -> str:
     frame = (f'<w:framePr w:w="{page_w - left - right}" w:h="{round((height + offset) / _EMU)}" w:hRule="exact" w:wrap="around" '
              f'w:vAnchor="page" w:hAnchor="page" w:x="{left}" w:y="{round((top - offset) / _EMU)}"/>')
     framed = _in_ppr(paragraph[:run_start] + paragraph[run_end:], frame)
+    # Frame menempel ke paragraf SESUDAHNYA dan ikut halamannya: ditaruh tepat di atas paragraf pertama (pasti halaman 1), bukan di dasar alur.
+    ends = re.findall(r"<w:bookmarkEnd\b[^>]*/>", paragraph)
+    if framed is None or "<w:bookmarkStart" in paragraph:
+        return xml
+    framed = re.sub(r"<w:bookmarkEnd\b[^>]*/>", "", framed)
     # Spasi kosong di depan & belakang blok dibuang; paragraf isi pertama sesudahnya (halaman Lampiran) mulai halaman baru.
     spacers, k = [], at - 1
     while k > 0 and blocks[k][0] == "p" and _blank(xml[blocks[k][1]:blocks[k][2]]):
@@ -190,13 +195,14 @@ def _pin_address(xml: str, targets: dict[str, str]) -> str:
         spacers.append(k)
         k += 1
     following = xml[blocks[k][1]:blocks[k][2]] if k < len(blocks) and blocks[k][0] == "p" else None
-    if framed is None or following is None or "<w:framePr" in following or "<w:sectPr" in following or blocks[0][0] != "p":
+    if following is None or "<w:framePr" in following or "<w:sectPr" in following or blocks[0][0] != "p" or "<w:framePr" in xml[blocks[0][1]:blocks[0][2]]:
         return xml
     if "<w:pageBreakBefore" not in following and 'w:type="page"' not in following:
         following = _in_ppr(following, "<w:pageBreakBefore/>")
         if following is None:
             return xml
-    edits = [(blocks[0][2] - len("</w:p>"), blocks[0][2] - len("</w:p>"), moved), (start, end, framed), (blocks[k][1], blocks[k][2], following)]
+    edits = [(blocks[0][2] - len("</w:p>"), blocks[0][2] - len("</w:p>"), moved), (blocks[0][1], blocks[0][1], framed), (start, end, "".join(ends)),
+             (blocks[k][1], blocks[k][2], following)]
     edits += [(blocks[i][1], blocks[i][2], "") for i in spacers]
     for a, b, text in sorted(edits, reverse=True):
         xml = xml[:a] + text + xml[b:]
