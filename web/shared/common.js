@@ -502,15 +502,15 @@ function errorState(err, retry) {
 }
 
 // ---------- Tabel data: kolom No, sort per kolom, pagination 10/20/50/100, state memuat/kosong/gagal ----------
-// columns: [{key, label, num, center, strong, width, sortable=true, render(row,i) → html}]
+// columns: [{key, label, num, center, strong, width (kolom tanpa width = fleksibel, min = lebar cadangan), sortable=true, render(row,i) → html}]
 // Mode klien: setRows(rows). Mode server: fetch({page,size,sort,dir}) → {total, rows}.
 function dataTable({columns, pageSize = 10, sizes = [10, 20, 50, 100], fetch: fetcher, sort = null, dir = "desc", emptyTitle, emptyDesc, rowNo = true, pagination = true, lazy = false}) {
     const root = document.createElement("div");
     const state = {rows: [], total: 0, page: 1, size: pageSize, sort, dir, loading: true, error: null};
     const cols = rowNo ? [{key: "_no", label: "No", width: 64, sortable: false}, ...columns] : columns;
-    // Fixed layout squeezes auto columns to 0 on narrow screens; reserve 200px each so the wrap scrolls instead.
-    const minW = cols.reduce((n, c) => n + (c.width || 200), 0);
-    root.innerHTML = html`<div class="p-table-wrap"><table class="p-table" style="min-width:${minW}px"><colgroup>${cols.map(c => html`<col${c.width ? raw(` style="width:${c.width}px"`) : ""}>`)}</colgroup><thead><tr>${cols.map(c => html`<th scope="col" class="${[c.num && "is-num", c.center && "is-center", c.wrap && "is-wrap"].filter(Boolean).join(" ")}">${c.sortable === false ? c.label : html`<button type="button" class="p-sort" data-key="${c.key}">${c.label}${icon("sort", "p-icon-16")}</button>`}</th>`)}</tr></thead><tbody></tbody></table></div>${pagination ? raw('<div class="p-pagination"></div>') : ""}`;
+    // Fixed layout squeezes auto columns to 0 on narrow screens; reserve 160px each so the wrap scrolls instead.
+    const minW = cols.reduce((n, c) => n + (c.width || c.min || 160), 0);
+    root.innerHTML = html`<div class="p-table-wrap"><table class="p-table" style="min-width:${minW}px"><colgroup>${cols.map(c => html`<col${c.width ? raw(` style="width:${c.width}px"`) : ""}>`)}</colgroup><thead><tr>${cols.map(c => html`<th scope="col" class="${c.num ? "is-num" : c.center ? "is-center" : ""}">${c.sortable === false ? c.label : html`<button type="button" class="p-sort" data-key="${c.key}">${c.label}${icon("sort", "p-icon-16")}</button>`}</th>`)}</tr></thead><tbody></tbody></table></div>${pagination ? raw('<div class="p-pagination"></div>') : ""}`;
     const tbody = $("tbody", root), pag = $(".p-pagination", root);
     const cmp = (a, b) => {
         const x = a[state.sort], y = b[state.sort];
@@ -519,8 +519,8 @@ function dataTable({columns, pageSize = 10, sizes = [10, 20, 50, 100], fetch: fe
     };
     const cell = (c, row, i) => {
         const v = c.key === "_no" ? (state.page - 1) * state.size + i + 1 : c.render ? c.render(row, i) : row[c.key];
-        const title = !c.render && c.key !== "_no" && v != null ? html` title="${v}"` : "";
-        return html`<td class="${[c.num && "is-num", c.center && "is-center", c.strong && "is-strong", c.wrap && "is-wrap"].filter(Boolean).join(" ")}"${title}>${v ?? "-"}</td>`;
+        const title = c.key !== "_no" && v != null && !(v instanceof RawHtml) && v !== "-" ? html` title="${v}"` : "";
+        return html`<td class="${[c.num && "is-num", c.center && "is-center", c.strong && "is-strong"].filter(Boolean).join(" ")}"${title}>${v ?? "-"}</td>`;
     };
     function draw() {
         $$(".p-sort", root).forEach(b => {

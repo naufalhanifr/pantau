@@ -32,12 +32,12 @@ function renderSkpd(content, params) {
         const rows = PnData.skpdRows(data);
         if (!table) {
             table = dataTable({pageSize: 10, sort: "tunggakan", columns: [
-                {key: "skpd", label: "SKPD", strong: true, width: 260},
-                {key: "daftar_satker", label: "Satker", width: 280},
+                {key: "skpd", label: "SKPD", strong: true, width: 200},
+                {key: "daftar_satker", label: "Satker"},
                 {key: "satker", label: "Jumlah Satker", num: true, width: 150, render: r => formatNumber(r.satker)},
                 {key: "peserta", label: "Jumlah Peserta", num: true, width: 160, render: r => formatNumber(r.peserta)},
                 {key: "tunggakan", label: "Total Tunggakan", num: true, width: 190, render: r => formatRupiah(r.tunggakan)},
-                {key: "_aksi", label: "Aksi", center: true, width: 80, sortable: false, render: () => rowActions([{label: "Lihat detail", icon: "eye"}]), mount: (td, r) => bindRowActions(td, [{label: "Lihat detail", onClick: () => pnDetail(table.bulan, r.skpd, "")}])},
+                {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false, render: () => rowActions([{label: "Lihat detail", icon: "eye"}]), mount: (td, r) => bindRowActions(td, [{label: "Lihat detail", onClick: () => pnDetail(table.bulan, r.skpd, "")}])},
             ]});
             holder.append(card({title: "Daftar SKPD", desc: "Tekan ikon Lihat untuk rincian per jenis peserta dan Satker.", right: pnSearchBox("Cari nama SKPD", q, v => { q = v; table.draw(); }), body: table}));
         }
@@ -56,7 +56,7 @@ function renderSatker(content, params) {
                 {key: "satker", label: "Satker", strong: true},
                 {key: "peserta", label: "Jumlah Peserta", num: true, width: 170, render: r => formatNumber(r.peserta)},
                 {key: "tunggakan", label: "Total Tunggakan", num: true, width: 200, render: r => formatRupiah(r.tunggakan)},
-                {key: "_aksi", label: "Aksi", center: true, width: 80, sortable: false, render: () => rowActions([{label: "Lihat detail", icon: "eye"}]), mount: (td, r) => bindRowActions(td, [{label: "Lihat detail", onClick: () => pnDetail(table.bulan, r.skpd, r.satker)}])},
+                {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false, render: () => rowActions([{label: "Lihat detail", icon: "eye"}]), mount: (td, r) => bindRowActions(td, [{label: "Lihat detail", onClick: () => pnDetail(table.bulan, r.skpd, r.satker)}])},
             ]});
             holder.append(card({title: "Daftar Satker", desc: "Tekan ikon Lihat untuk rincian per jenis peserta.", right: pnSearchBox("Cari nama Satker", q, v => { q = v; table.draw(); }), body: table}));
         }
@@ -111,11 +111,11 @@ async function renderKaryawanPn(content, params) {
     const f = {bulan: params.bulan || "", q: params.q || "", skpd: params.skpd || "", satker: params.satker || "", status: ""};
     const table = dataTable({pageSize: 10, sort: "", lazy: true, fetch: ({page, size, sort, dir}) => api("/api/ppu-pn/peserta", {method: "POST", body: {tahun: App.year, bulan: f.bulan, skpd: f.skpd, satker: f.satker, status: f.status, q: f.q, sort: sort || "", dir, page, size}}),
         columns: [
-            {key: "nama_peserta", label: "Nama Peserta", strong: true, width: 240},
-            {key: "status", label: "Status Peserta", width: 160},
-            jenis !== "skpd" && jenis !== "satker" && {key: "skpd", label: "SKPD", width: 240},
-            jenis !== "satker" && {key: "satker", label: "Satker", width: 240},
-            {key: "_aksi", label: "Aksi", center: true, width: 80, sortable: false, render: () => rowActions([{label: "Lihat detail", icon: "eye"}]), mount: (td, r) => bindRowActions(td, [{label: "Lihat detail", onClick: () => karyawanPnDetail(r)}])},
+            {key: "nama_peserta", label: "Nama Peserta", strong: true, width: 170},
+            {key: "status", label: "Status Peserta", width: 152},
+            jenis !== "skpd" && jenis !== "satker" && {key: "skpd", label: "SKPD", width: 200},
+            jenis !== "satker" && {key: "satker", label: "Satker"},
+            {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false, render: () => rowActions([{label: "Lihat detail", icon: "eye"}]), mount: (td, r) => bindRowActions(td, [{label: "Lihat detail", onClick: () => karyawanPnDetail(r)}])},
         ].filter(Boolean)});
     const reload = () => table.reload();
     const skpdField = jenis === "pegawai" || jenis === "superadmin" ? combobox({label: "SKPD", value: f.skpd, allLabel: "Semua SKPD", placeholder: "Semua SKPD", onChange: v => { f.skpd = v; f.satker = ""; satkerOptions(); reload(); }}) : null;

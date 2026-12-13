@@ -8,7 +8,7 @@ async function renderBadanUsaha(content, params) {
     let rows = [], from, to;
     const table = dataTable({pageSize: 10, sort: "kode_bu", dir: "asc", columns: [
         ...BU_COLUMNS,
-        {key: "_aksi", label: "Detail", center: true, width: 100, sortable: false, render: () => rowActions([{label: "Lihat detail", icon: "eye"}]),
+        {key: "_aksi", label: "Detail", center: true, width: 72, sortable: false, render: () => rowActions([{label: "Lihat detail", icon: "eye"}]),
             mount: (td, r) => bindRowActions(td, [{label: "Lihat detail", onClick: () => openBusinessDetail(r, rows, from, to)}])},
     ]});
     table.setLoading();

@@ -138,13 +138,13 @@ function renderBuRiwayat(content, jenis) {
     content.append(pageHead(`Riwayat Perubahan — ${B.label}`, `Log tiap upload ${B.label} ${App.year}, dengan BU yang masuk dan keluar dibanding data sebelumnya.`));
     const acts = r => [{label: "Lihat detail", icon: "eye", onClick: () => buRiwayatDetail(B, r)}];
     const table = dataTable({sort: "created_at", dir: "desc", emptyTitle: "Belum ada perubahan data", emptyDesc: `Upload ${B.label} ${App.year} akan tercatat di sini.`, columns: [
-        {key: "created_at", label: "Waktu (WIB)", width: 190, render: r => formatDateTime(r.created_at)},
-        {key: "action", label: "Jenis", width: 110, render: r => BU_AKSI[r.action] || "Upload"},
-        {key: "bulan", label: "Bulan", width: 200, render: r => html`<span class="p-truncate" title="${r.bulan || ""}">${r.bulan || "-"}</span>`},
+        {key: "created_at", label: "Waktu (WIB)", width: 168, render: r => formatDateTime(r.created_at)},
+        {key: "action", label: "Jenis", width: 100, render: r => BU_AKSI[r.action] || "Upload"},
+        {key: "bulan", label: "Bulan", width: 132, render: r => html`<span class="p-truncate" title="${r.bulan || ""}">${r.bulan || "-"}</span>`},
         {key: "source", label: "Nama File", render: r => html`<span class="p-truncate" title="${r.source || ""}">${r.source || "-"}</span>`},
-        {key: "rows_written", label: "Baris Disimpan", num: true, width: 140, render: r => formatNumber(r.rows_written)},
-        {key: "rows_deleted", label: "Baris Dihapus", num: true, width: 140, render: r => formatNumber(r.rows_deleted)},
-        {key: "_aksi", label: "Aksi", center: true, width: 72, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))},
+        {key: "rows_written", label: "Baris Disimpan", num: true, width: 152, render: r => formatNumber(r.rows_written)},
+        {key: "rows_deleted", label: "Baris Dihapus", num: true, width: 144, render: r => formatNumber(r.rows_deleted)},
+        {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))},
     ]});
     content.append(card({title: "Log Perubahan", desc: "Terbaru di atas. Waktu dalam WIB.", body: table}));
     api("/api/admin/history", {query: {jenis, tahun: App.year}}).then(r => table.setRows(r.rows), e => table.setError(e));

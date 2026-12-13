@@ -121,21 +121,21 @@ function renderBuList(level) {
             canH && {label: "Hapus", danger: true, onClick: () => buDelete(level, r, reload)},
         ];
         const cols = level === "l2" ? [
-            {key: "kode_bu", label: "Kode BU", width: 110},
+            {key: "kode_bu", label: "Kode BU", width: 104},
             {key: "nama_bu", label: "Nama BU", strong: true},
             {key: "bulan", label: "Bulan Tagih", width: 130},
             {key: "sisa_piutang", label: "Tunggakan", num: true, width: 160, render: r => formatRupiah(r.sisa_piutang)},
             {key: "status", label: "Status", width: 140, render: r => statusBadge(r.status, r.status === "Lunas" ? "success" : "warning")},
-            {key: "aktivitas", label: "Jumlah Aktivitas", num: true, width: 150, render: r => formatNumber(r.aktivitas)},
+            {key: "aktivitas", label: "Jumlah Aktivitas", num: true, width: 164, render: r => formatNumber(r.aktivitas)},
         ] : [
             {key: "kode_bu", label: "Kode BU", width: 112},
-            {key: "nama_bu", label: "Nama BU", strong: true, wrap: true},
+            {key: "nama_bu", label: "Nama BU", strong: true},
             {key: "sisa_piutang", label: "Sisa Piutang", num: true, width: 160, render: r => formatRupiah(r.sisa_piutang)},
             {key: "status_kepatuhan", label: "Status Kepatuhan", width: 171, render: r => r.status_kepatuhan ? statusBadge(r.status_kepatuhan, r.status_kepatuhan === "Lunas" ? "success" : "brand") : "-"},
-            {key: "kondisi_bu", label: "Kondisi Badan Usaha", width: 157, wrap: true, sortable: false, render: kondisiBadge},
+            {key: "kondisi_bu", label: "Kondisi Badan Usaha", width: 173, sortable: false, render: kondisiBadge},
         ];
         const table = dataTable({sort: "sisa_piutang", columns: [...cols,
-            {key: "_aksi", label: "Aksi", center: true, width: level === "l3" ? 64 : 72, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))}],
+            {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))}],
             emptyTitle: "Tidak ada BU yang cocok", emptyDesc: "Ubah rentang bulan, kata kunci, atau filter."});
         table.setLoading();
         content.append(head, card({title: `Daftar ${L.title}`, desc: "Pilih Lihat untuk riwayat aktivitas, Ubah BU atau Hapus BU untuk data BU.", toolbar: toolbar(filters), body: table}));
@@ -170,10 +170,12 @@ function buAktivitasModal(bu, from, to) {
     ], emptyTitle: "Belum ada aktivitas pada periode ini"});
     const body = document.createElement("div");
     body.className = "p-form";
-    const ringkas = "status_kepatuhan" in bu
-        ? [bu.kode_bu, bu.nama_bu, `Jml Bulan Menunggak ${formatNumber(bu.jml_bulan_menunggak)}`, `Sisa Piutang ${formatRupiah(bu.sisa_piutang)}`, `Tgl Terakhir Bayar ${formatDateShort(bu.tanggal_terakhir_bayar)}`, `Status Kepatuhan ${bu.status_kepatuhan || "-"}`, `Kondisi BU ${bu.kondisi_bu || "-"}`, `${formatNumber(bu.aktivitas)} aktivitas`]
-        : [bu.kode_bu, bu.nama_bu, periodLabel(from, to, App.year)];
-    body.innerHTML = html`<p class="p-page-desc">${ringkas.join(" · ")}</p>`;
+    const l3 = "status_kepatuhan" in bu;
+    const info = l3
+        ? [["Kode BU", bu.kode_bu], ["Nama BU", bu.nama_bu], ["Jml Bulan Menunggak", formatNumber(bu.jml_bulan_menunggak)], ["Sisa Piutang", formatRupiah(bu.sisa_piutang)],
+            ["Tgl Terakhir Bayar", formatDateShort(bu.tanggal_terakhir_bayar)], ["Status Kepatuhan", bu.status_kepatuhan || "-"], ["Kondisi BU", bu.kondisi_bu || "-"], ["Jumlah Aktivitas", formatNumber(bu.aktivitas)]]
+        : [["Kode BU", bu.kode_bu], ["Nama BU", bu.nama_bu], ["Bulan Tagih", bu.bulan || "-"], ["Sisa Piutang", formatRupiah(bu.sisa_piutang)], ["Status", bu.status || "-"], ["Jumlah Aktivitas", formatNumber(bu.aktivitas)]];
+    body.innerHTML = html`<dl class="p-dl-grid">${info.map(([k, v]) => html`<div><dt>${k}</dt><dd title="${v}">${v}</dd></div>`)}</dl>`;
     body.append(t);
     t.setLoading();
     openModal({title: "Riwayat Aktivitas", size: "lg", body});
