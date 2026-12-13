@@ -840,7 +840,7 @@ const App = {
         const content = $("#pContent");
         content.innerHTML = "";
         const r = this.routes[path];
-        document.title = `${r.title} | PANTAU${this.web === "admin" ? " Admin" : ""}`;
+        document.title = `${r.title} · PANTAU${this.web === "admin" ? " Admin" : ""}`;
         try { const c = r.render(content, params); this.cleanup = typeof c === "function" ? c : null; } catch (e) { console.error(e); content.append(errorState(e, () => this.route())); }
         window.scrollTo(0, 0);
     },
@@ -907,7 +907,7 @@ const App = {
         location.hash = ""; this.showLogin();
     },
     loginShell(inner) {
-        document.title = "Masuk | PANTAU" + (this.web === "admin" ? " Admin" : "");
+        document.title = "Masuk · PANTAU" + (this.web === "admin" ? " Admin" : "");
         document.body.innerHTML = html`<main class="p-login"><div class="p-login-card"><img src="/shared/brand/logo-full.svg" alt="Pantau" width="86" height="40">${inner}</div></main>`;
     },
     showLogin(notice) {
