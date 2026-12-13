@@ -49,5 +49,6 @@ with connect() as conn:
     assert conn.execute("SELECT 1 FROM pg_indexes WHERE indexname = 'idx_tagihan_bulan'").fetchone() is None
     # BU L3: kolom keterangan dihapus, status Selesai menjadi Lunas (nilai lain tetap).
     assert not conn.execute("SELECT 1 FROM information_schema.columns WHERE table_name = 'bu_l3' AND column_name = 'keterangan'").fetchone()
+    assert conn.execute("SELECT tanggal_terakhir_bayar, kondisi_bu FROM bu_l3 LIMIT 1").fetchone() == {"tanggal_terakhir_bayar": None, "kondisi_bu": None}
     assert [r["status_kepatuhan"] for r in conn.execute("SELECT status_kepatuhan FROM bu_l3 ORDER BY kode_bu")] == ["Lunas", "Dalam Pemantauan", None]
 print("ok")

@@ -4,10 +4,14 @@ Sumber: file "L2 Baru" / "L3 Baru" atau template aplikasi. Header dicari di 10 b
 (tanpa beda huruf/spasi); kolom lain (rincian bulan, _Rekap, pengawasan, petugas) diabaikan.
 """
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
-from openpyxl import load_workbook
+from io import BytesIO
+
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
 
 from ..config import MONTHS
 from ..db import log_change
@@ -21,16 +25,20 @@ L2_COLUMNS = {
 }
 L3_COLUMNS = {
     "kode_bu": "Kode Entitas", "nama_bu": "Badan Usaha", "jml_bulan_menunggak": "Jumlah Bulan Menunggak",
-    "nilai_piutang": "Nilai Piutang TMT 31 Desember", "piutang_terbayar": "Nominal Piutang Terbayarkan", "sisa_piutang": "Sisa Piutang",
-    "status_kepatuhan": "Status Kepatuhan",
+    "nilai_piutang": "Nilai Piutang TMT 31 Desember", "piutang_terbayar": "Nominal Piutang Terbayarkan",
+    "tanggal_terakhir_bayar": "Tanggal Terakhir Bayar", "sisa_piutang": "Sisa Piutang",
 }
+# Status Kepatuhan dan Kondisi Badan Usaha: dua kolom centang per grup di baris header kedua, "Dalam Pemantauan (√)" dst.
+# Centang = sel tidak kosong. (judul kolom, nilai disimpan)
+L3_STATUS_TICKS = (("Dalam Pemantauan", "Dalam Pemantauan"), ("Selesai", "Lunas"))
+L3_KONDISI_TICKS = (("Ditemukan", "Ditemukan"), ("Tidak Ditemukan", "Tidak Ditemukan"))
 # Judul kolom ini berakhiran tahun ("... 31 Desember 2025"), jadi dicocokkan dari awalannya.
 PREFIX_COLUMNS = {"nilai_piutang"}
 L2_AMOUNTS = ("jml_bulan_menunggak", "total_piutang", "jumlah_bayar", "sisa_piutang")
 L3_AMOUNTS = ("jml_bulan_menunggak", "nilai_piutang", "piutang_terbayar", "sisa_piutang")
 STATUS_L2 = ("Lunas", "Belum Bayar")
-STATUS_L3 = ("Dalam Pemantauan", "Lunas")
-STATUS_L3_UPLOAD = (*STATUS_L3, "Selesai")   # "Selesai" = nama lama, disimpan sebagai Lunas
+STATUS_L3 = ("Dalam Pemantauan", "Lunas")   # "Selesai" hanya di Excel; di sistem Lunas
+KONDISI_L3 = ("Ditemukan", "Tidak Ditemukan")
 
 
 def _key(value: Any) -> str:
@@ -57,20 +65,50 @@ def _header(rows: list[tuple], columns: dict[str, str]) -> tuple[int, dict[str, 
 
 
 def _date(value: Any) -> date | None:
-    """Tanggal Bayar: tanggal Excel, dd/mm/yyyy, atau ISO; kosong/"-" = None. ValueError bila tidak terbaca."""
+    """Tanggal bayar: tanggal Excel, nomor seri Excel, dd/mm/yyyy, ISO, atau "17 Januari 2026"; kosong/"-" = None.
+    ValueError bila tidak terbaca."""
     if isinstance(value, datetime):
         return value.date()
     if isinstance(value, date):
         return value
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if 1 <= value < 2958466:   # nomor seri Excel (sampai 31-12-9999)
+            return date(1899, 12, 30) + timedelta(days=int(value))
+        raise ValueError(str(value))
     text = str(value or "").strip()
     if text in ("", "-"):
         return None
+    named = re.fullmatch(r"(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})", text)
+    if named and named.group(2).lower() in [m.lower() for m in MONTHS]:
+        return date(int(named.group(3)), [m.lower() for m in MONTHS].index(named.group(2).lower()) + 1, int(named.group(1)))
     for parse in (lambda t: datetime.strptime(t, "%d/%m/%Y").date(), date.fromisoformat):
         try:
             return parse(text)
         except ValueError:
             pass
     raise ValueError(text)
+
+
+def _dash(value: Any) -> Any:
+    """"Rp-", "Rp -" dan "-" di kolom nominal berarti 0 (format akuntansi)."""
+    return 0 if isinstance(value, str) and value.replace("Rp", "").replace(" ", "").strip() == "-" else value
+
+
+def _ticks(rows: list[tuple], start: int, groups: tuple[tuple[tuple[str, str], ...], ...]) -> tuple[int, dict[str, int]]:
+    """Kolom centang di baris header (start) atau baris di bawahnya: (indeks baris terakhir yang dipakai, "tick<g>_<i>" -> kolom)."""
+    found, last = {}, start
+    for offset in (0, 1):
+        for index, cell in enumerate(rows[start + offset] if start + offset < len(rows) else ()):
+            label = re.sub(r"\s*\(.*?\)", "", _key(cell)).strip()
+            for g, group in enumerate(groups):
+                for i, (title, _) in enumerate(group):
+                    if label == title.lower() and f"tick{g}_{i}" not in found:
+                        found[f"tick{g}_{i}"] = index
+                        last = max(last, start + offset)
+    missing = [f"{title} (√)" if g == 0 else title for g, group in enumerate(groups) for i, (title, _) in enumerate(group) if f"tick{g}_{i}" not in found]
+    if missing:
+        raise ExcelError(f"Kolom tidak ditemukan: {', '.join(missing)}. Pakai template BU L3 terbaru.")
+    return last, found
 
 
 def _periode(value: Any, tahun: int) -> tuple[int, str] | None:
@@ -112,6 +150,9 @@ def read_workbook(content: Any, level: str, tahun: int) -> tuple[list[dict[str, 
                 continue
             found = True
             start, index = header
+            if level == "l3":   # header dua baris: kolom centang Status Kepatuhan dan Kondisi Badan Usaha
+                start, ticks = _ticks(rows, start, (L3_STATUS_TICKS, L3_KONDISI_TICKS))
+                index = {**index, **ticks}
             for position, values in enumerate(rows[start + 1:], start=start + 2):
                 values = (*values, *[None] * (max(index.values()) + 1 - len(values)))
                 cell = {field: values[i] for field, i in index.items()}
@@ -119,6 +160,8 @@ def read_workbook(content: Any, level: str, tahun: int) -> tuple[list[dict[str, 
                 if not kode or kode == "CONTOH":   # baris kosong / baris contoh template
                     continue
                 where = f"Sheet {sheet.title} baris {position} (Kode {kode[:20]})"
+                for field in (L2_AMOUNTS if level == "l2" else L3_AMOUNTS):
+                    cell[field] = _dash(cell[field])
                 errors = [amount_error(cell[field], columns[field]) for field in (L2_AMOUNTS if level == "l2" else L3_AMOUNTS)]
                 if not (kode.isdigit() and len(kode) == 8):
                     errors.append(f"Kode Entitas harus 8 digit angka ({kode[:40]}).")
@@ -156,11 +199,18 @@ def read_workbook(content: Any, level: str, tahun: int) -> tuple[list[dict[str, 
                         warnings.append(f"{where}: Status di file {status}, dihitung {row['status']}.")
                     unique = (row["tahun"], row["bulan"], kode)
                 else:
+                    for g, (label, group, field) in enumerate((("Status Kepatuhan", L3_STATUS_TICKS, "status_kepatuhan"),
+                                                               ("Kondisi Badan Usaha", L3_KONDISI_TICKS, "kondisi_bu"))):
+                        ticked = [value for i, (_, value) in enumerate(group) if str(cell[f"tick{g}_{i}"] or "").strip()]
+                        if len(ticked) > 1:
+                            errors.append(f"{label}: hanya boleh satu centang ({' dan '.join(title for title, _ in group)} sama-sama dicentang).")
+                        row[field] = ticked[0] if len(ticked) == 1 else None
                     try:
-                        status = _choice(cell["status_kepatuhan"], STATUS_L3_UPLOAD)
-                        row["status_kepatuhan"] = "Lunas" if status == "Selesai" else status
+                        row["tanggal_terakhir_bayar"] = _date(cell["tanggal_terakhir_bayar"])
+                        if row["tanggal_terakhir_bayar"] and not 2000 <= row["tanggal_terakhir_bayar"].year <= 2100:
+                            errors.append(f"Tanggal Terakhir Bayar harus di antara tahun 2000 dan 2100 ({row['tanggal_terakhir_bayar']}).")
                     except ValueError:
-                        errors.append(f"Status Kepatuhan harus Dalam Pemantauan atau Lunas ({str(cell['status_kepatuhan'])[:40]}).")
+                        errors.append(f"Tanggal Terakhir Bayar harus tanggal atau teks seperti 17 Januari 2026 ({str(cell['tanggal_terakhir_bayar'])[:40]}).")
                     unique = kode
                 if unique in seen:
                     errors.append("Kode Entitas duplikat" + (f" di bulan {row['bulan']}." if level == "l2" else "."))
@@ -185,9 +235,40 @@ def build_template(level: str, bulan: str, tahun: int) -> bytes:
         headers = list(L2_COLUMNS.values())
         example = ["CONTOH", "PT CONTOH", bulan, 3, 3000000, 1000000, 2000000, None, "Belum Bayar"]
     else:
-        headers = [f"{label} {tahun - 1}" if field in PREFIX_COLUMNS else label for field, label in L3_COLUMNS.items()]
-        example = ["CONTOH", "PT CONTOH", 12, 12000000, 2000000, 10000000, "Dalam Pemantauan"]
-    return template_workbook(bulan or str(tahun), headers, example, text_columns=(0,))
+        return _template_l3(tahun)
+    return template_workbook(bulan, headers, example, text_columns=(0,))
+
+
+def _template_l3(tahun: int) -> bytes:
+    """Format file L3 pemilik: header dua baris (kolom biasa digabung dua baris; Status Kepatuhan dan Kondisi Badan Usaha
+    masing-masing dua kolom centang), baris CONTOH di baris 3."""
+    singles = [f"{label} {tahun - 1}" if field in PREFIX_COLUMNS else label for field, label in L3_COLUMNS.items()]
+    sub = [f"{title} (√)" for title, _ in L3_STATUS_TICKS] + [title for title, _ in L3_KONDISI_TICKS]
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = str(tahun)
+    sheet.append(singles + ["Status Kepatuhan", None, "Kondisi Badan Usaha", None])
+    sheet.append([None] * len(singles) + sub)
+    sheet.append(["CONTOH", "PT CONTOH", 12, 12000000, 2000000, None, 10000000])
+    last = len(singles)
+    for column in range(1, last + 1):
+        sheet.merge_cells(start_row=1, start_column=column, end_row=2, end_column=column)
+    sheet.merge_cells(start_row=1, start_column=last + 1, end_row=1, end_column=last + 2)
+    sheet.merge_cells(start_row=1, start_column=last + 3, end_row=1, end_column=last + 4)
+    for row in (1, 2):
+        for column in range(1, last + 5):
+            cell = sheet.cell(row=row, column=column)
+            cell.font, cell.fill = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor="059669")
+            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    for column in range(1, last + 5):
+        sheet.cell(row=3, column=column).font = Font(italic=True, color="808080")
+        sheet.column_dimensions[get_column_letter(column)].width = 24 if column <= last else 20
+    for row in range(3, 2003):   # kode berformat teks agar nol di depan tidak hilang
+        sheet.cell(row=row, column=1).number_format = "@"
+    sheet.freeze_panes = "A3"
+    buffer = BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()
 
 
 # Kategori BU di tahun itu, dihitung saat tampil: "L2" bila ada di daftar L2 (bulan mana pun), "L3" bila di daftar L3.
@@ -277,9 +358,9 @@ def import_l3(conn: Any, rows: list[dict[str, Any]], source: str, tahun: int, bu
     old = conn.execute("DELETE FROM bu_l3 WHERE tahun = %s RETURNING kode_bu, nama_bu", (tahun,)).fetchall()
     with conn.cursor() as cur:
         cur.executemany(
-            "INSERT INTO bu_l3 (tahun, kode_bu, nama_bu, jml_bulan_menunggak, nilai_piutang, piutang_terbayar, sisa_piutang, status_kepatuhan) "
+            "INSERT INTO bu_l3 (tahun, kode_bu, nama_bu, jml_bulan_menunggak, nilai_piutang, piutang_terbayar, sisa_piutang, status_kepatuhan, tanggal_terakhir_bayar, kondisi_bu) "
             "VALUES (%(tahun)s, %(kode_bu)s, %(nama_bu)s, %(jml_bulan_menunggak)s, %(nilai_piutang)s, %(piutang_terbayar)s, %(sisa_piutang)s, "
-            "%(status_kepatuhan)s)",
+            "%(status_kepatuhan)s, %(tanggal_terakhir_bayar)s, %(kondisi_bu)s)",
             [{**row, "tahun": tahun} for row in rows],
         )
     before = {r["kode_bu"]: r["nama_bu"] for r in old}

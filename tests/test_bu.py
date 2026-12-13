@@ -4,7 +4,7 @@ from tests import pg  # noqa: F401  (database uji, sebelum backend)
 
 import os
 import tempfile
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
 
@@ -20,8 +20,26 @@ from backend.main import app
 
 L2_HEADER = ["Kode Entitas", "Nama BU", "Periode Awal Menunggak", "Jml Bulan Menunggak", "Total Piutang", "Jumlah Bayar", "Sisa Piutang",
              "Tanggal Bayar", "Status", "Januari", "_Rekap"]
-L3_HEADER = ["Kode Entitas", "Badan Usaha", "Jumlah Bulan Menunggak", "Nilai Piutang TMT 31 Desember 2025", "Nominal Piutang Terbayarkan",
-             "Sisa Piutang", "Status Kepatuhan", "Keterangan", "Petugas"]
+# Format L3 pemilik: header dua baris; Status Kepatuhan dan Kondisi Badan Usaha masing-masing dua kolom centang.
+L3_HEAD1 = ["Kode Entitas", "Badan Usaha", "Jumlah Bulan Menunggak", "Nilai Piutang TMT 31 Desember 2025", "Nominal Piutang Terbayarkan",
+            "Tanggal Terakhir Bayar", "Sisa Piutang", "Status Kepatuhan", None, "Kondisi Badan Usaha", None, "Petugas"]
+L3_HEAD2 = [None] * 7 + ["Dalam Pemantauan (√)", "Selesai (√)", "Ditemukan ", "Tidak Ditemukan"]
+
+
+def xlsx3(rows, head1=L3_HEAD1, head2=L3_HEAD2, name="L3 Baru.xlsx"):
+    """File L3: judul, header dua baris, baris data [kode, nama, bln, nilai, bayar, tgl, sisa, DP, Selesai, Ditemukan, Tidak]; plus Sheet1 tanpa header."""
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Desember 2026"
+    sheet.append(head1)
+    sheet.append(head2)
+    for row in rows:
+        sheet.append(row)
+    workbook.create_sheet("Sheet1").append(["catatan lain", 1, 2])
+    buffer = BytesIO()
+    workbook.save(buffer)
+    buffer.seek(0)
+    return {"file": (name, buffer, "application/octet-stream")}
 
 
 def xlsx(header, rows, title_rows=2, name="L2 Baru.xlsx"):
@@ -115,26 +133,46 @@ with TestClient(app) as client:
     assert beda["peringatan"][0].startswith("Sheet Sheet baris 4 (Kode 00000007): ")   # "Sheet <nama sheet>": nama sheet bukan bulan
     assert "Sheet Sheet baris 4 (Kode 00000007): " in odd.json()["detail"]
 
-    # Upload L3: kolom Nilai Piutang dicocokkan dari awalannya; bulan wajib dan dicatat; juga_l2 = BU yang juga di L2.
-    l3_rows = [["00000001", "PT SATU", 12, 20000, 5000, 15000, "Dalam Pemantauan", "Cicilan", "Budi"],
-               ["00000006", "PT ENAM", 13, 8000, 8000, 0, "selesai", "", None]]
+    # Upload L3 (format centang): bulan wajib dan dicatat; juga_l2 = BU yang juga di L2; Sheet1 tanpa header dilewati.
+    # Kolom: kode, nama, bulan menunggak, nilai, terbayar, tanggal terakhir bayar, sisa, [Dalam Pemantauan, Selesai, Ditemukan, Tidak Ditemukan].
+    l3_rows = [["00000001", "PT SATU", 12, 20000, 5000, "17 Januari 2026", 15000, "√", None, "✓", None, "Budi"],
+               ["00000006", "PT ENAM", 13, 8000, 8000, datetime(2026, 3, 2), "Rp-", None, "v", None, "x", None],
+               ["00000007", "PT TUJUH", 1, " Rp -  ", "-", None, "-", None, None, None, None, None]]
     l3 = lambda rows, **params: client.post("/api/admin/bu-l3/upload", headers=root, params={"tahun": 2026, "bulan": "Maret", **params},
-                                            files=xlsx(L3_HEADER, rows, title_rows=0, name="L3 Baru.xlsx"))
-    assert client.post("/api/admin/bu-l3/upload", headers=root, params={"tahun": 2026}, files=xlsx(L3_HEADER, l3_rows)).status_code == 422
-    assert "Dalam Pemantauan atau Lunas" in l3([["00000001", "PT SATU", 1, 1, 0, 1, "Ditunda", "", None]]).json()["detail"]
-    over = l3([["00000001", "PT SATU", 1, 100, 200, 0, "Selesai", "", None]])
+                                            files=xlsx3(rows))
+    assert client.post("/api/admin/bu-l3/upload", headers=root, params={"tahun": 2026}, files=xlsx3(l3_rows)).status_code == 422
+    def row3(**kw):
+        base = dict(kode="00000001", nama="PT SATU", bln=1, nilai=100, bayar=30, tgl=None, sisa=70, dp=None, sel=None, dit=None, tdk=None, petugas=None)
+        return list({**base, **kw}.values())
+    both = l3([row3(dp="x", sel="x")])
+    assert both.status_code == 422 and "Sheet Desember 2026 baris 3 (Kode 00000001): Status Kepatuhan: hanya boleh satu centang" in both.json()["detail"], both.text
+    both = l3([row3(dit="x", tdk="x")])
+    assert both.status_code == 422 and "Kondisi Badan Usaha: hanya boleh satu centang" in both.json()["detail"], both.text
+    over = l3([row3(bayar=200)])
     assert over.status_code == 422 and "Nominal Piutang Terbayarkan tidak boleh melebihi" in over.json()["detail"], over.text
-    beda = l3([["00000001", "PT SATU", 1, 100, 30, 0, "Selesai", "", None], ["00000002", "  ", 1, 1, 0, 1, "Selesai", "", None]])
+    beda = l3([row3(), row3(kode="00000002", nama="  ")])
     assert beda.status_code == 422 and "Badan Usaha wajib diisi" in beda.json()["detail"], beda.text
-    beda = l3([["00000001", "PT SATU", 1000, 100, 30, 0, "Selesai", "", None]])
+    beda = l3([row3(bln=1000)])
     assert beda.status_code == 422 and "Jumlah Bulan Menunggak maksimal 999" in beda.json()["detail"], beda.text
-    beda = l3([["00000001", "PT SATU", 1, 100, 30, 0, "Selesai", "", None]]).json()
+    beda = l3([row3(sisa=0)]).json()
     assert beda["total_tunggakan"] == 70 and beda["peringatan"][0].endswith("Sisa Piutang di file 0, dihitung 70."), beda
+    # Tanggal Terakhir Bayar: sel tanggal, nomor seri Excel, teks "d Bulan yyyy", dd/mm/yyyy, kosong/"-"; di luar 2000-2100 atau tak terbaca = galat.
+    for good in (datetime(2026, 1, 5), 46027, "5 januari 2026", " 05/01/2026 ", "2026-01-05"):
+        assert l3([row3(tgl=good)]).status_code == 200, good
+    for bad in (46027 - 40000, "5 Januarie 2026", "31 Februari 2026", "kemarin", datetime(1900, 1, 1), "1 Januari 2101"):
+        assert "Tanggal Terakhir Bayar" in l3([row3(tgl=bad)]).json()["detail"], bad
+    assert l3([row3(tgl="-")]).status_code == 200 and l3([row3(tgl=None)]).status_code == 200
+    # File format lama (Status Kepatuhan berisi teks, tanpa kolom centang) tidak didukung lagi.
+    old = client.post("/api/admin/bu-l3/upload", headers=root, params={"tahun": 2026, "bulan": "Maret"}, files=xlsx(
+        ["Kode Entitas", "Badan Usaha", "Jumlah Bulan Menunggak", "Nilai Piutang TMT 31 Desember 2025", "Nominal Piutang Terbayarkan",
+         "Tanggal Terakhir Bayar", "Sisa Piutang", "Status Kepatuhan"], [["00000001", "PT SATU", 1, 100, 0, None, 100, "Selesai"]], title_rows=0))
+    assert old.status_code == 422 and "Kolom tidak ditemukan" in old.json()["detail"] and "Dalam Pemantauan" in old.json()["detail"], old.text
     preview = l3(l3_rows).json()
-    assert preview["juga_l2"] == [{"kode_bu": "00000001", "nama_bu": "PT SATU"}] and len(preview["masuk"]) == 2
-    assert l3(l3_rows, simpan=True).json()["written"] == 2
+    assert preview["rows"] == 3 and preview["total_tunggakan"] == 15000 and preview["peringatan"] == [] and len(preview["masuk"]) == 3, preview
+    assert preview["juga_l2"] == [{"kode_bu": "00000001", "nama_bu": "PT SATU"}]
+    assert l3(l3_rows, simpan=True).json()["written"] == 3
     assert client.get("/api/admin/history?jenis=bu_l3&tahun=2026", headers=root).json()["rows"][0]["bulan"] == "Maret"
-    assert client.get("/api/admin/summary?tahun=2026", headers=root).json()["bu_l3"] == {"rows": 2, "total": 15000, "bulan": "Maret"}
+    assert client.get("/api/admin/summary?tahun=2026", headers=root).json()["bu_l3"] == {"rows": 3, "total": 15000, "bulan": "Maret"}
 
     # Hapus Data Bulan L2 (tahun 2027 agar data 2026 di tes lain tetap): hak Hapus BU L2, tahun wajib, bulan kosong 404,
     # backup dulu, tercatat di Riwayat dan audit, bulan lain tetap.
@@ -159,6 +197,12 @@ with TestClient(app) as client:
         assert response.status_code == 200 and 'filename="Template BU L3 2026.xlsx"' in response.headers["content-disposition"], query
         book = load_workbook(BytesIO(response.content))
         assert len(book.worksheets) == 1 and "Keterangan" not in [c.value for c in book.active[1]]
+        sheet = book.active   # format pemilik: header dua baris bergabung, satu baris CONTOH
+        assert sorted(str(r) for r in sheet.merged_cells.ranges) == sorted(["A1:A2", "B1:B2", "C1:C2", "D1:D2", "E1:E2", "F1:F2", "G1:G2", "H1:I1", "J1:K1"])
+        assert [c.value for c in sheet[1]] == ["Kode Entitas", "Badan Usaha", "Jumlah Bulan Menunggak", "Nilai Piutang TMT 31 Desember 2025",
+                                              "Nominal Piutang Terbayarkan", "Tanggal Terakhir Bayar", "Sisa Piutang", "Status Kepatuhan", None, "Kondisi Badan Usaha", None]
+        assert [c.value for c in sheet[2]][7:] == ["Dalam Pemantauan (√)", "Selesai (√)", "Ditemukan", "Tidak Ditemukan"]
+        assert [c.value for c in sheet[3]][:3] == ["CONTOH", "PT CONTOH", 12]
     assert client.get("/api/admin/template?jenis=bu_l2&tahun=2026", headers=root).status_code == 422
     for jenis, header, query in (("bu_l2", "Status", "&bulan=Maret"), ("bu_l3", "Nilai Piutang TMT 31 Desember 2025", "")):
         content = client.get(f"/api/admin/template?jenis={jenis}&tahun=2026{query}", headers=root).content
@@ -179,8 +223,11 @@ with TestClient(app) as client:
     assert [r["kode_bu"] for r in client.get("/api/bu/l2?tahun=2025", headers=lihat).json()["rows"]] == ["00000003"]
     assert client.get("/api/bu/l3?tahun=2026", headers=lihat).status_code == 403
     l3_list = client.get("/api/bu/l3?tahun=2026", headers=petugas).json()["rows"]
-    assert [(r["kode_bu"], r["status_kepatuhan"], r["kategori"]) for r in l3_list] == [("00000001", "Dalam Pemantauan", ["L2", "L3"]), ("00000006", "Lunas", ["L3"])]   # "selesai" di file lama disimpan sebagai Lunas
-    assert all("keterangan" not in r for r in l3_list)   # kolom Keterangan di file (L3_HEADER) diabaikan dan sudah tidak ada
+    # Centang Selesai disimpan Lunas; tanpa centang = null; "Rp-"/"-" = 0.
+    assert [(r["kode_bu"], r["status_kepatuhan"], r["tanggal_terakhir_bayar"], r["kondisi_bu"], r["kategori"], r["piutang_terbayar"]) for r in l3_list] == [
+        ("00000001", "Dalam Pemantauan", "2026-01-17", "Ditemukan", ["L2", "L3"], 5000), ("00000006", "Lunas", "2026-03-02", "Tidak Ditemukan", ["L3"], 8000),
+        ("00000007", None, None, None, ["L3"], 0)], l3_list
+    assert all("keterangan" not in r for r in l3_list)
 
     # Ubah BU L2: Sisa dan Status dihitung server; Hapus BU hanya mengeluarkan dari daftar. Butuh hak Ubah/Hapus BU L2.
     row = next(r for r in page["rows"] if r["kode_bu"] == "00000005")
@@ -195,6 +242,15 @@ with TestClient(app) as client:
     l3_id = l3_list[0]["id"]
     assert client.put(f"/api/bu/l3/{l3_id}", headers=root, json={"nama_bu": "PT SATU", "jml_bulan_menunggak": 1, "nilai_piutang": 1,
                                                                  "piutang_terbayar": 0, "status_kepatuhan": "Selesai"}).status_code == 422   # PUT: nama lama ditolak
+    put3 = lambda **extra: client.put(f"/api/bu/l3/{l3_id}", headers=root, json={"nama_bu": "PT SATU", "jml_bulan_menunggak": 1, "nilai_piutang": 1,
+                                                                                 "piutang_terbayar": 0, **extra})
+    for wrong in ({"kondisi_bu": "Hilang"}, {"kondisi_bu": ""}, {"tanggal_terakhir_bayar": "1900-01-01"}, {"tanggal_terakhir_bayar": "9999-12-31"},
+                  {"tanggal_terakhir_bayar": "kemarin"}):
+        assert put3(**wrong).status_code == 422, wrong
+    ok = put3(kondisi_bu="Tidak Ditemukan", tanggal_terakhir_bayar="2026-02-03").json()["row"]
+    assert (ok["kondisi_bu"], ok["tanggal_terakhir_bayar"]) == ("Tidak Ditemukan", "2026-02-03")
+    cleared = put3(kondisi_bu=None, tanggal_terakhir_bayar=None).json()["row"]   # FE selalu kirim keduanya, null bila kosong
+    assert (cleared["kondisi_bu"], cleared["tanggal_terakhir_bayar"]) == (None, None)
     assert client.put(f"/api/bu/l3/{l3_id}", headers=root, json={"nama_bu": "PT SATU", "jml_bulan_menunggak": 10 ** 15, "nilai_piutang": 1,
                                                                  "piutang_terbayar": 0}).status_code == 422
     edited = client.put(f"/api/bu/l3/{l3_id}", headers=root, json={"nama_bu": "PT SATU", "jml_bulan_menunggak": 12, "nilai_piutang": 20000,
@@ -262,7 +318,7 @@ with TestClient(app) as client:
     assert {k: mon["l2"][k] for k in ("jumlah_bu", "total_tunggakan", "total_aktivitas")} == {"jumlah_bu": 3, "total_tunggakan": 100, "total_aktivitas": 4}, mon["l2"]
     assert mon["l2"]["trend"] == [{"bulan": "Januari", "jumlah_bu": 2, "tunggakan": 0}, {"bulan": "Desember", "jumlah_bu": 1, "tunggakan": 100}]
     assert [t["kode_bu"] for t in mon["l2"]["top"]][0] == "00000004"
-    assert (mon["l3"]["jumlah_bu"], mon["l3"]["total_tunggakan"]) == (2, 12000) and mon["l3"]["top"][0]["kode_bu"] == "00000001"
+    assert (mon["l3"]["jumlah_bu"], mon["l3"]["total_tunggakan"]) == (3, 12000) and mon["l3"]["top"][0]["kode_bu"] == "00000001"
     assert mon["l3"]["top"][0]["aktivitas_terakhir"] == {"jenis": "kantor", "tanggal": "2026-03-20"} and mon["l3"]["top"][1]["aktivitas_terakhir"]
     assert {k: mon["skk"][k] for k in ("jumlah_bu", "kehadiran", "total_tunggakan")} == {"jumlah_bu": 1, "kehadiran": 1, "total_tunggakan": 12000}
     assert mon["lapse"]["jumlah_bu"] == 1 and "kehadiran" not in mon["lapse"]
