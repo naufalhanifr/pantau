@@ -23,31 +23,47 @@ function renderBuUpload(content, jenis) {
     const pick = bulan => { pending = bulan; picker.click(); };
     content.append(picker, pageHead(`Upload Excel — ${B.label}`, B.desc, [button("Unduh template", {kind: "secondary", onClick: () => l2 ? templateModal(jenis, B.label) : downloadL3Template(B.label)})]));
 
-    // L2: tabel 12 bulan (Upload/Ganti). L3: pilih bulan pencatatan lalu file.
-    let months = null, bulanSel = null;
-    if (l2) {
-        months = dataTable({pagination: false, pageSize: 12, sizes: [12], columns: [
-            {key: "bulan", label: "Bulan", strong: true, sortable: false, render: r => `${r.bulan} ${App.year}`},
-            {key: "n", label: "Jumlah BU", num: true, width: 160, sortable: false, render: r => r.n ? formatNumber(r.n) : "-"},
-            {key: "_aksi", label: "Aksi", center: true, width: 88, sortable: false,
-                render: r => rowActions(monthActions(r)),
-                mount: (td, r) => bindRowActions(td, monthActions(r))},
-        ]});
-        content.append(card({title: "Upload per Bulan", desc: "Satu daftar per bulan. Pilih Ganti untuk menimpa. File boleh berisi beberapa bulan sekaligus.", body: months}));
-    } else {
-        const now = new Date();
-        bulanSel = selectField({label: "Bulan", options: MONTHS, value: Number(App.year) === now.getFullYear() ? MONTHS[now.getMonth()] : MONTHS[11]});
-        const sec = document.createElement("div"); sec.className = "a-section";
-        const row = document.createElement("div"); row.className = "a-row"; row.style.alignItems = "flex-end";
-        const info = document.createElement("p"); info.className = "p-hint"; info.dataset.l3info = "";
-        row.append(bulanSel, button("Pilih file", {iconName: "upload", onClick: () => pick($("select", bulanSel).value)}));
-        sec.append(row, info);
-        content.append(card({title: `Upload Daftar L3 ${App.year}`, desc: "Pilih bulan pencatatan, lalu pilih file. Isi file mengganti daftar L3 tahun ini.", body: sec}));
-    }
+    // L2: tabel 12 bulan. L3: tabel satu baris (daftar L3 tahun ini). Aksi per baris lewat menu ⋮.
+    const aksiCol = acts => ({key: "_aksi", label: "Aksi", center: true, width: 88, sortable: false,
+        render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))});
+    const jumlahCol = {key: "n", label: "Jumlah BU", num: true, width: 160, sortable: false, render: r => r.n ? formatNumber(r.n) : "-"};
+    const table = dataTable({pagination: false, pageSize: 12, sizes: [12], columns: l2 ? [
+        {key: "bulan", label: "Bulan", strong: true, sortable: false, render: r => `${r.bulan} ${App.year}`}, jumlahCol, aksiCol(monthActions)
+    ] : [
+        {key: "bulan", label: "Bulan", strong: true, sortable: false, render: r => r.bulan ? `${r.bulan} ${App.year}` : "-"}, jumlahCol, aksiCol(l3Actions)
+    ]});
+    content.append(l2
+        ? card({title: "Upload per Bulan", desc: "Satu daftar per bulan. Pilih Ganti untuk menimpa. File boleh berisi beberapa bulan sekaligus.", body: table})
+        : card({title: `Daftar L3 ${App.year}`, desc: "Satu daftar per tahun. Pilih Ganti untuk menimpa seluruh daftar.", body: table}));
     // Aksi per bulan: Upload/Ganti; Hapus hanya bila bulan berisi data dan akun punya hak Hapus BU L2.
     function monthActions(r) {
         return [{label: `${r.n ? "Ganti" : "Upload"} BU L2 ${r.bulan}`, icon: r.n ? "refresh" : "upload", onClick: () => pick(r.bulan)},
             r.n && Session.can("bu_l2", "hapus") && {label: `Hapus BU L2 ${r.bulan}`, icon: "trash", danger: true, onClick: () => hapusBulan(r)}];
+    }
+    // L3: satu daftar per tahun. Upload/Ganti memilih Bulan pencatatan dulu, lalu file.
+    function l3Actions(r) {
+        return [{label: `${r.n ? "Ganti" : "Upload"} BU L3`, icon: r.n ? "refresh" : "upload", onClick: () => pilihBulanL3(r)},
+            r.n && Session.can("bu_l3", "hapus") && {label: `Hapus Daftar L3 ${App.year}`, icon: "trash", danger: true, onClick: () => hapusDaftarL3(r)}];
+    }
+    function pilihBulanL3(r) {
+        const now = new Date();
+        const bulan = selectField({label: "Bulan Pencatatan", options: MONTHS, value: Number(App.year) === now.getFullYear() ? MONTHS[now.getMonth()] : MONTHS[11]});
+        const body = document.createElement("div"); body.className = "p-form";
+        body.append(bulan, Object.assign(document.createElement("p"), {className: "p-hint", textContent: r.n ? `Isi file mengganti seluruh daftar L3 ${App.year}.` : `Daftar L3 ${App.year} belum ada; isi file menjadi daftarnya.`}));
+        openModal({title: `${r.n ? "Ganti" : "Upload"} BU L3 ${App.year}`, size: "sm", body, footer: [
+            {label: "Batal", kind: "secondary"},
+            {label: "Pilih File", onClick: () => { pick($("select", bulan).value); }},
+        ]});
+    }
+    async function hapusDaftarL3(r) {
+        const ok = await confirmDialog({title: `Hapus Daftar L3 ${App.year}?`, tone: "danger", confirmText: "Hapus",
+            message: `${formatNumber(r.n)} BU L3 tahun ${App.year} akan dihapus.\nRiwayat aktivitas BU tetap tersimpan. Database dibackup otomatis sebelum dihapus; data bisa dipulihkan dari backup lewat admin server.`});
+        if (!ok) return;
+        try {
+            const s = await api("/api/bu/l3/tahun", {method: "DELETE", query: {tahun: App.year}});
+            toast(`Daftar L3 ${App.year} dihapus: ${formatNumber(s?.deleted ?? r.n)} baris.`);
+            loadCounts();
+        } catch (e) { toast(`Gagal menghapus: ${uploadError(e)}`, "error"); }
     }
     async function hapusBulan(r) {
         const ok = await confirmDialog({title: `Hapus semua BU L2 ${r.bulan} ${App.year}?`, tone: "danger", confirmText: "Hapus",
@@ -59,15 +75,14 @@ function renderBuUpload(content, jenis) {
             loadCounts();
         } catch (e) { toast(`Gagal menghapus: ${uploadError(e)}`, "error"); }
     }
-    // Jumlah BU dari /api/admin/summary (L2: bu_l2_rows per bulan; L3: satu daftar per tahun).
+    // Jumlah BU dari /api/admin/summary (L2: bu_l2_rows per bulan; L3: satu daftar per tahun, bulan = pencatatan upload terakhir).
     async function loadCounts() {
         try {
             const r = await api("/api/admin/summary", {query: {tahun: App.year}});
-            if (l2) months.setRows(r.per_bulan.map(m => ({bulan: m.bulan, n: m.bu_l2_rows || 0})));
-            else $("[data-l3info]", content).textContent = r.bu_l3?.rows ? `Daftar L3 ${App.year} sekarang berisi ${formatNumber(r.bu_l3.rows)} BU (tunggakan ${formatRupiah(r.bu_l3.total)}${r.bu_l3.bulan ? `, dicatat ${r.bu_l3.bulan}` : ""}).` : `Daftar L3 ${App.year} belum ada.`;
-        } catch (e) { months ? months.setError(e) : ($("[data-l3info]", content).textContent = e.message); }
+            table.setRows(l2 ? r.per_bulan.map(m => ({bulan: m.bulan, n: m.bu_l2_rows || 0})) : [{n: r.bu_l3?.rows || 0, bulan: r.bu_l3?.rows > 0 ? r.bu_l3.bulan : null}]);
+        } catch (e) { table.setError(e); }
     }
-    months?.setLoading();
+    table.setLoading();
     loadCounts();
 
     const review = card({title: "Pratinjau Upload", desc: "Dihitung dari isi file dibanding data sekarang. Belum ada yang disimpan."});
