@@ -120,7 +120,7 @@ async function renderKaryawanPn(content, params) {
             {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false, render: () => rowActions([{label: "Lihat detail", icon: "eye"}]), mount: (td, r) => bindRowActions(td, [{label: "Lihat detail", onClick: () => karyawanPnDetail(r)}])},
         ].filter(Boolean)});
     const reload = () => table.reload();
-    const skpdField = jenis === "pegawai" || jenis === "superadmin" ? combobox({label: "SKPD", value: f.skpd, allLabel: "Semua SKPD", placeholder: "Semua SKPD", onChange: v => { f.skpd = v; f.satker = ""; satkerOptions(); reload(); }}) : null;
+    const skpdField = jenis === "pegawai" || jenis === "superadmin" ? combobox({label: "SKPD", value: f.skpd, allLabel: "Semua SKPD", placeholder: "Semua SKPD", onChange: v => { f.skpd = v; f.satker = ""; satkerOptions(); satkerField?.setValue(""); reload(); }}) : null;
     const satkerField = jenis !== "satker" ? combobox({label: "Satker", value: f.satker, allLabel: "Semua Satker", placeholder: "Semua Satker", onChange: v => { f.satker = v; reload(); }}) : null;
     let satkerRows = [];
     const satkerOptions = () => satkerField?.setOptions([...new Set(satkerRows.filter(r => !f.skpd || r.skpd === f.skpd).map(r => r.satker))].sort().map(s => ({value: s, label: s})));
