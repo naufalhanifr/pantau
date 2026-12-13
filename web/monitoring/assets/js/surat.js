@@ -34,7 +34,7 @@ function renderSurat(jenis) {
 
 async function suratBuat(body, jenis, st) {
     const S = SURAT[jenis];
-    body.append(skeletonCard(`Aktivitas ${S.sumber}`, {rows: 8, cols: 5, pagination: true}), skeletonCard("Nomor Surat", {fields: 3}), skeletonCard("Pratinjau Nomor Surat", {rows: 3, cols: 4}));
+    body.append(skeletonCard(`Aktivitas ${S.sumber}`, {rows: 20, cols: 5, pagination: true}), skeletonCard("Nomor Surat", {fields: 3, desc: "\u00a0\u00a0"}), skeletonCard("Pratinjau Nomor Surat", {height: 257}));
     let tpl;
     try { tpl = await api("/api/surat/template", {query: {jenis}}); }
     catch (e) { body.replaceChildren(errorState(e, () => { body.innerHTML = ""; suratBuat(body, jenis, st); })); return; }

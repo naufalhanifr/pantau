@@ -21,7 +21,7 @@ function renderSuratTemplate(jenis) {
         const info = card({title: "Template Aktif", desc: `Template .docx yang dipakai saat pegawai membuat surat ${S.title}.`});
         const infoBody = Object.assign(document.createElement("div"), {className: "p-card-body"});
         info.append(infoBody);
-        const isian = dataTable({pagination: false, rowNo: false, pageSize: 20, sizes: [20], columns: [
+        const isian = dataTable({pagination: false, rowNo: false, pageSize: 20, sizes: [20], skeletonRows: 6, columns: [
             {key: "nama", label: "Isian", width: 200, sortable: false, render: r => html`<code title="{${r.nama}}">{${r.nama}}</code>${r.hilang ? html` <span class="p-badge p-badge-warning" title="Isian ini tidak ditemukan di template terpasang">Tidak ada di template</span>` : ""}`},
             {key: "ket", label: "Keterangan", sortable: false},
             {key: "contoh", label: "Contoh Nilai", width: 260, sortable: false},
@@ -32,7 +32,7 @@ function renderSuratTemplate(jenis) {
         picker.addEventListener("change", () => { const f = picker.files[0]; picker.value = ""; if (f) upload(f); });
 
         async function load() {
-            infoBody.innerHTML = '<span class="p-skeleton" style="width:40%"></span>';
+            infoBody.innerHTML = '<span class="p-skeleton" style="display:block;width:40%;height:44px"></span>';
             isian.setLoading();
             let t;
             try { t = await api("/api/surat/template", {query: {jenis}}); }

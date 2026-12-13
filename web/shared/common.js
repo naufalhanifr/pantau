@@ -565,7 +565,7 @@ function errorState(err, retry) {
 // ---------- Tabel data: kolom No, sort per kolom, pagination 10/20/50/100, state memuat/kosong/gagal ----------
 // columns: [{key, label, num, center, width (kolom tanpa width = fleksibel, min = lebar cadangan), sortable=true, render(row,i) → html}]
 // Mode klien: setRows(rows). Mode server: fetch({page,size,sort,dir}) → {total, rows}.
-function dataTable({columns, pageSize = 10, sizes = [10, 20, 50, 100], fetch: fetcher, sort = null, dir = "desc", emptyTitle, emptyDesc, rowNo = true, pagination = true, lazy = false}) {
+function dataTable({columns, pageSize = 10, sizes = [10, 20, 50, 100], fetch: fetcher, sort = null, dir = "desc", emptyTitle, emptyDesc, rowNo = true, pagination = true, lazy = false, skeletonRows}) {
     const root = document.createElement("div");
     const state = {rows: [], total: 0, page: 1, size: pageSize, sort, dir, loading: true, error: null};
     // shown: sudah pernah tampil isi (bukan skeleton); ctl: permintaan terakhir; retry: pemuat ulang halaman untuk tabel mode klien (setError)
@@ -606,7 +606,7 @@ function dataTable({columns, pageSize = 10, sizes = [10, 20, 50, 100], fetch: fe
         if (state.loading) {
             // Baris skeleton = jumlah per halaman, lebar batang mengikuti jenis kolom, supaya tinggi dan susunan mendekati data asli.
             const bar = (c, i) => c.key === "_no" ? "width:24px" : c.center ? "width:20px" : c.num ? "width:70px" : `width:${[78, 62, 70, 54][i % 4]}%`;
-            tbody.innerHTML = Array.from({length: state.size}, () => `<tr>${cols.map((c, i) => `<td class="${[c.num && "is-num", c.center && "is-center"].filter(Boolean).join(" ")}"><span class="p-skeleton" style="${bar(c, i)}"></span></td>`).join("")}</tr>`).join(""); tbody.parentElement.classList.remove("p-table-state");
+            tbody.innerHTML = Array.from({length: skeletonRows ?? state.size}, () => `<tr>${cols.map((c, i) => `<td class="${[c.num && "is-num", c.center && "is-center"].filter(Boolean).join(" ")}"><span class="p-skeleton" style="${bar(c, i)}"></span></td>`).join("")}</tr>`).join(""); tbody.parentElement.classList.remove("p-table-state");
         }
         else if (state.error || !state.total) {
             tbody.innerHTML = `<tr class="p-table-state"><td colspan="${span}"></td></tr>`;
@@ -716,18 +716,18 @@ function skeletonTable(rows = 10, cols = 5, pagination = true) {
         columns: Array.from({length: cols}, (_, i) => ({key: "k" + i, sortable: false, label: raw('<span class="p-skeleton" style="width:60%"></span>')}))});
 }
 // Kartu kerangka: {rows} tabel, {fields} baris isian, {toolbar} jumlah filter; tanpa semuanya = area grafik.
-function skeletonCard(title, {rows, cols = 5, pagination = false, fields = 0, toolbar = 0} = {}) {
+function skeletonCard(title, {rows, cols = 5, pagination = false, fields = 0, toolbar = 0, desc = "", height = 0} = {}) {
     const block = (w, h = 38) => `<span class="p-skeleton" style="display:block;width:${w};height:${h}px"></span>`;
     let body;
     if (rows) body = skeletonTable(rows, cols, pagination);
     else {
         body = document.createElement("div");
         body.className = "p-card-body";
-        if (fields) body.innerHTML = `<div class="p-inline-form">${Array.from({length: fields}, () => block("220px")).join("")}</div>`;
-        else body.append(skeletonChart());
+        if (fields) body.innerHTML = `<div class="p-inline-form">${Array.from({length: fields}, () => block("220px", 66)).join("")}</div>`;
+        else { const c = skeletonChart(); if (height) c.style.height = height + "px"; body.append(c); }
     }
     body.setAttribute("aria-busy", "true");
-    const el = card({title: title || "\u00a0", body});
+    const el = card({title: title || "\u00a0", desc, body});
     if (toolbar) el.insertBefore(Object.assign(document.createElement("div"), {className: "p-toolbar", innerHTML: `<div class="p-toolbar-filters">${Array.from({length: toolbar}, () => block("220px")).join("")}</div>`}), body);
     return el;
 }

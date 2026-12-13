@@ -287,7 +287,7 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 /* Umpan tekan (:active): elemen kecil mengecil ke .97 (checkbox/radio .88 karena kotaknya 16px); elemen lebar (nav, menu, baris) hanya
    latar lebih gelap. Dilepas lewat transition yang sama (halus); tidak menyentuh cincin fokus dan tidak menggeser tata letak. */
 .p-btn:active:not(:disabled), .p-icon-btn:active:not(:disabled), .p-modal-close:active, .p-tab:active, .p-page:active:not(:disabled), .p-page-nav:active:not(:disabled), .p-sort:active, .p-legend-item:active, .p-cal-day:active:not(:disabled) { transform: scale(.97); }
-.p-check:active:not(:has(:disabled)) input { transform: scale(.88); }
+.p-check:active:not(:has(:disabled)) input, .p-check-input:active:not(:disabled) { transform: scale(.88); }
 .p-btn-primary:active:not(:disabled) { background: color-mix(in srgb, var(--pantau-bg-brand-hover) 88%, #000); }
 .p-btn-destructive:active:not(:disabled) { background: color-mix(in srgb, var(--pantau-bg-error-solid-hover) 88%, #000); }
 .p-btn-secondary:active:not(:disabled), .p-page:active:not(:disabled), .p-page-nav:active:not(:disabled), .p-cal-day:active:not(:disabled), .p-menu-item:active, .p-user:active, .p-icon-btn:active:not(:disabled) { background: var(--pantau-bg-tertiary); }
@@ -296,7 +296,7 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .p-menu-item[aria-selected="true"]:active { background: color-mix(in srgb, var(--pantau-bg-brand-soft-hover) 92%, #000); }
 .p-combo .p-control:active:not(:has(:disabled)), .p-control:has(.p-select-trigger):active:not(:has(:disabled)) { background: var(--pantau-bg-hover); }
 @media (prefers-reduced-motion: reduce) {
-  .p-btn:active, .p-icon-btn:active, .p-modal-close:active, .p-tab:active, .p-page:active, .p-page-nav:active, .p-sort:active, .p-legend-item:active, .p-cal-day:active, .p-check:active input { transform: none !important; }
+  .p-btn:active, .p-icon-btn:active, .p-modal-close:active, .p-tab:active, .p-page:active, .p-page-nav:active, .p-sort:active, .p-legend-item:active, .p-cal-day:active, .p-check:active input, .p-check-input:active { transform: none !important; }
 }
 .p-control { transition: border-color .15s ease-out, box-shadow .15s ease-out, background-color .1s ease-out; }
 .p-table td { transition: background-color .12s ease-out; }
