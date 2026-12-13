@@ -68,7 +68,11 @@ make_user("lihat-l2", hak=["bu_l2:lihat"])
 make_user("petugas", hak=["bu_l2:lihat", "bu_l3:lihat", "aktivitas:lihat", "aktivitas:tambah", "aktivitas:ubah", "aktivitas:hapus"])
 make_user("upload-l2", hak=["bu_l2:tambah"])
 with connect() as conn:   # BU dari data Tagihan PPU BU (pilihan form aktivitas)
-    conn.execute("INSERT INTO perusahaan VALUES ('00000009', 'PT TAGIHAN SAJA')")
+    conn.execute("INSERT INTO perusahaan VALUES ('00000009', 'PT TAGIHAN SAJA'), ('00000006', 'PT ENAM')")
+    # Tagihan per bulan (nama per bulan boleh kosong = nama perusahaan) untuk Kategori PPU BU di form aktivitas.
+    conn.execute("INSERT INTO tagihan (tahun, kode_bu, bulan, periode, nama_bu) VALUES (2026, '00000009', 'Maret', 'Maret', NULL), "
+                 "(2026, '00000009', 'Mei', 'Mei', 'PT TAGIHAN MEI'), (2026, '00000006', 'Februari', 'Februari', NULL), "
+                 "(2026, '00000006', 'April', 'April', NULL), (2025, '00000009', 'Desember', 'Desember', NULL)")
 
 with TestClient(app) as client:
     def login(username):
@@ -321,6 +325,38 @@ with TestClient(app) as client:
     skk_month = client.get("/api/aktivitas?jenis=skk&tahun=2026&bulan=Februari", headers=petugas).json()["rows"]
     assert [(r["semester"], r["hasil"]) for r in skk_month] == [(1, "Hadir")]
     assert client.get("/api/aktivitas/bu?tahun=2026&q=tagihan", headers=petugas).json()["rows"] == [{"kode_bu": "00000009", "nama_bu": "PT TAGIHAN SAJA", "kategori": []}]
+
+    # Form Tambah/Ubah: Kategori BU dan Bulan Tagih hanya menyaring pilihan BU (tidak disimpan).
+    get = lambda path, **kw: client.get(path, headers=kw.get("headers", petugas))
+    months = lambda kategori, tahun=2026: get(f"/api/aktivitas/bulan?tahun={tahun}&kategori={kategori}").json()["rows"]
+    assert months("l2") == ["Januari", "Februari", "Desember"] and months("ppu_bu") == ["Februari", "Maret", "April", "Mei"] and months("l3") == []
+    assert months("l2", 2025) == ["November"] and months("ppu_bu", 2025) == ["Desember"] and months("l2", 2030) == []
+    assert get("/api/aktivitas/bulan?tahun=2026&kategori=l4").status_code == 422 and get("/api/aktivitas/bulan?tahun=2026").status_code == 422
+    opts = lambda kategori, **q: get("/api/aktivitas/bu?tahun=2026&kategori=" + kategori + "".join(f"&{k}={v}" for k, v in q.items()))
+    names = lambda response: [(r["kode_bu"], r["nama_bu"]) for r in response.json()["rows"]]
+    januari = opts("l2", bulan="Januari")
+    assert names(januari) == [("00000005", "PT LIMA BARU"), ("00000001", "PT SATU")], januari.text
+    assert [r["kategori"] for r in januari.json()["rows"]] == [["L2"], ["L2", "L3"]]
+    assert names(opts("l2", bulan="Desember")) == [("00000004", "PT EMPAT")] and names(opts("l2", bulan="Maret")) == []
+    assert names(opts("l2", bulan="Januari", q="satu")) == [("00000001", "PT SATU")]
+    assert names(opts("ppu_bu", bulan="Maret")) == [("00000009", "PT TAGIHAN SAJA")]      # nama bulan kosong: nama perusahaan
+    assert names(opts("ppu_bu", bulan="Mei")) == [("00000009", "PT TAGIHAN MEI")]         # nama per bulan
+    assert names(opts("ppu_bu", bulan="Februari")) == [("00000006", "PT ENAM")] and names(opts("ppu_bu", bulan="Januari")) == []
+    all_l3 = [("00000006", "PT ENAM"), ("00000001", "PT SATU"), ("00000007", "PT TUJUH")]
+    assert names(opts("l3")) == all_l3 and names(opts("l3", bulan="Juni")) == all_l3 and names(opts("l3", bulan="ngawur")) == all_l3   # L3 tanpa bulan: bulan diabaikan
+    assert names(opts("l3", q="satu")) == [("00000001", "PT SATU")]
+    for bad in (opts("l2"), opts("l2", bulan="Bulan13"), opts("ppu_bu"), opts("ppu_bu", bulan=""), opts("l4", bulan="Januari")):
+        assert bad.status_code == 422, bad.text
+    assert [r["kode_bu"] for r in get("/api/aktivitas/bu?tahun=2026&q=satu").json()["rows"]] == ["00000001"]   # tanpa kategori: seperti dulu
+    # Isian awal Ubah: kategori pertama L2 > L3 > PPU BU yang punya BU itu di tahun itu; bulan terbaru; L3 tanpa bulan.
+    asal = lambda kode, tahun=2026, **kw: get(f"/api/aktivitas/bu/asal?tahun={tahun}&kode_bu={kode}", **kw).json()
+    assert asal("00000001") == {"kategori": "l2", "bulan": "Februari"} and asal("00000004") == {"kategori": "l2", "bulan": "Desember"}
+    assert asal("00000006") == {"kategori": "l3", "bulan": None} and asal("6") == {"kategori": "l3", "bulan": None}   # L3 di depan PPU BU
+    assert asal("00000009") == {"kategori": "ppu_bu", "bulan": "Mei"} and asal("00000009", 2025) == {"kategori": "ppu_bu", "bulan": "Desember"}
+    assert asal("00000003", 2025) == {"kategori": "l2", "bulan": "November"} and asal("00000003") == {"kategori": None, "bulan": None}
+    assert asal("99999999") == {"kategori": None, "bulan": None}
+    for path in ("/api/aktivitas/bulan?kategori=l2", "/api/aktivitas/bu?kategori=l3", "/api/aktivitas/bu/asal?kode_bu=1"):
+        assert get(path, headers=lihat).status_code == 403, path   # lihat-l2 tidak punya menu aktivitas
 
     # Riwayat aktivitas BU di BU L2/L3 (semua jenis) dan aktivitas tetap ada setelah BU dihapus dari daftar.
     rows = client.get("/api/bu/aktivitas?kode_bu=00000001&tahun=2026&dari=Januari&sampai=Desember", headers=lihat).json()["rows"]

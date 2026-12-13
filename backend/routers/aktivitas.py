@@ -64,10 +64,34 @@ def detail(jenis: Jenis, kode_bu: str, tahun: int = Depends(year), _: dict = Dep
         return {"rows": aktivitas.detail(conn, jenis, normalize_kode(kode_bu), tahun)}
 
 
-@api.get("/bu")
-def bu_options(tahun: int = Depends(year), q: QText = "", _: dict = Depends(allow("aktivitas"))):
+Kategori = Literal["l2", "l3", "ppu_bu"]
+
+
+@api.get("/bulan")
+def form_months(kategori: Kategori, tahun: int = Depends(year), _: dict = Depends(allow("aktivitas"))):
+    """Bulan Tagih untuk form Tambah/Ubah: bulan yang punya data kategori itu (L3 tidak punya bulan)."""
     with connect() as conn:
-        return {"rows": aktivitas.bu_options(conn, tahun, q.strip())}
+        return {"rows": aktivitas.form_months(conn, tahun, kategori)}
+
+
+@api.get("/bu")
+def bu_options(tahun: int = Depends(year), q: QText = "", kategori: Kategori | None = None, bulan: str = "", _: dict = Depends(allow("aktivitas"))):
+    """Pilihan BU. Dengan kategori: hanya BU kategori itu (L2 dan PPU BU juga per bulan, wajib); tanpa kategori: semua sumber."""
+    with connect() as conn:
+        if kategori is None:
+            return {"rows": aktivitas.bu_options(conn, tahun, q.strip())}
+        if kategori != "l3":
+            if not bulan:
+                raise HTTPException(status_code=422, detail="Bulan wajib untuk kategori L2 dan PPU BU.")
+            check_month(bulan)
+        return {"rows": aktivitas.form_bu(conn, tahun, kategori, bulan if kategori != "l3" else "", q.strip())}
+
+
+@api.get("/bu/asal")
+def bu_origin(kode_bu: QText, tahun: int = Depends(year), _: dict = Depends(allow("aktivitas"))):
+    """Isian awal Kategori dan Bulan Tagih saat Ubah: kategori pertama (L2, L3, PPU BU) yang punya BU itu di tahun itu."""
+    with connect() as conn:
+        return aktivitas.bu_origin(conn, tahun, normalize_kode(kode_bu))
 
 
 @api.get("/log")

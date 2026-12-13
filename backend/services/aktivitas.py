@@ -3,6 +3,7 @@ import re
 from datetime import date, datetime
 from typing import Any
 
+from ..config import MONTHS
 from ..db import WIB
 from .bu import kategori_sql
 from .normalize import like_pattern
@@ -100,6 +101,47 @@ def bu_options(conn: Any, tahun: int, q: str) -> list[dict[str, Any]]:
         "ORDER BY LOWER(b.nama_bu), b.kode_bu LIMIT 50",
         {"tahun": tahun, "q": q, "like": like_pattern(q)},
     ).fetchall()
+
+
+# Form Tambah/Ubah: Kategori BU dan Bulan Tagih hanya menyaring pilihan BU, tidak disimpan di aktivitas.
+# BU per kategori: l2 = bu_l2 di bulan itu, l3 = bu_l3 tahun itu (tanpa bulan), ppu_bu = tagihan di bulan itu.
+FORM_BU = {
+    "l2": "SELECT kode_bu, nama_bu FROM bu_l2 WHERE tahun = %(tahun)s AND bulan = %(bulan)s",
+    "l3": "SELECT kode_bu, nama_bu FROM bu_l3 WHERE tahun = %(tahun)s",
+    "ppu_bu": "SELECT t.kode_bu, COALESCE(t.nama_bu, p.nama_bu) AS nama_bu FROM tagihan t JOIN perusahaan p ON p.kode_bu = t.kode_bu "
+              "WHERE t.tahun = %(tahun)s AND t.bulan = %(bulan)s",
+}
+FORM_MONTH_TABLE = {"l2": "bu_l2", "ppu_bu": "tagihan"}
+
+
+def form_months(conn: Any, tahun: int, kategori: str) -> list[str]:
+    """Bulan yang punya data kategori itu di tahun itu, urut kalender. L3 tidak punya bulan."""
+    if kategori not in FORM_MONTH_TABLE:
+        return []
+    return [r["bulan"] for r in conn.execute(
+        f"SELECT bulan FROM {FORM_MONTH_TABLE[kategori]} WHERE tahun = %s GROUP BY bulan ORDER BY array_position(%s::text[], bulan)", (tahun, MONTHS)).fetchall()]
+
+
+def form_bu(conn: Any, tahun: int, kategori: str, bulan: str, q: str) -> list[dict[str, Any]]:
+    return conn.execute(
+        f"SELECT b.kode_bu, b.nama_bu, {kategori_sql('b.kode_bu')} FROM ({FORM_BU[kategori]}) b "
+        "WHERE %(q)s = '' OR b.nama_bu ILIKE %(like)s ESCAPE '\\' OR b.kode_bu ILIKE %(like)s ESCAPE '\\' ORDER BY LOWER(b.nama_bu), b.kode_bu LIMIT 50",
+        {"tahun": tahun, "bulan": bulan, "q": q, "like": like_pattern(q)},
+    ).fetchall()
+
+
+def bu_origin(conn: Any, tahun: int, kode_bu: str) -> dict[str, str | None]:
+    """Prefill Ubah: kategori pertama (L2, L3, PPU BU) yang punya BU itu di tahun itu, dan bulan terbarunya (L3: tanpa bulan)."""
+    for kategori in ("l2", "l3", "ppu_bu"):
+        if kategori == "l3":
+            if conn.execute("SELECT 1 FROM bu_l3 WHERE tahun = %s AND kode_bu = %s LIMIT 1", (tahun, kode_bu)).fetchone():
+                return {"kategori": "l3", "bulan": None}
+            continue
+        found = conn.execute(f"SELECT bulan FROM {FORM_MONTH_TABLE[kategori]} WHERE tahun = %s AND kode_bu = %s "
+                             "ORDER BY array_position(%s::text[], bulan) DESC LIMIT 1", (tahun, kode_bu, MONTHS)).fetchone()
+        if found:
+            return {"kategori": kategori, "bulan": found["bulan"]}
+    return {"kategori": None, "bulan": None}
 
 
 def bu_name(conn: Any, kode_bu: str) -> str | None:
