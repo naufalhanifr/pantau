@@ -6,9 +6,10 @@
 .p-sidebar-brand img { display: block; width: 86px; height: 40px; }
 .p-sidebar-brand .p-brand-mark { display: none; width: 40px; }
 .p-nav-section { padding: 12px 12px 4px; font-size: var(--pantau-font-size-text-xs); line-height: var(--pantau-line-height-text-xs); font-weight: 600; color: var(--pantau-text-tertiary); max-height: 40px; overflow: hidden; white-space: nowrap; transition: opacity .2s ease-out, max-height .2s ease-out, padding .2s ease-out; }
-.p-nav-item { transition: background-color .15s ease-out, color .15s ease-out, padding .2s ease-out; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 0 12px; border: 0; border-radius: var(--pantau-radius-md); background: none; color: var(--pantau-text-secondary); font-weight: 400; text-align: left; text-decoration: none; }
+.p-nav-item { transition: background-color .15s ease-out, color .15s ease-out; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 0 12px; border: 0; border-radius: var(--pantau-radius-md); background: none; color: var(--pantau-text-secondary); font-weight: 400; text-align: left; text-decoration: none; }
 .p-nav-item:hover { background: var(--pantau-bg-hover); }
-.p-nav-item > .p-icon { flex: none; color: var(--pantau-fg-primary); }
+/* Ikon menu 18px dalam slot 20px (margin 1px): teks tetap di x=56 dan, saat ciut, ikon tepat di tengah 68px. */
+.p-nav-item > .p-icon:not(.p-nav-chevron) { width: 18px; height: 18px; margin: 0 1px; flex: none; color: var(--pantau-fg-primary); }
 .p-nav-item > span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; transition: opacity .2s ease-out; }
 .p-nav-item.is-sub { padding-left: 44px; color: var(--pantau-fg-secondary); }
 /* Menu aktif (DS Nav item State=Active): latar blue/50, teks dan ikon blue/600 */
@@ -67,7 +68,6 @@
   .p-app.is-nav-collapsed .p-sidebar-brand .p-brand-mark { opacity: 1; }
   .p-app.is-nav-collapsed .p-nav-section { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; }
   .p-app.is-nav-collapsed .p-nav-chevron { opacity: 0; }
-  .p-app.is-nav-collapsed .p-nav-item { padding: 0 10px; }
   .p-app.is-nav-collapsed .p-nav-item > span { opacity: 0; }
   .p-app.is-nav-collapsed .p-nav-group > .p-nav-sub { grid-template-rows: 0fr; margin-top: 0; visibility: hidden; transition: grid-template-rows .2s ease-out, margin-top .2s ease-out, visibility 0s linear .2s; }
 }
