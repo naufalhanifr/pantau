@@ -557,12 +557,17 @@ function dataTable({columns, pageSize = 10, sizes = [10, 20, 50, 100], fetch: fe
     const root = document.createElement("div");
     const state = {rows: [], total: 0, page: 1, size: pageSize, sort, dir, loading: true, error: null};
     // shown: sudah pernah tampil isi (bukan skeleton); ctl: permintaan terakhir; retry: pemuat ulang halaman untuk tabel mode klien (setError)
-    let shown = false, ctl = null, retry = null;
+    let shown = false, ctl = null, retry = null, anchor = null;
     const cols = rowNo ? [{key: "_no", label: "No", width: 64, sortable: false}, ...columns] : columns;
     // Fixed layout squeezes auto columns to 0 on narrow screens; reserve 160px each so the wrap scrolls instead.
     const minW = cols.reduce((n, c) => n + (c.width || c.min || 160), 0);
     root.innerHTML = html`<div class="p-table-wrap"><table class="p-table" style="min-width:${minW}px"><colgroup>${cols.map(c => html`<col${c.width ? raw(` style="width:${c.width}px"`) : ""}>`)}</colgroup><thead><tr>${cols.map(c => html`<th scope="col" class="${c.num ? "is-num" : c.center ? "is-center" : ""}">${c.sortable === false ? c.label : html`<button type="button" class="p-sort" data-key="${c.key}">${c.label}${icon("sort", "p-icon-16")}</button>`}</th>`)}</tr></thead><tbody></tbody></table></div>${pagination ? raw('<div class="p-pagination"></div>') : ""}`;
-    const tbody = $("tbody", root), pag = $(".p-pagination", root);
+    const tbody = $("tbody", root), pag = $(".p-pagination", root), wrap = $(".p-table-wrap", root);
+    // Ganti halaman: tinggi daftar baris dikunci setinggi tertinggi yang pernah tampil, jadi halaman terakhir yang lebih pendek tidak memendekkan dokumen
+    // (browser tidak menggeser scroll ke atas) dan pagination tetap di tempat yang sama. Dilepas saat data dimuat ulang dari luar atau ukuran halaman berubah.
+    const lockHeight = () => { wrap.style.minHeight = wrap.offsetHeight + "px"; };
+    const unlockHeight = () => { wrap.style.minHeight = ""; };
+    const scroller = () => { for (let e = root.parentElement; e && e !== document.body; e = e.parentElement) if (/(auto|scroll)/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight) return e; return document.scrollingElement; };
     const cmp = (a, b) => {
         const x = a[state.sort], y = b[state.sort];
         const r = typeof x === "number" || typeof y === "number" ? (Number(x) || 0) - (Number(y) || 0) : String(x ?? "").localeCompare(String(y ?? ""), "id", {numeric: true});
@@ -595,6 +600,8 @@ function dataTable({columns, pageSize = 10, sizes = [10, 20, 50, 100], fetch: fe
             rows.forEach((row, i) => columns.forEach((c, ci) => c.mount?.(tbody.rows[i].cells[ci + (rowNo ? 1 : 0)], row)));
         }
         drawPager();
+        // Ubah jumlah per halaman: jaga posisi pagination di layar sebisanya (scroll disesuaikan, dibatasi tinggi dokumen).
+        if (anchor && !state.loading) { const d = pag.getBoundingClientRect().top - anchor.top; if (d) anchor.el.scrollTop += d; anchor = null; }
     }
     function drawPager() {
         if (!pag) return;
@@ -603,9 +610,16 @@ function dataTable({columns, pageSize = 10, sizes = [10, 20, 50, 100], fetch: fe
         const nums = [];
         for (let p = 1; p <= pages; p++) if (p === 1 || p === pages || Math.abs(p - state.page) <= 1) nums.push(p); else if (nums.at(-1) !== "…") nums.push("…");
         const sizeFocused = !!document.activeElement?.closest?.(".p-pagination-size") && pag.contains(document.activeElement);
+        // Fokus keyboard di tombol halaman dipertahankan walau tombolnya digambar ulang: halaman angka -> halaman aktif; sebelumnya/berikutnya -> tombol yang sama.
+        const fa = !sizeFocused && pag.contains(document.activeElement) ? document.activeElement : null;
+        const focusKey = !fa ? "" : fa.classList.contains("p-page-nav") ? (fa.getAttribute("aria-label").includes("sebelumnya") ? "prev" : "next") : fa.classList.contains("p-page") ? "cur" : "";
         pag.innerHTML = html`<div class="p-pagination-info">${sizes.length > 1 ? html`<div class="p-control p-select p-pagination-size"><select aria-label="Jumlah per halaman">${sizes.map(s => html`<option${s === state.size ? raw(" selected") : ""}>${s}</option>`)}</select></div>` : ""}<span>Menampilkan ${from}–${to} dari ${formatNumber(state.total)} data</span></div><div class="p-pages"><button type="button" class="p-page-nav" data-p="${state.page - 1}" aria-label="Halaman sebelumnya"${state.page <= 1 ? raw(" disabled") : ""}>${icon("chevron-left")}</button>${nums.map(p => p === "…" ? raw('<span class="p-page" aria-hidden="true">…</span>') : html`<button type="button" class="p-page" data-p="${p}"${p === state.page ? raw(' aria-current="page"') : ""}>${p}</button>`)}<button type="button" class="p-page-nav" data-p="${state.page + 1}" aria-label="Halaman berikutnya"${state.page >= pages ? raw(" disabled") : ""}>${icon("chevron-right")}</button></div>`;
         const sizeSel = $(".p-pagination-size select", pag);
         if (sizeSel) { enhanceSelect(sizeSel); if (sizeFocused) $(".p-pagination-size .p-select-trigger", pag).focus(); }
+        if (focusKey) {
+            const navs = $$(".p-page-nav", pag), want = focusKey === "prev" ? navs[0] : focusKey === "next" ? navs.at(-1) : null;
+            (want && !want.disabled ? want : $('.p-page[aria-current="page"]', pag))?.focus({preventScroll: true});
+        }
     }
     function beginLoad() {
         if (shown) root.classList.add("is-loading"); else { state.loading = true; draw(); }
@@ -624,15 +638,15 @@ function dataTable({columns, pageSize = 10, sizes = [10, 20, 50, 100], fetch: fe
     }
     root.addEventListener("click", e => {
         const s = e.target.closest(".p-sort");
-        if (s) { state.dir = state.sort === s.dataset.key && state.dir === "desc" ? "asc" : "desc"; state.sort = s.dataset.key; state.page = 1; drawSort(); drawPager(); return load(); }
+        if (s) { unlockHeight(); state.dir = state.sort === s.dataset.key && state.dir === "desc" ? "asc" : "desc"; state.sort = s.dataset.key; state.page = 1; drawSort(); drawPager(); return load(); }
         const p = e.target.closest("[data-p]");
-        if (p && !p.disabled) { state.page = Number(p.dataset.p); drawPager(); load(); }
+        if (p && !p.disabled) { lockHeight(); state.page = Number(p.dataset.p); drawPager(); load(); }
     });
-    root.addEventListener("change", e => { if (e.target.closest(".p-pagination-size")) { state.size = Number(e.target.value); state.page = 1; drawPager(); load(); } });
-    root.setRows = rows => { state.rows = rows || []; state.total = state.rows.length; state.loading = false; state.error = null; state.page = Math.min(state.page, Math.max(1, Math.ceil(state.total / state.size))); draw(); };
+    root.addEventListener("change", e => { if (e.target.closest(".p-pagination-size")) { unlockHeight(); anchor = pag ? {el: scroller(), top: pag.getBoundingClientRect().top} : null; state.size = Number(e.target.value); state.page = 1; drawPager(); load(); } });
+    root.setRows = rows => { unlockHeight(); state.rows = rows || []; state.total = state.rows.length; state.loading = false; state.error = null; state.page = Math.min(state.page, Math.max(1, Math.ceil(state.total / state.size))); draw(); };
     root.setLoading = beginLoad;
     root.setError = (err, again) => { retry = again || null; state.error = err; state.loading = false; state.total = 0; draw(); };
-    root.reload = (resetPage = true) => { if (resetPage) state.page = 1; return load(); };
+    root.reload = (resetPage = true) => { if (resetPage) { state.page = 1; unlockHeight(); } return load(); };
     root.state = state;
     draw();
     if (fetcher && !lazy) load();
