@@ -168,10 +168,10 @@ def main() -> None:
             urut[periode] = urut.get(periode, 0) + 1
             batal = rng.random() < 0.03
             surat_rows.append(("riktor" if row["jenis"] == "kantor" else "riklap", row["id"], row["kode_bu"], row["nama_bu"], row["tanggal"],
-                               urut[periode], periode, tanggal_surat, row["tanggal"] + timedelta(days=7), "uji-superadmin",
+                               urut[periode], periode, tanggal_surat, "uji-superadmin",
                                "uji-superadmin" if batal else None, row["tanggal"] if batal else None))
         copy(conn, "surat", ("jenis", "aktivitas_id", "kode_bu", "nama_bu", "tanggal_pemeriksaan", "nomor_urut", "periode", "tanggal_surat",
-                             "batas_kirim", "dibuat_oleh", "dibatalkan_oleh", "dibatalkan_at"), surat_rows)
+                             "dibuat_oleh", "dibatalkan_oleh", "dibatalkan_at"), surat_rows)
         for jenis in ("riktor", "riklap"):
             conn.execute("INSERT INTO surat_template (jenis, nama_file, isi, diupload_oleh) VALUES (%s, %s, %s, 'uji-superadmin')",
                          (jenis, f"CONTOH {jenis}.docx", surat.sample(jenis)))

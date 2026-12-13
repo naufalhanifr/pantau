@@ -176,7 +176,7 @@ CREATE TABLE IF NOT EXISTS surat (
     nomor_urut INTEGER NOT NULL CHECK (nomor_urut >= 1),
     periode TEXT NOT NULL,
     tanggal_surat DATE NOT NULL,
-    batas_kirim DATE NOT NULL,
+    batas_kirim DATE,
     dibuat_oleh TEXT NOT NULL,
     dibuat_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     dibatalkan_oleh TEXT,
@@ -208,6 +208,8 @@ CREATE INDEX IF NOT EXISTS idx_aktivitas_rencana ON aktivitas(rencana_id);
 # Database lama (satu database = satu tahun, sebelum fase C): kolom tahun diisi PANTAU_YEAR, kunci ikut tahun.
 MIGRATION = f"""
 ALTER TABLE bu_l3 DROP COLUMN IF EXISTS keterangan;
+-- Isian Batas kirim dihapus (template 2026 tidak memakainya): kolom tetap untuk riwayat, tidak lagi wajib.
+ALTER TABLE surat ALTER COLUMN batas_kirim DROP NOT NULL;
 ALTER TABLE bu_l3 ADD COLUMN IF NOT EXISTS tanggal_terakhir_bayar DATE;
 ALTER TABLE bu_l3 ADD COLUMN IF NOT EXISTS kondisi_bu TEXT;
 UPDATE bu_l3 SET status_kepatuhan = 'Lunas' WHERE status_kepatuhan = 'Selesai';

@@ -35,6 +35,11 @@ with connect() as conn:
     conn.execute(OLD)
 init_db()
 init_db()   # idempotent: start berikutnya tidak mengubah apa pun
+with connect() as conn:   # database lama: surat.batas_kirim masih wajib -> start berikutnya melonggarkannya (kolom dan data tetap)
+    conn.execute("ALTER TABLE surat ALTER COLUMN batas_kirim SET NOT NULL")
+init_db()
+with connect() as conn:
+    assert conn.execute("SELECT is_nullable FROM information_schema.columns WHERE table_name = 'surat' AND column_name = 'batas_kirim'").fetchone()["is_nullable"] == "YES"
 with connect() as conn:
     assert conn.execute("SELECT tahun FROM tagihan").fetchone()["tahun"] == 2026
     assert conn.execute("SELECT tahun FROM karyawan").fetchone()["tahun"] == 2026

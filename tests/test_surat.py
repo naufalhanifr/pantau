@@ -44,11 +44,15 @@ def text(content: bytes, part: str = "word/document.xml") -> str:
 template = docx('<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Nomor: {no</w:t></w:r><w:r><w:t>mor</w:t></w:r><w:r><w:t xml:space="preserve">} tgl </w:t></w:r>'
                 '<w:r><w:tab/><w:t>{tanggal_surat}</w:t></w:r></w:p><w:p><w:r><w:t>{nama_bu} {waktu}{salah}</w:t></w:r></w:p>',
                 header="<w:r><w:t>{kode_</w:t></w:r><w:r><w:t>bu}</w:t></w:r>")
-row = {"jenis": "riktor", "nomor_urut": 12, "tanggal_surat": date(2026, 1, 5), "batas_kirim": date(2026, 1, 20), "kode_bu": "00000001",
+row = {"jenis": "riktor", "nomor_urut": 12, "tanggal_surat": date(2026, 1, 5), "kode_bu": "00000001",
        "nama_bu": "PT A & B <C>", "tanggal": date(2026, 1, 14), "jam_mulai": "10:00", "jam_selesai": "12:00"}
 values = surat.values(row)
 assert values["hari_tanggal"] == "Rabu, 14 Januari 2026" and values["waktu"] == "10.00 - 12.00" and values["nomor"] == "12/V-03/0126", values
 assert surat.values({**row, "jenis": "riklap"})["waktu"] == ""
+# {batas_kirim} sudah dihapus: bukan isian lagi, tapi template tersimpan yang masih memuatnya (juga terpecah run) terisi kosong, bukan teks mentah.
+old = docx('<w:p><w:r><w:t>Batas {batas_</w:t></w:r><w:r><w:t>kirim} untuk {nama_bu}</w:t></w:r></w:p>')
+assert "batas_kirim" not in surat.ISIAN and surat.values(row)["batas_kirim"] == "" and surat.scan(old) == {"isian": ["nama_bu"], "tidak_dikenal": ["batas_kirim"]}
+assert re.sub(r"<[^>]+>", "", text(surat.fill(old, values))) == "Batas  untuk PT A &amp; B &lt;C&gt;"
 assert "waktu" not in surat.scan(surat.sample("riklap"))["isian"] and "pukul {waktu} WIB" in text(surat.sample("riktor"))   # Riklap tanpa jam
 filled = surat.fill(template, values)
 body = text(filled)
@@ -180,7 +184,7 @@ with TestClient(app) as client:
 
     root, pembuat, pelihat, bu = login("root"), login("pembuat"), login("pelihat"), login("bu")
     buat = lambda items, headers=root, **extra: client.post("/api/surat", headers=headers, json={
-        "jenis": "riktor", "tanggal_surat": "2026-01-05", "batas_kirim": "2026-01-20",
+        "jenis": "riktor", "tanggal_surat": "2026-01-05",
         "items": [{"aktivitas_id": i, "nomor_urut": n} for i, n in items], **extra})
 
     # Template: belum ada -> "Template belum ada", unduh = CONTOH; upload butuh surat.ubah; akun BU tidak punya menu surat.
@@ -220,9 +224,9 @@ with TestClient(app) as client:
     # Validasi: aktivitas bukan kantor, nomor ganda di permintaan, nomor < 1.
     bad = buat([(tiga, 1), (satu, 2), (dua, 2), (empat, 0)]).json()["detail"]
     assert any("bukan Panggilan" in e for e in bad) and any("2/V-03/0126 sudah dipakai" in e for e in bad) and any("bilangan bulat" in e for e in bad), bad
-    assert "tahun 2000" in buat([(satu, 1)], tanggal_surat="1900-01-05", batas_kirim="1900-01-20").json()["detail"][0]
-    assert "tahun 2000" in buat([(satu, 1)], batas_kirim="2101-01-01").json()["detail"][0]
-    assert "sebelum Tanggal surat" in buat([(satu, 1)], batas_kirim="2026-01-04").json()["detail"][0]
+    assert "tahun 2000" in buat([(satu, 1)], tanggal_surat="1900-01-05").json()["detail"][0]
+    # Klien lama masih mengirim batas_kirim (bahkan nilai rusak): diabaikan, bukan 422.
+    assert buat([(satu, 1)], cek=True, batas_kirim="2026-01-20").status_code == 200 and buat([(satu, 1)], cek=True, batas_kirim="bukan tanggal").status_code == 200
     assert all(any("1–9999" in e for e in buat([(satu, n)]).json()["detail"]) for n in (10000, 2**31, 2**70))   # dulu 500 di query
 
     # Buat 2 surat -> zip berisi PDF per BU; 1 surat -> PDF.
@@ -233,10 +237,10 @@ with TestClient(app) as client:
         assert "Nomor: 12/V-03/0126" in book.read(book.namelist()[0]).decode()
     # Nomor yang sama di bulan yang sama ditolak (Riktor dan Riklap berbagi urutan); bulan lain boleh.
     client.put("/api/admin/surat/template?jenis=riklap", headers=root, files={"file": ("Riklap.docx", surat.sample("riklap"), surat.DOCX)})
-    riklap = client.post("/api/surat", headers=root, json={"jenis": "riklap", "tanggal_surat": "2026-01-31", "batas_kirim": "2026-02-10",
+    riklap = client.post("/api/surat", headers=root, json={"jenis": "riklap", "tanggal_surat": "2026-01-31",
                                                           "items": [{"aktivitas_id": tiga, "nomor_urut": 12}]})
     assert riklap.status_code == 422 and "12/V-03/0126 sudah dipakai" in riklap.json()["detail"][0], riklap.text
-    one = buat([(empat, 12)], tanggal_surat="2026-02-02", batas_kirim="2026-02-16")
+    one = buat([(empat, 12)], tanggal_surat="2026-02-02")
     assert one.headers["content-type"] == "application/pdf" and "12/V-03/0226" in one.text
     # Aktivitas yang suratnya aktif tidak bisa dipilih lagi dan tidak bisa dihapus.
     assert "sudah punya surat aktif 12/V-03/0126" in buat([(satu, 20)]).json()["detail"][0]

@@ -19,7 +19,7 @@ Jenis = Literal["riktor", "riklap"]
 
 # Data surat untuk diisi ke template: aktivitas terbaru (unduh ulang memakai data aktivitas terkini), salinan bila aktivitas hilang.
 ROWS_SQL = (
-    f"SELECT s.id, s.jenis, s.nomor_urut, {NOMOR_SQL} AS nomor, s.tanggal_surat, s.batas_kirim, s.dibuat_oleh, s.dibuat_at, "
+    f"SELECT s.id, s.jenis, s.nomor_urut, {NOMOR_SQL} AS nomor, s.tanggal_surat, s.dibuat_oleh, s.dibuat_at, "
     "s.dibatalkan_oleh, s.dibatalkan_at, CASE WHEN s.dibatalkan_at IS NULL THEN 'aktif' ELSE 'dibatalkan' END AS status, "
     "COALESCE(a.kode_bu, s.kode_bu) AS kode_bu, COALESCE(a.nama_bu, s.nama_bu) AS nama_bu, "
     "COALESCE(a.tanggal, s.tanggal_pemeriksaan) AS tanggal, a.jam_mulai, a.jam_selesai "
@@ -34,8 +34,7 @@ class Item(BaseModel):
 
 class BuatBody(BaseModel):
     jenis: Jenis
-    tanggal_surat: date
-    batas_kirim: date
+    tanggal_surat: date   # batas_kirim dari klien lama diabaikan (isian sudah dihapus)
     cek: bool = False
     items: list[Item] = Field(min_length=1, max_length=200)
 
@@ -102,10 +101,8 @@ def candidates(jenis: Jenis, dari: date, sampai: date, _: dict = Depends(allow("
 def create(body: BuatBody, user: dict = Depends(allow("surat", "tambah"))):
     ids = [item.aktivitas_id for item in body.items]
     urut = [item.nomor_urut for item in body.items]
-    if not 2000 <= body.tanggal_surat.year <= 2100 or body.batas_kirim.year > 2100:
-        raise HTTPException(status_code=422, detail=["Tanggal surat dan Batas kirim harus di antara tahun 2000 dan 2100."])
-    if body.batas_kirim < body.tanggal_surat:
-        raise HTTPException(status_code=422, detail=["Batas kirim tidak boleh sebelum Tanggal surat."])
+    if not 2000 <= body.tanggal_surat.year <= 2100:
+        raise HTTPException(status_code=422, detail=["Tanggal surat harus di antara tahun 2000 dan 2100."])
     periode = surat.periode(body.tanggal_surat)
     with connect() as conn:
         _template(conn, body.jenis)
@@ -130,16 +127,15 @@ def create(body: BuatBody, user: dict = Depends(allow("surat", "tambah"))):
             errors.append("Aktivitas yang sama dipilih lebih dari sekali.")
         if errors:
             raise HTTPException(status_code=422, detail=list(dict.fromkeys(errors)))
-        rows = [{**found[item.aktivitas_id], "jenis": body.jenis, "nomor_urut": item.nomor_urut, "tanggal_surat": body.tanggal_surat,
-                 "batas_kirim": body.batas_kirim} for item in body.items]
+        rows = [{**found[item.aktivitas_id], "jenis": body.jenis, "nomor_urut": item.nomor_urut, "tanggal_surat": body.tanggal_surat} for item in body.items]
         if body.cek:
             return {"items": [{"aktivitas_id": row["id"], "nomor": surat.nomor(row["nomor_urut"], body.tanggal_surat), "kode_bu": row["kode_bu"],
                                "nama_bu": row["nama_bu"], "nama_file": surat.file_name(row)} for row in rows]}
         try:
             for row in rows:
                 conn.execute(
-                    "INSERT INTO surat (jenis, aktivitas_id, kode_bu, nama_bu, tanggal_pemeriksaan, nomor_urut, periode, tanggal_surat, batas_kirim, dibuat_oleh) "
-                    "VALUES (%(jenis)s, %(id)s, %(kode_bu)s, %(nama_bu)s, %(tanggal)s, %(nomor_urut)s, %(periode)s, %(tanggal_surat)s, %(batas_kirim)s, %(oleh)s)",
+                    "INSERT INTO surat (jenis, aktivitas_id, kode_bu, nama_bu, tanggal_pemeriksaan, nomor_urut, periode, tanggal_surat, dibuat_oleh) "
+                    "VALUES (%(jenis)s, %(id)s, %(kode_bu)s, %(nama_bu)s, %(tanggal)s, %(nomor_urut)s, %(periode)s, %(tanggal_surat)s, %(oleh)s)",
                     {**row, "periode": periode, "oleh": user["username"]})
         except psycopg.errors.UniqueViolation:   # permintaan serentak memakai nomor/aktivitas yang sama
             raise HTTPException(status_code=422, detail=["Nomor atau aktivitas baru saja dipakai surat lain. Muat ulang lalu coba lagi."])

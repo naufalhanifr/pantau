@@ -10,7 +10,6 @@ const ISIAN_INFO = {
     nama_bu: ["Nama BU", "PT Contoh Empat"],
     hari_tanggal: ["Hari dan tanggal pemeriksaan", "Rabu, 23 Desember 2026"],
     waktu: ["Waktu pemeriksaan (hanya Riktor; kosong di Riklap)", "10.00 - 12.00"],
-    batas_kirim: ["Diisi saat Buat surat (sama untuk semua BU)", "22 Desember 2026"],
 };
 
 function renderSuratTemplate(jenis) {

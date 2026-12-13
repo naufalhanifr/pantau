@@ -20,14 +20,16 @@ from ..config import MONTHS
 AKTIVITAS = {"riktor": "kantor", "riklap": "lapangan"}
 NAMA = {"riktor": "Riktor", "riklap": "Riklap"}
 HAL = {"riktor": "Panggilan Pemeriksaan Kantor", "riklap": "Pemberitahuan Pemeriksaan Lapangan"}
-ISIAN = ("nomor", "tanggal_surat", "kode_bu", "nama_bu", "hari_tanggal", "waktu", "batas_kirim")
+ISIAN = ("nomor", "tanggal_surat", "kode_bu", "nama_bu", "hari_tanggal", "waktu")
+# Isian yang sudah dihapus: template tersimpan yang masih memuatnya tidak boleh menampilkan teks mentah {..}, jadi diisi kosong.
+DIHAPUS = ("batas_kirim",)
 HARI = ("Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu")
 # Nomor surat = <urut>/V-03/<BBTT>; periode BBTT = bulan dan 2 digit tahun Tanggal surat.
 NOMOR_SQL = "s.nomor_urut || '/V-03/' || s.periode"
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 _TEXT = re.compile(r"(<w:t(?:\s[^>]*)?>)([^<]*)</w:t>")
-_PLACEHOLDER = re.compile(r"\{(" + "|".join(ISIAN) + r")\}")
+_PLACEHOLDER = re.compile(r"\{(" + "|".join(ISIAN + DIHAPUS) + r")\}")
 _ANY = re.compile(r"\{([^{}\s]{1,40})\}")
 _PART = re.compile(r"word/(document|header\d*|footer\d*)\.xml")
 # LibreOffice mengambil sumber luar (gambar/berkas tertaut, field penarik isi) saat membuat PDF: template yang memuatnya ditolak,
@@ -62,14 +64,14 @@ def tanggal(value: date) -> str:
 
 
 def values(row: dict[str, Any]) -> dict[str, str]:
-    """row: jenis, nomor_urut, tanggal_surat, batas_kirim, kode_bu, nama_bu, tanggal (pemeriksaan), jam_mulai, jam_selesai."""
+    """row: jenis, nomor_urut, tanggal_surat, kode_bu, nama_bu, tanggal (pemeriksaan), jam_mulai, jam_selesai."""
     jam = row["jenis"] == "riktor" and row["jam_mulai"] and row["jam_selesai"]
     return {
         "nomor": nomor(row["nomor_urut"], row["tanggal_surat"]), "tanggal_surat": tanggal(row["tanggal_surat"]),
         "kode_bu": row["kode_bu"], "nama_bu": row["nama_bu"],
         "hari_tanggal": f"{HARI[row['tanggal'].weekday()]}, {tanggal(row['tanggal'])}",
         "waktu": f"{row['jam_mulai'].replace(':', '.')} - {row['jam_selesai'].replace(':', '.')}" if jam else "",
-        "batas_kirim": tanggal(row["batas_kirim"]),
+        **dict.fromkeys(DIHAPUS, ""),
     }
 
 
@@ -326,8 +328,7 @@ def sample(jenis: str) -> bytes:
     """Template CONTOH buatan aplikasi (bukan surat resmi) agar pemilik tahu cara menulis isian."""
     lines = [f"CONTOH TEMPLATE {NAMA[jenis].upper()} - BUKAN SURAT RESMI", "Nomor: {nomor}", "Bekasi, {tanggal_surat}",
              f"Hal: {HAL[jenis]}", "Kepada Yth. Pimpinan {nama_bu} (Kode {kode_bu})", "di Kota Bekasi",
-             "Pemeriksaan dilaksanakan pada {hari_tanggal}" + (" pukul {waktu} WIB." if jenis == "riktor" else "."),
-             "Dokumen dikirim paling lambat {batas_kirim}."]
+             "Pemeriksaan dilaksanakan pada {hari_tanggal}" + (" pukul {waktu} WIB." if jenis == "riktor" else ".")]
     body = "".join(f"<w:p><w:r><w:t xml:space=\"preserve\">{escape(line)}</w:t></w:r></w:p>" for line in lines)
     buffer = BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as book:

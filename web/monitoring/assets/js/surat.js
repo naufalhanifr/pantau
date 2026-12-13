@@ -56,7 +56,6 @@ async function suratBuat(body, jenis, st) {
     const kandidat = card({title: `Aktivitas ${S.sumber}`, body: table});
 
     const tglSurat = textField("Tanggal Surat", st.tanggal || todayWib(), {type: "date"});
-    const batas = textField("Batas Kirim Dokumen", st.batas || "", {type: "date"});
     const awal = textField("Nomor Awal", "", {type: "number", placeholder: "Contoh: 76"}); awal.input.min = "1";
     const isi = button("Isi otomatis +1", {kind: "secondary", onClick: () => {
         const n = Number(awal.input.value);
@@ -66,7 +65,7 @@ async function suratBuat(body, jenis, st) {
         drawPreview();
     }});
     const form = Object.assign(document.createElement("div"), {className: "p-inline-form"});
-    form.append(tglSurat, batas, awal, isi);
+    form.append(tglSurat, awal, isi);
     const nomorCard = card({title: "Nomor Surat", desc: "Atur tanggal surat dan nomor awal. Isi otomatis mengisi nomor aktivitas terpilih berurutan; tiap nomor tetap bisa diubah.", body: Object.assign(document.createElement("div"), {className: "p-card-body"})});
     $(".p-card-body", nomorCard).append(form);
 
@@ -92,7 +91,6 @@ async function suratBuat(body, jenis, st) {
         $(`[data-lengkap="${id}"]`, prevBody).textContent = nomorLengkap(nomor.get(id), tglSurat.input.value);
     });
     tglSurat.input.addEventListener("change", () => { st.tanggal = tglSurat.input.value; drawPreview(); });
-    batas.input.addEventListener("change", () => { st.batas = batas.input.value; });
 
     table.addEventListener("change", e => {
         const t = e.target;
@@ -120,11 +118,10 @@ async function suratBuat(body, jenis, st) {
 
     async function submit() {
         const sel = selected(), errors = {};
-        [tglSurat, batas].forEach(f => f.error(""));
+        tglSurat.error("");
         errLine.textContent = "";
         let bad = 0;
         if (!tglSurat.input.value) { tglSurat.error("Tanggal surat wajib diisi."); bad++; }
-        if (!batas.input.value) { batas.error("Batas kirim dokumen wajib diisi."); bad++; }
         const seen = new Map();
         sel.forEach(r => {
             const v = nomor.get(r.aktivitas_id) || "", n = Number(v);
@@ -135,14 +132,14 @@ async function suratBuat(body, jenis, st) {
         });
         bad += Object.keys(errors).length;
         if (bad) { drawPreview(errors); errLine.textContent = `${bad} isian perlu diperbaiki sebelum surat dibuat.`; return; }
-        const req = {jenis, tanggal_surat: tglSurat.input.value, batas_kirim: batas.input.value, items: sel.map(r => ({aktivitas_id: r.aktivitas_id, nomor_urut: Number(nomor.get(r.aktivitas_id))}))};
+        const req = {jenis, tanggal_surat: tglSurat.input.value, items: sel.map(r => ({aktivitas_id: r.aktivitas_id, nomor_urut: Number(nomor.get(r.aktivitas_id))}))};
         buat.disabled = true;
         try {
             let cek;
             try { cek = await api("/api/surat", {method: "POST", body: {...req, cek: true}}); }
             catch (e) { errLine.textContent = suratError(e); return; }
             const ok = await confirmDialog({title: `Buat ${cek.items.length} surat ${SURAT[jenis].title}`,
-                message: `${cek.items.map(i => `${i.nomor} · ${i.nama_bu}`).join("\n")}\n\nTanggal surat ${formatDate(req.tanggal_surat)}, batas kirim ${formatDate(req.batas_kirim)}. ${cek.items.length > 1 ? "File .zip" : "File PDF"} langsung diunduh.`, confirmText: "Buat surat"});
+                message: `${cek.items.map(i => `${i.nomor} · ${i.nama_bu}`).join("\n")}\n\nTanggal surat ${formatDate(req.tanggal_surat)}. ${cek.items.length > 1 ? "File .zip" : "File PDF"} langsung diunduh.`, confirmText: "Buat surat"});
             if (!ok) return;
             try { await apiDownload("/api/surat", {method: "POST", body: {...req, cek: false}}, cek.items.length > 1 ? `Surat ${SURAT[jenis].title}.zip` : cek.items[0].nama_file); }
             catch (e) { errLine.textContent = suratError(e); return; }
