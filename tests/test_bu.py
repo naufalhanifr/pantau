@@ -140,7 +140,7 @@ with TestClient(app) as client:
     # Upload L3 (format centang): bulan wajib dan dicatat; juga_l2 = BU yang juga di L2; Sheet1 tanpa header dilewati.
     # Kolom: kode, nama, bulan menunggak, nilai, terbayar, tanggal terakhir bayar, sisa, [Dalam Pemantauan, Selesai, Ditemukan, Tidak Ditemukan].
     l3_rows = [["00000001", "PT SATU", 12, 20000, 5000, "17 Januari 2026", 15000, "√", None, "✓", None, "Budi"],
-               ["00000006", "PT ENAM", 13, 8000, 8000, datetime(2026, 3, 2), "Rp-", None, "v", None, "x", None],
+               ["00000006", "PT ENAM", 13, 8000, 8000, datetime(2026, 3, 2), "Rp-", None, "v", None, "☑", None],
                ["00000007", "PT TUJUH", 1, " Rp -  ", "-", None, "-", None, None, None, None, None]]
     l3 = lambda rows, **params: client.post("/api/admin/bu-l3/upload", headers=root, params={"tahun": 2026, "bulan": "Maret", **params},
                                             files=xlsx3(rows))
@@ -148,13 +148,23 @@ with TestClient(app) as client:
     def row3(**kw):
         base = dict(kode="00000001", nama="PT SATU", bln=1, nilai=100, bayar=30, tgl=None, sisa=70, dp=None, sel=None, dit=None, tdk=None, petugas=None)
         return list({**base, **kw}.values())
-    both = l3([row3(dp="x", sel="x")])
+    both = l3([row3(dp="√", sel="✓")])
     assert both.status_code == 422 and "Sheet Desember 2026 baris 3 (Kode 00000001): Status Kepatuhan: hanya boleh satu centang" in both.json()["detail"], both.text
-    both = l3([row3(dit="x", tdk="x")])
+    both = l3([row3(dit="V", tdk=" v ")])
     assert both.status_code == 422 and "Kondisi Badan Usaha: hanya boleh satu centang" in both.json()["detail"], both.text
-    for blank in ("-", "0", 0, "   ", " - "):   # bukan centang: dianggap kosong
-        assert l3([row3(dp=blank, sel=blank, dit=blank, tdk=blank)]).status_code == 200, blank
+    # Aturan pemilik: centang HANYA √ ✓ ✔ ☑ atau v/V (spasi diabaikan); isi lain apa pun = kosong, tanpa galat dan tanpa peringatan.
+    for blank in ("0", "00", "-", "—", "tidak", "x", "X", "Ya", "1", 0, 1, "   ", " - ", "vv", "v1", "√√"):
+        response = l3([row3(dp=blank, sel=blank, dit=blank, tdk=blank)])
+        assert response.status_code == 200 and response.json()["peringatan"] == [], (blank, response.text)
+    for mark in ("√", "✓", "✔", "☑", "v", "V", " v ", " √ ", "✔\ufe0f"):
+        assert l3([row3(dp=mark, sel="x")]).status_code == 200, mark       # satu centang + "x" (kosong) = tidak dua centang
+        assert "hanya boleh satu centang" in l3([row3(dp=mark, sel="v")]).json()["detail"], mark
     assert l3([row3(dp="-", sel="√")]).status_code == 200   # "-" di satu kolom tidak membuat dua centang
+    # Nilai yang tersimpan: tanda tak dikenal = null (bukan Lunas), centang = nilainya.
+    def parsed(**kw):
+        from backend.services import bu as bu_service
+        return bu_service.read_workbook(xlsx3([row3(**kw)])["file"][1], "l3", 2026)[0][0]
+    assert (parsed(dp="x", sel="0")["status_kepatuhan"], parsed(sel=" V ")["status_kepatuhan"], parsed(dit="✔")["kondisi_bu"], parsed(tdk="tidak")["kondisi_bu"]) == (None, "Lunas", "Ditemukan", None)
     over = l3([row3(bayar=200)])
     assert over.status_code == 422 and "Nominal Piutang Terbayarkan tidak boleh melebihi" in over.json()["detail"], over.text
     beda = l3([row3(), row3(kode="00000002", nama="  ")])
