@@ -88,8 +88,6 @@ function aktRincianModal(jenis, bu, onChange) {
     const body = document.createElement("div");
     body.className = "p-form";
     body.append(info, card({body: t}));
-    const note = !canU && !canH ? Object.assign(document.createElement("p"), {className: "p-hint", textContent: "Ubah dan Hapus tersedia untuk pengguna dengan hak akses terkait."}) : null;
-    if (note) body.append(note);
     let changed = false;
     async function refresh() {
         changed = true;
