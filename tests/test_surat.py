@@ -3,12 +3,15 @@ Data karangan, template CONTOH buatan tes. PDF sungguhan hanya dicek bila LibreO
 from tests import pg  # noqa: F401  (database uji, sebelum backend)
 
 import os
+import re
 import zipfile
 from datetime import date
 from io import BytesIO
+from xml.sax.saxutils import escape
 
 os.environ.setdefault("PANTAU_SECRET_KEY", "kunci-uji")
 
+from defusedxml.ElementTree import fromstring
 from fastapi.testclient import TestClient
 
 from backend.auth import hash_password
@@ -267,5 +270,73 @@ with TestClient(app) as client:
     assert kandidat()[0]["surat"] is None
     assert buat([(satu, 12)]).status_code == 200   # nomor 12 Januari dipakai lagi
     assert client.get("/api/surat/999/unduh", headers=pelihat).status_code == 404
+
+# Blok alamat Riklap/Riktor (gambar EMF + baris "Kantor Cabang") ikut alur badan; di salinan dikunci ke dasar halaman 1 di atas pita.
+NS = (f'{W} xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+      'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"')
+SECT = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr>'
+
+
+def shape(rid="rId11", wrap="<wp:wrapNone/>", pos_v="135890"):
+    return ('<w:drawing><wp:anchor behindDoc="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>-69850</wp:posOffset></wp:positionH>'
+            f'<wp:positionV relativeFrom="paragraph"><wp:posOffset>{pos_v}</wp:posOffset></wp:positionV><wp:extent cx="5431155" cy="970280"/>{wrap}'
+            f'<a:graphic><a:graphicData><pic:pic><pic:blipFill><a:blip r:embed="{rid}"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing>')
+
+
+def para(content="", ppr=""):
+    return f"<w:p>{'<w:pPr>' + ppr + '</w:pPr>' if ppr else ''}{content}</w:p>"
+
+
+def run(content):
+    return f"<w:r>{content}</w:r>"
+
+
+def letter(image="media/image2.emf", rid="rId11", wrap="<wp:wrapNone/>", after=None, sect=SECT, pos_v="135890", between=""):
+    """Surat sintetis: latar halaman di paragraf pertama, badan, TTD, spasi kosong, blok alamat, spasi, lalu paragraf Lampiran."""
+    after = para(run("<w:t>Lampiran nomor : {nomor}</w:t>"), '<w:pStyle w:val="TableParagraph"/><w:spacing w:before="117"/>') if after is None else after
+    body = (f'<w:document {NS}><w:body>' + para(run(shape("rId8", pos_v="0")) + run("<w:t>Kepada {nama_bu}</w:t>")) + para(run("<w:t>isi surat</w:t>"))
+            + para(run("<w:t>RW/nr/PP.01.02</w:t>")) + para() + para('<w:bookmarkStart w:id="3" w:name="x"/>', "<w:tabs/>")
+            + between + para() + para(run(shape(rid, wrap, pos_v)) + run("<w:t>Kantor Cabang Bekasi</w:t>"), '<w:tabs><w:tab w:val="center" w:pos="4906"/></w:tabs><w:jc w:val="both"/>')
+            + para() + para(run("<w:tab/>"), "<w:tabs/>") + after + sect + "</w:body></w:document>")
+    out = BytesIO()
+    with zipfile.ZipFile(BytesIO(surat.sample("riktor"))) as source, zipfile.ZipFile(out, "w") as target:
+        for info in source.infolist():
+            target.writestr(info, body.encode() if info.filename == "word/document.xml" else source.read(info))
+        target.writestr("word/_rels/document.xml.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                        '<Relationship Id="rId8" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.jpeg"/>'
+                        f'<Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="{image}" Id="rId11"/></Relationships>')
+    return out.getvalue()
+
+
+def pinned(name):
+    return text(surat.fill(letter(), {**values, "nama_bu": name}))
+
+
+short, long_ = pinned("PT A"), pinned("PT " + "Panjang " * 13)
+body = short
+# Gambar pindah ke paragraf pertama, relatif halaman: dasar gambar 27 pt dari tepi bawah A4, sejajar tepi kiri teks (kiri 1440 twip + offset lama).
+bottom = 16838 * 635 - 27 * 12700
+assert f'<wp:positionV relativeFrom="page"><wp:posOffset>{bottom - 970280}</wp:posOffset></wp:positionV>' in body, body
+assert f'<wp:positionH relativeFrom="page"><wp:posOffset>{1440 * 635 - 69850}</wp:posOffset></wp:positionH>' in body
+assert body.index("Kepada PT A") < body.index('r:embed="rId11"') < body.index("isi surat"), "gambar di paragraf pertama"
+assert body.find("<w:drawing>", body.index("isi surat")) == -1 and body.count("<wp:anchor ") == 2
+# Baris "Kantor Cabang" jadi frame: x kiri teks, lebar teks, y = puncak gambar - 135890 EMU, tinggi sampai dasar gambar; isi tidak berubah.
+frame = f'<w:framePr w:w="9026" w:h="{round((970280 + 135890) / 635)}" w:hRule="exact" w:wrap="around" w:vAnchor="page" w:hAnchor="page" w:x="1440" w:y="{round((bottom - 970280 - 135890) / 635)}"/>'
+assert f"<w:pPr>{frame}<w:tabs>" in body and "Kantor Cabang Bekasi" in body and "RW/nr/PP.01.02" in body, body
+# Spasi kosong di depan & belakang blok hilang (yang berisi bookmark atau teks tetap); paragraf Lampiran mulai halaman baru.
+assert body.count("</w:p>") == 10 - 3, body.count("</w:p>")
+assert '<w:pPr><w:pStyle w:val="TableParagraph"/><w:pageBreakBefore/><w:spacing w:before="117"/></w:pPr>' in body and 'w:id="3"' in body
+# Posisi tidak bergantung panjang nama BU; XML tetap sah.
+assert re.sub(r"Kepada [^<]*", "", long_) == re.sub(r"Kepada [^<]*", "", short)
+fromstring(short.encode())
+# Sudah ada page break (pageBreakBefore atau br page): tidak ditambah lagi.
+assert text(surat.fill(letter(after=para(run("<w:t>L</w:t>"), "<w:pageBreakBefore/>")), values)).count("pageBreakBefore") == 1
+assert text(surat.fill(letter(after=para(run('<w:br w:type="page"/><w:t>L</w:t>'))), values)).count("pageBreakBefore") == 0
+# Struktur tidak dikenali: tidak ada yang diubah (hanya isian yang terisi).
+for odd in (letter(image="media/image2.png"), letter(wrap='<wp:wrapSquare wrapText="bothSides"/>'), letter(pos_v="-5"), letter(sect=SECT + SECT),
+            letter(after="<w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>"), letter(after=""), letter(rid="rId99"),
+            letter(after=para(run("<w:t>L</w:t>"), "<w:framePr/>"))):
+    original = text(odd)
+    assert text(surat.fill(odd, values)).replace(' xml:space="preserve"', "") == original.replace("{nama_bu}", escape(values["nama_bu"])).replace("{nomor}", values["nomor"]), original[-600:]
 
 print("ok")

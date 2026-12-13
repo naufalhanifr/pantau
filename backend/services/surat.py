@@ -101,6 +101,108 @@ def _fill_paragraph(xml: str, data: dict[str, str]) -> str:
     return "".join(pieces) + xml[last:]
 
 
+# Blok alamat (baris "Kantor Cabang" + gambar EMF) ikut mengalir di badan: nama BU panjang menurunkannya ke pita hijau di dasar halaman.
+# Salinan dikunci ke halaman 1: gambar 27 pt dari tepi bawah (teks terbawah ±5 mm di atas pita), baris "Kantor Cabang" jadi frame di atasnya.
+_PARAGRAPH = re.compile(r"<w:tbl[ >]|</w:tbl>|<w:p(?:\s[^>]*)?(?<!/)>.*?</w:p>", re.S)
+_PPR_HEAD = re.compile(r"(<w:pPr>(?:<w:(?:pStyle|keepNext|keepLines)\b[^>]*/>)*)")
+_EMU, _BLOCK_BOTTOM = 635, 27 * 12700   # EMU per twip; jarak dasar gambar ke tepi bawah halaman
+
+
+def _attr(tag: str, name: str) -> str | None:
+    found = re.search(rf'\b{name}="([^"]*)"', tag)
+    return found[1] if found else None
+
+
+def _blank(paragraph: str) -> bool:
+    """Paragraf hanya spasi: tanpa teks, gambar, page break, field, bookmark, frame, atau pemisah seksi."""
+    if re.search(r"<w:(?:drawing|pict|object|br|fldChar|fldSimple|sectPr|framePr|bookmark\w+|hyperlink|instrText)\b", paragraph):
+        return False
+    body = re.sub(r"<w:(pPr|rPr)>.*?</w:\1>|<w:(?:lastRenderedPageBreak|tab)\s*/>|<w:r(?:\s[^>]*)?>|</w:r>|<w:t(?:\s[^>]*)?>\s*</w:t>", "", paragraph, flags=re.S)
+    return re.fullmatch(r"<w:p(?:\s[^>]*)?>\s*</w:p>", body) is not None
+
+
+def _in_ppr(paragraph: str, tag: str) -> str | None:
+    if re.search(r"<w:pPr\s*/>", paragraph):
+        return None
+    if "<w:pPr>" in paragraph:
+        return _PPR_HEAD.sub(lambda m: m[1] + tag, paragraph, count=1)
+    return re.sub(r"^(<w:p(?:\s[^>]*)?>)", lambda m: f"{m[1]}<w:pPr>{tag}</w:pPr>", paragraph, count=1)
+
+
+def _pin_address(xml: str, targets: dict[str, str]) -> str:
+    """Kunci blok alamat ke halaman 1. Struktur tidak dikenali -> xml dikembalikan apa adanya."""
+    sect = re.findall(r"<w:sectPr\b", xml)
+    size, margin = re.search(r"<w:pgSz\b[^>]*>", xml), re.search(r"<w:pgMar\b[^>]*>", xml)
+    if "txbxContent" in xml or len(sect) != 1 or not size or not margin:
+        return xml
+    try:
+        page_w, page_h = int(_attr(size[0], "w:w")), int(_attr(size[0], "w:h"))
+        left, right = int(_attr(margin[0], "w:left")), int(_attr(margin[0], "w:right"))
+    except (TypeError, ValueError):
+        return xml
+    blocks, depth, table = [], 0, 0   # paragraf & tabel tingkat atas, urut dokumen: (jenis, awal, akhir)
+    for match in _PARAGRAPH.finditer(xml):
+        if match[0].startswith("<w:tbl"):
+            depth += 1
+            table = match.start() if depth == 1 else table
+        elif match[0] == "</w:tbl>":
+            depth -= 1
+            if depth == 0:
+                blocks.append(("tbl", table, match.end()))
+        elif depth == 0:
+            blocks.append(("p", match.start(), match.end()))
+    emf = [i for i, (kind, a, b) in enumerate(blocks) if kind == "p" and "<wp:anchor" in xml[a:b]
+           and (m := re.search(r'r:embed="([^"]+)"', xml[a:b])) and targets.get(m[1], "").lower().endswith(".emf")]
+    if len(emf) != 1 or emf[0] == 0:
+        return xml
+    at = emf[0]
+    start, end = blocks[at][1], blocks[at][2]
+    paragraph = xml[start:end]
+    shape = re.findall(r"<w:drawing>.*?</w:drawing>", paragraph, re.S)
+    if len(shape) != 1 or "<w:framePr" in paragraph or "<wp:wrapNone/>" not in shape[0]:
+        return xml
+    pos_h = re.search(r'<wp:positionH relativeFrom="column"><wp:posOffset>(-?\d+)</wp:posOffset></wp:positionH>', shape[0])
+    pos_v = re.search(r'<wp:positionV relativeFrom="paragraph"><wp:posOffset>(-?\d+)</wp:posOffset></wp:positionV>', shape[0])
+    extent = re.search(r'<wp:extent cx="\d+" cy="(\d+)"\s*/>', shape[0])
+    if not (pos_h and pos_v and extent) or not 0 <= int(pos_v[1]) < int(extent[1]):
+        return xml
+    # Run yang hanya berisi gambar itu dipindah utuh.
+    inside = paragraph.find(shape[0])
+    run_start = max(paragraph.rfind("<w:r>", 0, inside), paragraph.rfind("<w:r ", 0, inside))
+    run_end = paragraph.find("</w:r>", inside) + len("</w:r>")
+    run = paragraph[run_start:run_end]
+    if run_start < 0 or len(re.findall(r"<w:r[ >]", run)) != 1 or "<w:t>" in run or "<w:t " in run:
+        return xml
+    height, offset = int(extent[1]), int(pos_v[1])
+    top = page_h * _EMU - _BLOCK_BOTTOM - height   # puncak gambar dari tepi atas halaman
+    moved = run.replace(pos_h[0], f'<wp:positionH relativeFrom="page"><wp:posOffset>{left * _EMU + int(pos_h[1])}</wp:posOffset></wp:positionH>')
+    moved = moved.replace(pos_v[0], f'<wp:positionV relativeFrom="page"><wp:posOffset>{top}</wp:posOffset></wp:positionV>')
+    frame = (f'<w:framePr w:w="{page_w - left - right}" w:h="{round((height + offset) / _EMU)}" w:hRule="exact" w:wrap="around" '
+             f'w:vAnchor="page" w:hAnchor="page" w:x="{left}" w:y="{round((top - offset) / _EMU)}"/>')
+    framed = _in_ppr(paragraph[:run_start] + paragraph[run_end:], frame)
+    # Spasi kosong di depan & belakang blok dibuang; paragraf isi pertama sesudahnya (halaman Lampiran) mulai halaman baru.
+    spacers, k = [], at - 1
+    while k > 0 and blocks[k][0] == "p" and _blank(xml[blocks[k][1]:blocks[k][2]]):
+        spacers.append(k)
+        k -= 1
+    k = at + 1
+    while k < len(blocks) and blocks[k][0] == "p" and _blank(xml[blocks[k][1]:blocks[k][2]]):
+        spacers.append(k)
+        k += 1
+    following = xml[blocks[k][1]:blocks[k][2]] if k < len(blocks) and blocks[k][0] == "p" else None
+    if framed is None or following is None or "<w:framePr" in following or "<w:sectPr" in following or blocks[0][0] != "p":
+        return xml
+    if "<w:pageBreakBefore" not in following and 'w:type="page"' not in following:
+        following = _in_ppr(following, "<w:pageBreakBefore/>")
+        if following is None:
+            return xml
+    edits = [(blocks[0][2] - len("</w:p>"), blocks[0][2] - len("</w:p>"), moved), (start, end, framed), (blocks[k][1], blocks[k][2], following)]
+    edits += [(blocks[i][1], blocks[i][2], "") for i in spacers]
+    for a, b, text in sorted(edits, reverse=True):
+        xml = xml[:a] + text + xml[b:]
+    return xml
+
+
 def _local(name: str) -> str:
     return name.rsplit("}", 1)[-1]
 
@@ -191,11 +293,14 @@ def fill(content: bytes, data: dict[str, str]) -> bytes:
     """Template .docx + nilai isian -> .docx terisi (badan, header, footer)."""
     source, buffer = _parts(content), BytesIO()
     with source, zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as target:
+        rels = source.read("word/_rels/document.xml.rels").decode("utf-8") if "word/_rels/document.xml.rels" in source.namelist() else ""
+        targets = {_attr(tag, "Id"): _attr(tag, "Target") or "" for tag in re.findall(r"<Relationship\b[^>]*>", rels)}
         for info in source.infolist():
             raw = source.read(info)
             if _PART.fullmatch(info.filename):
                 # Dipotong per akhir paragraf: isian tidak pernah menyeberang paragraf.
-                raw = "</w:p>".join(_fill_paragraph(chunk, data) for chunk in raw.decode("utf-8").split("</w:p>")).encode("utf-8")
+                xml = "</w:p>".join(_fill_paragraph(chunk, data) for chunk in raw.decode("utf-8").split("</w:p>"))
+                raw = (_pin_address(xml, targets) if info.filename == "word/document.xml" else xml).encode("utf-8")
             target.writestr(info, raw)
     return buffer.getvalue()
 
