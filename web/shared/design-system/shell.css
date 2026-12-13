@@ -1,7 +1,8 @@
 /* Kerangka aplikasi: Sidebar 240 (Nav section, Nav item), Top bar 72, Content 24, Page head; halaman login. */
 .p-app { display: flex; min-height: 100vh; background: var(--pantau-bg-primary); }
 .p-sidebar { position: sticky; top: 0; flex: none; display: flex; flex-direction: column; gap: 4px; width: var(--pantau-sidebar-width); height: 100vh; padding: 0 12px 16px; overflow-y: auto; background: var(--pantau-bg-primary); border-right: 1px solid var(--pantau-border-default); }
-.p-sidebar-brand { flex: none; display: flex; align-items: center; height: var(--pantau-topbar-height); padding: 0 12px; }
+/* Header logo setinggi Top bar; garis bawah selebar Sidebar, sejajar garis bawah Top bar (Figma: Header line). */
+.p-sidebar-brand { flex: none; display: flex; align-items: flex-start; height: var(--pantau-topbar-height); margin: 0 -12px; padding: 16px 24px 0; border-bottom: 1px solid var(--pantau-border-default); }
 .p-sidebar-brand img { display: block; width: 86px; height: 40px; }
 .p-sidebar-brand .p-brand-mark { display: none; width: 40px; }
 .p-nav-section { padding: 12px 12px 4px; font-size: var(--pantau-font-size-text-xs); line-height: var(--pantau-line-height-text-xs); font-weight: 600; color: var(--pantau-text-tertiary); }
@@ -49,10 +50,10 @@
 /* Sidebar ciut 68px (desktop): hanya ikon, logo Mark 40x40; sub menu disembunyikan, label tetap terbaca pembaca layar. */
 @media (min-width: 1024px) {
   .p-app.is-nav-collapsed .p-sidebar { width: 68px; overflow-x: hidden; }
-  .p-app.is-nav-collapsed .p-sidebar-brand { padding: 0 2px; }
+  .p-app.is-nav-collapsed .p-sidebar-brand { padding: 16px 0 0 14px; margin-bottom: 12px; }
   .p-app.is-nav-collapsed .p-brand-full, .p-app.is-nav-collapsed .p-nav-chevron, .p-app.is-nav-collapsed .p-nav-sub { display: none; }
   .p-app.is-nav-collapsed .p-sidebar-brand .p-brand-mark { display: block; }
-  .p-app.is-nav-collapsed .p-nav-section { height: 1px; margin: 8px 0; padding: 0; overflow: hidden; color: transparent; background: var(--pantau-border-default); }
+  .p-app.is-nav-collapsed .p-nav-section { display: none; }
   .p-app.is-nav-collapsed .p-nav-item { justify-content: center; padding: 0; }
   .p-app.is-nav-collapsed .p-nav-item > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
