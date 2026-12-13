@@ -193,6 +193,23 @@ with TestClient(app) as client:
     assert (last["action"], last["bulan"], last["rows_deleted"], len(last["detail"]["keluar"])) == ("hapus", "Maret", 2, 2), last
     entry = client.get("/api/aktivitas/log", headers=root).json()["rows"][0]
     assert (entry["aksi"], entry["objek"], entry["data"]) == ("hapus", "bu_l2", {"tahun": 2027, "bulan": "Maret", "baris": 2}), entry
+    # Hapus Daftar L3 (tahun 2027 agar data 2026 tetap): hak Hapus BU L3, tahun wajib, tahun kosong 404, backup dulu, Riwayat (bulan pencatatan
+    # terakhir) dan audit; ringkasan admin 0 baris.
+    l3_2027 = client.post("/api/admin/bu-l3/upload", headers=root, params={"tahun": 2027, "bulan": "Juli", "simpan": True}, files=xlsx3(l3_rows[:2]))
+    assert l3_2027.json()["written"] == 2
+    hapus3 = lambda **params: client.delete("/api/bu/l3/tahun", headers=params.pop("headers", root), params=params)
+    assert hapus3(tahun=2027, headers=uploader).status_code == 403 and hapus3().status_code == 422
+    assert "Tidak ada data BU L3 tahun 2030" in hapus3(tahun=2030).json()["detail"]
+    before = dumps()
+    assert hapus3(tahun=2027).json() == {"deleted": 2} and dumps() == before + 1
+    assert hapus3(tahun=2027).status_code == 404
+    assert client.get("/api/bu/l3?tahun=2027", headers=root).json()["rows"] == [] and len(client.get("/api/bu/l3?tahun=2026", headers=root).json()["rows"]) == 3
+    last = client.get("/api/admin/history?jenis=bu_l3&tahun=2027", headers=root).json()["rows"][0]
+    assert (last["action"], last["bulan"], last["rows_deleted"], [k["kode_bu"] for k in last["detail"]["keluar"]]) == ("hapus", "Juli", 2, ["00000001", "00000006"]), last
+    assert client.get("/api/aktivitas/log", headers=root).json()["rows"][0]["data"] == {"tahun": 2027, "baris": 2}
+    assert client.get("/api/admin/summary?tahun=2027", headers=root).json()["bu_l3"] == {"rows": 0, "total": 0, "bulan": "Juli"}
+    assert client.get("/api/admin/summary?tahun=2026", headers=root).json()["bu_l3"] == {"rows": 3, "total": 15000, "bulan": "Maret"}
+
     # Template: header aplikasi terbaca kembali; berisi baris CONTOH saja = tidak ada yang disimpan.
     # Template L3 tanpa bulan (bulan kalau dikirim diabaikan); tanpa kolom Keterangan; L2 tetap butuh bulan.
     for query in ("", "&bulan=Maret", "&bulan=ngawur"):

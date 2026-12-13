@@ -149,6 +149,23 @@ def update_l3(row_id: int, body: L3Body, user: dict = Depends(allow("bu_l3", "ub
     return _edit("bu_l3", row_id, values, user)
 
 
+# Sebelum /l3/{row_id}: route pertama yang cocok yang dipakai.
+@api.delete("/l3/tahun")
+def delete_l3_year(tahun: int = Query(ge=2000, le=2100), user: dict = Depends(allow("bu_l3", "hapus"))):
+    """Hapus Daftar L3: semua BU L3 tahun itu; aktivitas tetap. Backup dulu seperti upload ganti."""
+    with connect() as conn:
+        if not conn.execute("SELECT 1 FROM bu_l3 WHERE tahun = %s LIMIT 1", (tahun,)).fetchone():
+            raise HTTPException(status_code=404, detail=f"Tidak ada data BU L3 tahun {tahun}.")
+    backup_db("sebelum-ganti")
+    with connect() as conn:
+        rows = conn.execute("DELETE FROM bu_l3 WHERE tahun = %s RETURNING kode_bu, nama_bu", (tahun,)).fetchall()
+        last = conn.execute("SELECT bulan FROM import_log WHERE jenis = 'bu_l3' AND tahun = %s ORDER BY id DESC LIMIT 1", (tahun,)).fetchone()
+        keluar = [{"kode_bu": r["kode_bu"], "nama_bu": r["nama_bu"]} for r in sorted(rows, key=lambda r: r["kode_bu"])]
+        log_change(conn, "hapus", "Hapus Daftar L3", "bu_l3", tahun, last["bulan"] if last else "", 0, len(rows), {"masuk": [], "keluar": keluar})
+        audit(conn, user, "hapus", "bu_l3", None, None, {"tahun": tahun, "baris": len(rows)})
+    return {"deleted": len(rows)}
+
+
 @api.delete("/l3/{row_id}")
 def delete_l3(row_id: int, user: dict = Depends(allow("bu_l3", "hapus"))):
     return _delete("bu_l3", row_id, user)
