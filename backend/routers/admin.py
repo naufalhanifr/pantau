@@ -175,21 +175,27 @@ def upload(file: UploadFile = File(...), jenis: str = "", bulan: str = "", user:
 TEMPLATE_NAMES = {"tagihan": "Tagihan", "pembayaran": "Pembayaran", "karyawan": "Karyawan", "ppu_pn": "PPU PN", "bu_l2": "BU L2", "bu_l3": "BU L3"}
 
 
-@api.get("/template")
-def template(jenis: JenisRiwayat, bulan: str, tahun: int = Depends(year), user: dict = Depends(current_user)):
-    manager(user, jenis)
-    check_month(bulan)
-    if jenis == "ppu_pn":
-        content, filename = ppu_pn.build_template(bulan, tahun), f"PPU PN sd {bulan} {tahun}.xlsx"
-    elif jenis in ("bu_l2", "bu_l3"):
-        content, filename = bu.build_template(jenis[3:], bulan, tahun), f"Template {TEMPLATE_NAMES[jenis]} {bulan} {tahun}.xlsx"
-    else:
-        content = karyawan.build_template(bulan, tahun) if jenis == "karyawan" else build_template(bulan)
-        filename = f"Template {TEMPLATE_NAMES[jenis]} {bulan} {tahun}.xlsx"
+def _xlsx(content: bytes, filename: str) -> Response:
     return Response(
         content, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@api.get("/template")
+def template(jenis: JenisRiwayat, bulan: str = "", tahun: int = Depends(year), user: dict = Depends(current_user)):
+    manager(user, jenis)
+    if jenis == "bu_l3":   # daftar setahun: tanpa bulan; parameter bulan diabaikan
+        return _xlsx(bu.build_template("l3", "", tahun), f"Template BU L3 {tahun}.xlsx")
+    check_month(bulan)
+    if jenis == "ppu_pn":
+        content, filename = ppu_pn.build_template(bulan, tahun), f"PPU PN sd {bulan} {tahun}.xlsx"
+    elif jenis == "bu_l2":
+        content, filename = bu.build_template("l2", bulan, tahun), f"Template {TEMPLATE_NAMES[jenis]} {bulan} {tahun}.xlsx"
+    else:
+        content = karyawan.build_template(bulan, tahun) if jenis == "karyawan" else build_template(bulan)
+        filename = f"Template {TEMPLATE_NAMES[jenis]} {bulan} {tahun}.xlsx"
+    return _xlsx(content, filename)
 
 
 @api.post("/import")

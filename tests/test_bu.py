@@ -121,15 +121,13 @@ with TestClient(app) as client:
     l3 = lambda rows, **params: client.post("/api/admin/bu-l3/upload", headers=root, params={"tahun": 2026, "bulan": "Maret", **params},
                                             files=xlsx(L3_HEADER, rows, title_rows=0, name="L3 Baru.xlsx"))
     assert client.post("/api/admin/bu-l3/upload", headers=root, params={"tahun": 2026}, files=xlsx(L3_HEADER, l3_rows)).status_code == 422
-    assert l3([["00000001", "PT SATU", 1, 1, 0, 1, "Ditunda", "", None]]).status_code == 422
+    assert "Dalam Pemantauan atau Lunas" in l3([["00000001", "PT SATU", 1, 1, 0, 1, "Ditunda", "", None]]).json()["detail"]
     over = l3([["00000001", "PT SATU", 1, 100, 200, 0, "Selesai", "", None]])
     assert over.status_code == 422 and "Nominal Piutang Terbayarkan tidak boleh melebihi" in over.json()["detail"], over.text
     beda = l3([["00000001", "PT SATU", 1, 100, 30, 0, "Selesai", "", None], ["00000002", "  ", 1, 1, 0, 1, "Selesai", "", None]])
     assert beda.status_code == 422 and "Badan Usaha wajib diisi" in beda.json()["detail"], beda.text
     beda = l3([["00000001", "PT SATU", 1000, 100, 30, 0, "Selesai", "", None]])
     assert beda.status_code == 422 and "Jumlah Bulan Menunggak maksimal 999" in beda.json()["detail"], beda.text
-    beda = l3([["00000001", "PT SATU", 1, 100, 30, 0, "Selesai", "x" * 5001, None]])
-    assert beda.status_code == 422 and "Keterangan maksimal 5000" in beda.json()["detail"], beda.text
     beda = l3([["00000001", "PT SATU", 1, 100, 30, 0, "Selesai", "", None]]).json()
     assert beda["total_tunggakan"] == 70 and beda["peringatan"][0].endswith("Sisa Piutang di file 0, dihitung 70."), beda
     preview = l3(l3_rows).json()
@@ -155,8 +153,15 @@ with TestClient(app) as client:
     entry = client.get("/api/aktivitas/log", headers=root).json()["rows"][0]
     assert (entry["aksi"], entry["objek"], entry["data"]) == ("hapus", "bu_l2", {"tahun": 2027, "bulan": "Maret", "baris": 2}), entry
     # Template: header aplikasi terbaca kembali; berisi baris CONTOH saja = tidak ada yang disimpan.
-    for jenis, header in (("bu_l2", "Status"), ("bu_l3", "Nilai Piutang TMT 31 Desember 2025")):
-        content = client.get(f"/api/admin/template?jenis={jenis}&bulan=Maret&tahun=2026", headers=root).content
+    # Template L3 tanpa bulan (bulan kalau dikirim diabaikan); tanpa kolom Keterangan; L2 tetap butuh bulan.
+    for query in ("", "&bulan=Maret", "&bulan=ngawur"):
+        response = client.get(f"/api/admin/template?jenis=bu_l3&tahun=2026{query}", headers=root)
+        assert response.status_code == 200 and 'filename="Template BU L3 2026.xlsx"' in response.headers["content-disposition"], query
+        book = load_workbook(BytesIO(response.content))
+        assert len(book.worksheets) == 1 and "Keterangan" not in [c.value for c in book.active[1]]
+    assert client.get("/api/admin/template?jenis=bu_l2&tahun=2026", headers=root).status_code == 422
+    for jenis, header, query in (("bu_l2", "Status", "&bulan=Maret"), ("bu_l3", "Nilai Piutang TMT 31 Desember 2025", "")):
+        content = client.get(f"/api/admin/template?jenis={jenis}&tahun=2026{query}", headers=root).content
         assert header in [c.value for c in load_workbook(BytesIO(content)).active[1]], jenis
         path = "/api/admin/bu-l2/upload" if jenis == "bu_l2" else "/api/admin/bu-l3/upload"
         empty = client.post(path, headers=root, params={"tahun": 2026, "bulan": "Maret"}, files={"file": ("t.xlsx", BytesIO(content), "x")})
@@ -174,7 +179,8 @@ with TestClient(app) as client:
     assert [r["kode_bu"] for r in client.get("/api/bu/l2?tahun=2025", headers=lihat).json()["rows"]] == ["00000003"]
     assert client.get("/api/bu/l3?tahun=2026", headers=lihat).status_code == 403
     l3_list = client.get("/api/bu/l3?tahun=2026", headers=petugas).json()["rows"]
-    assert [(r["kode_bu"], r["status_kepatuhan"], r["kategori"]) for r in l3_list] == [("00000001", "Dalam Pemantauan", ["L2", "L3"]), ("00000006", "Selesai", ["L3"])]
+    assert [(r["kode_bu"], r["status_kepatuhan"], r["kategori"]) for r in l3_list] == [("00000001", "Dalam Pemantauan", ["L2", "L3"]), ("00000006", "Lunas", ["L3"])]   # "selesai" di file lama disimpan sebagai Lunas
+    assert all("keterangan" not in r for r in l3_list)   # kolom Keterangan di file (L3_HEADER) diabaikan dan sudah tidak ada
 
     # Ubah BU L2: Sisa dan Status dihitung server; Hapus BU hanya mengeluarkan dari daftar. Butuh hak Ubah/Hapus BU L2.
     row = next(r for r in page["rows"] if r["kode_bu"] == "00000005")
@@ -188,12 +194,12 @@ with TestClient(app) as client:
         assert client.put(f"/api/bu/l2/{row['id']}", headers=root, json={**body, **wrong}).status_code == 422, wrong
     l3_id = l3_list[0]["id"]
     assert client.put(f"/api/bu/l3/{l3_id}", headers=root, json={"nama_bu": "PT SATU", "jml_bulan_menunggak": 1, "nilai_piutang": 1,
-                                                                 "piutang_terbayar": 0, "keterangan": "x" * 5001}).status_code == 422
+                                                                 "piutang_terbayar": 0, "status_kepatuhan": "Selesai"}).status_code == 422   # PUT: nama lama ditolak
     assert client.put(f"/api/bu/l3/{l3_id}", headers=root, json={"nama_bu": "PT SATU", "jml_bulan_menunggak": 10 ** 15, "nilai_piutang": 1,
                                                                  "piutang_terbayar": 0}).status_code == 422
     edited = client.put(f"/api/bu/l3/{l3_id}", headers=root, json={"nama_bu": "PT SATU", "jml_bulan_menunggak": 12, "nilai_piutang": 20000,
-                                                                   "piutang_terbayar": 8000, "status_kepatuhan": "Selesai", "keterangan": " Lunas sebagian "}).json()["row"]
-    assert (edited["sisa_piutang"], edited["keterangan"]) == (12000, "Lunas sebagian")
+                                                                   "piutang_terbayar": 8000, "status_kepatuhan": "Lunas", "keterangan": "diabaikan"}).json()["row"]
+    assert (edited["sisa_piutang"], edited["status_kepatuhan"], "keterangan" in edited) == (12000, "Lunas", False)
 
     # Aktivitas: aturan isian per jenis; BU harus ada di L2, L3, atau Tagihan.
     add = lambda **body: client.post("/api/aktivitas", headers=petugas, json={"jenis": "kantor", "kode_bu": "00000001", "tanggal": "2026-03-10",

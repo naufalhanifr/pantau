@@ -129,7 +129,6 @@ CREATE TABLE IF NOT EXISTS bu_l3 (
     piutang_terbayar BIGINT NOT NULL DEFAULT 0,
     sisa_piutang BIGINT NOT NULL DEFAULT 0,
     status_kepatuhan TEXT,
-    keterangan TEXT NOT NULL DEFAULT '',
     UNIQUE (tahun, kode_bu)
 );
 CREATE TABLE IF NOT EXISTS aktivitas (
@@ -188,6 +187,8 @@ CREATE INDEX IF NOT EXISTS idx_surat_dibuat ON surat(dibuat_at);
 
 # Database lama (satu database = satu tahun, sebelum fase C): kolom tahun diisi PANTAU_YEAR, kunci ikut tahun.
 MIGRATION = f"""
+ALTER TABLE bu_l3 DROP COLUMN IF EXISTS keterangan;
+UPDATE bu_l3 SET status_kepatuhan = 'Lunas' WHERE status_kepatuhan = 'Selesai';
 ALTER TABLE tagihan ADD COLUMN IF NOT EXISTS tahun INT NOT NULL DEFAULT {PANTAU_YEAR};
 ALTER TABLE pembayaran ADD COLUMN IF NOT EXISTS tahun INT NOT NULL DEFAULT {PANTAU_YEAR};
 ALTER TABLE karyawan ADD COLUMN IF NOT EXISTS tahun INT NOT NULL DEFAULT {PANTAU_YEAR};

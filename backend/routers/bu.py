@@ -76,7 +76,6 @@ class L3Body(BaseModel):
     nilai_piutang: int = Amount
     piutang_terbayar: int = Amount
     status_kepatuhan: str | None = None
-    keterangan: str = Field("", max_length=5000)
 
 
 def _edit(table: str, row_id: int, values: dict, user: dict) -> dict:
@@ -136,10 +135,10 @@ def delete_l2(row_id: int, user: dict = Depends(allow("bu_l2", "hapus"))):
 @api.put("/l3/{row_id}")
 def update_l3(row_id: int, body: L3Body, user: dict = Depends(allow("bu_l3", "ubah"))):
     if body.status_kepatuhan is not None and body.status_kepatuhan not in bu.STATUS_L3:
-        raise HTTPException(status_code=422, detail="Status Kepatuhan harus Dalam Pemantauan atau Selesai.")
+        raise HTTPException(status_code=422, detail="Status Kepatuhan harus Dalam Pemantauan atau Lunas.")
     if body.piutang_terbayar > body.nilai_piutang:
         raise HTTPException(status_code=422, detail="Piutang Terbayar tidak boleh melebihi Nilai Piutang.")
-    values = {**body.model_dump(), "nama_bu": normalize_name(body.nama_bu), "keterangan": body.keterangan.strip(),
+    values = {**body.model_dump(), "nama_bu": normalize_name(body.nama_bu),
               "sisa_piutang": body.nilai_piutang - body.piutang_terbayar}
     return _edit("bu_l3", row_id, values, user)
 

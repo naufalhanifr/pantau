@@ -22,14 +22,15 @@ L2_COLUMNS = {
 L3_COLUMNS = {
     "kode_bu": "Kode Entitas", "nama_bu": "Badan Usaha", "jml_bulan_menunggak": "Jumlah Bulan Menunggak",
     "nilai_piutang": "Nilai Piutang TMT 31 Desember", "piutang_terbayar": "Nominal Piutang Terbayarkan", "sisa_piutang": "Sisa Piutang",
-    "status_kepatuhan": "Status Kepatuhan", "keterangan": "Keterangan",
+    "status_kepatuhan": "Status Kepatuhan",
 }
 # Judul kolom ini berakhiran tahun ("... 31 Desember 2025"), jadi dicocokkan dari awalannya.
 PREFIX_COLUMNS = {"nilai_piutang"}
 L2_AMOUNTS = ("jml_bulan_menunggak", "total_piutang", "jumlah_bayar", "sisa_piutang")
 L3_AMOUNTS = ("jml_bulan_menunggak", "nilai_piutang", "piutang_terbayar", "sisa_piutang")
 STATUS_L2 = ("Lunas", "Belum Bayar")
-STATUS_L3 = ("Dalam Pemantauan", "Selesai")
+STATUS_L3 = ("Dalam Pemantauan", "Lunas")
+STATUS_L3_UPLOAD = (*STATUS_L3, "Selesai")   # "Selesai" = nama lama, disimpan sebagai Lunas
 
 
 def _key(value: Any) -> str:
@@ -156,12 +157,10 @@ def read_workbook(content: Any, level: str, tahun: int) -> tuple[list[dict[str, 
                     unique = (row["tahun"], row["bulan"], kode)
                 else:
                     try:
-                        row["status_kepatuhan"] = _choice(cell["status_kepatuhan"], STATUS_L3)
+                        status = _choice(cell["status_kepatuhan"], STATUS_L3_UPLOAD)
+                        row["status_kepatuhan"] = "Lunas" if status == "Selesai" else status
                     except ValueError:
-                        errors.append(f"Status Kepatuhan harus Dalam Pemantauan atau Selesai ({str(cell['status_kepatuhan'])[:40]}).")
-                    row["keterangan"] = str(cell["keterangan"] or "").strip()
-                    if len(row["keterangan"]) > 5000:
-                        errors.append("Keterangan maksimal 5000 karakter.")
+                        errors.append(f"Status Kepatuhan harus Dalam Pemantauan atau Lunas ({str(cell['status_kepatuhan'])[:40]}).")
                     unique = kode
                 if unique in seen:
                     errors.append("Kode Entitas duplikat" + (f" di bulan {row['bulan']}." if level == "l2" else "."))
@@ -187,8 +186,8 @@ def build_template(level: str, bulan: str, tahun: int) -> bytes:
         example = ["CONTOH", "PT CONTOH", bulan, 3, 3000000, 1000000, 2000000, None, "Belum Bayar"]
     else:
         headers = [f"{label} {tahun - 1}" if field in PREFIX_COLUMNS else label for field, label in L3_COLUMNS.items()]
-        example = ["CONTOH", "PT CONTOH", 12, 12000000, 2000000, 10000000, "Dalam Pemantauan", "Contoh keterangan"]
-    return template_workbook(bulan, headers, example, text_columns=(0,))
+        example = ["CONTOH", "PT CONTOH", 12, 12000000, 2000000, 10000000, "Dalam Pemantauan"]
+    return template_workbook(bulan or str(tahun), headers, example, text_columns=(0,))
 
 
 # Kategori BU di tahun itu, dihitung saat tampil: "L2" bila ada di daftar L2 (bulan mana pun), "L3" bila di daftar L3.
@@ -278,9 +277,9 @@ def import_l3(conn: Any, rows: list[dict[str, Any]], source: str, tahun: int, bu
     old = conn.execute("DELETE FROM bu_l3 WHERE tahun = %s RETURNING kode_bu, nama_bu", (tahun,)).fetchall()
     with conn.cursor() as cur:
         cur.executemany(
-            "INSERT INTO bu_l3 (tahun, kode_bu, nama_bu, jml_bulan_menunggak, nilai_piutang, piutang_terbayar, sisa_piutang, status_kepatuhan, keterangan) "
+            "INSERT INTO bu_l3 (tahun, kode_bu, nama_bu, jml_bulan_menunggak, nilai_piutang, piutang_terbayar, sisa_piutang, status_kepatuhan) "
             "VALUES (%(tahun)s, %(kode_bu)s, %(nama_bu)s, %(jml_bulan_menunggak)s, %(nilai_piutang)s, %(piutang_terbayar)s, %(sisa_piutang)s, "
-            "%(status_kepatuhan)s, %(keterangan)s)",
+            "%(status_kepatuhan)s)",
             [{**row, "tahun": tahun} for row in rows],
         )
     before = {r["kode_bu"]: r["nama_bu"] for r in old}
