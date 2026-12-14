@@ -80,7 +80,13 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 /* Calendar (popover Date picker) */
 .p-cal { max-height: none; width: 304px; padding: 12px; gap: 8px; border-radius: var(--pantau-radius-lg); box-shadow: var(--pantau-shadow-lg); }
 .p-cal-head { display: flex; align-items: center; }
-.p-cal-title { flex: 1; margin: 0; text-align: center; font-weight: 600; color: var(--pantau-text-primary); }
+.p-cal-title { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 32px; margin: 0 4px; padding: 0; border: 0; border-radius: var(--pantau-radius-md); background: none; font: inherit; font-weight: 600; color: var(--pantau-text-primary); cursor: pointer; }
+.p-cal-title:hover { background: var(--pantau-bg-hover); }
+.p-cal-title .p-icon { width: 16px; height: 16px; color: var(--pantau-fg-secondary); transition: transform .15s ease-out; }
+.p-cal-title[aria-expanded="true"] .p-icon { transform: rotate(180deg); }
+/* Tampilan bulan: 3x4, tinggi sama dengan grid tanggal (header 32 + 6 baris 40 = 272) supaya popup tidak berubah ukuran. */
+.p-cal-months { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(4, 1fr); gap: 8px; height: 272px; }
+.p-cal-month { width: 100%; height: 100%; }
 .p-cal-grid { border-collapse: collapse; }
 .p-cal-grid th { width: 40px; height: 32px; padding: 0; font-size: var(--pantau-font-size-text-xs); line-height: var(--pantau-line-height-text-xs); font-weight: 500; color: var(--pantau-text-secondary); }
 .p-cal-grid td { padding: 0; }
@@ -286,7 +292,7 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .p-btn, .p-icon-btn, .p-modal-close, .p-tab, .p-page, .p-page-nav, .p-sort, .p-user, .p-menu-item, .p-cal-day, .p-legend-item, .p-check input, .p-check-input { transition: background-color .1s ease-out, border-color .15s ease-out, color .15s ease-out, transform .1s ease-out; }
 /* Umpan tekan (:active): elemen kecil mengecil ke .97 (checkbox/radio .88 karena kotaknya 16px); elemen lebar (nav, menu, baris) hanya
    latar lebih gelap. Dilepas lewat transition yang sama (halus); tidak menyentuh cincin fokus dan tidak menggeser tata letak. */
-.p-btn:active:not(:disabled), .p-icon-btn:active:not(:disabled), .p-modal-close:active, .p-tab:active, .p-page:active:not(:disabled), .p-page-nav:active:not(:disabled), .p-sort:active, .p-legend-item:active, .p-cal-day:active:not(:disabled) { transform: scale(.97); }
+.p-btn:active:not(:disabled), .p-icon-btn:active:not(:disabled), .p-modal-close:active, .p-tab:active, .p-page:active:not(:disabled), .p-page-nav:active:not(:disabled), .p-sort:active, .p-legend-item:active, .p-cal-day:active:not(:disabled), .p-cal-title:active { transform: scale(.97); }
 .p-check:active:not(:has(:disabled)) input, .p-check-input:active:not(:disabled) { transform: scale(.88); }
 .p-btn-primary:active:not(:disabled) { background: color-mix(in srgb, var(--pantau-bg-brand-hover) 88%, #000); }
 .p-btn-destructive:active:not(:disabled) { background: color-mix(in srgb, var(--pantau-bg-error-solid-hover) 88%, #000); }

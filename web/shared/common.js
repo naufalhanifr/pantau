@@ -278,7 +278,8 @@ function openMenu(trigger, items) {
     trigger.setAttribute("aria-expanded", "true");
     openMenuEl = menu; menu.querySelector("button")?.focus();
 }
-document.addEventListener("click", e => { if (openMenuEl && !openMenuEl.contains(e.target) && !openMenuEl._trigger.contains(e.target)) closeMenu(); });
+// composedPath dihitung saat klik terjadi: menu yang menggambar ulang isinya sendiri (kalender: tombol bulan berikutnya) tidak dianggap klik di luar.
+document.addEventListener("click", e => { if (!openMenuEl) return; const path = e.composedPath(); if (!path.includes(openMenuEl) && !path.includes(openMenuEl._trigger)) closeMenu(); });
 document.addEventListener("keydown", e => {
     if (!openMenuEl) return;
     const items = $$(".p-menu-item", openMenuEl), i = items.indexOf(document.activeElement);
@@ -456,21 +457,32 @@ function enhanceDate(input) {
         if (iso !== input.value) { INPUT_VALUE.set.call(input, iso); sync(); input.dispatchEvent(new Event("input", {bubbles: true})); input.dispatchEvent(new Event("change", {bubbles: true})); }
         closeMenu(); btn.focus();
     };
+    let view = "day"; // "day" | "month" (pilih bulan dalam satu tahun)
     const draw = keepFocus => {
         const y = focusDay.getFullYear(), m = focusDay.getMonth(), sel = input.value, today = todayIsoWib(), fIso = isoOf(focusDay);
-        const first = new Date(y, m, 1), start = new Date(y, m, 1 - (first.getDay() + 6) % 7); // minggu mulai Senin
-        const weeks = [];
-        for (let w = 0; w < 6; w++) weeks.push(html`<tr>${[0, 1, 2, 3, 4, 5, 6].map(d => {
-            const dt = new Date(start.getFullYear(), start.getMonth(), start.getDate() + w * 7 + d), iso = isoOf(dt);
-            return html`<td><button type="button" class="p-cal-day${dt.getMonth() !== m ? " is-outside" : ""}${iso === today ? " is-today" : ""}" data-iso="${iso}" tabindex="${iso === fIso ? "0" : "-1"}" aria-pressed="${String(iso === sel)}" aria-label="${dt.getDate()} ${MONTHS[dt.getMonth()]} ${dt.getFullYear()}"${iso === today ? raw(' aria-current="date"') : ""}>${dt.getDate()}</button></td>`;
-        })}</tr>`);
-        pop.innerHTML = html`<div class="p-cal-head"><button type="button" class="p-icon-btn" data-nav="-1" aria-label="Bulan sebelumnya">${icon("chevron-left")}</button><p class="p-cal-title" aria-live="polite">${MONTHS[m]} ${y}</p><button type="button" class="p-icon-btn" data-nav="1" aria-label="Bulan berikutnya">${icon("chevron-right")}</button></div><table class="p-cal-grid"><thead><tr>${["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"].map(h => html`<th scope="col">${h}</th>`)}</tr></thead><tbody>${weeks}</tbody></table><div class="p-cal-foot"><button type="button" class="p-btn p-btn-tertiary p-btn-sm" data-today>Hari ini</button></div>`;
+        const isMonth = view === "month";
+        const head = html`<div class="p-cal-head"><button type="button" class="p-icon-btn" data-nav="-1" aria-label="${isMonth ? "Tahun sebelumnya" : "Bulan sebelumnya"}">${icon("chevron-left")}</button><button type="button" class="p-cal-title" data-view aria-expanded="${String(isMonth)}" aria-label="${isMonth ? "Pilih tahun " + y + ", kembali ke tanggal" : "Pilih bulan, " + MONTHS[m] + " " + y}">${isMonth ? y : MONTHS[m] + " " + y}${icon("chevron-down")}</button><button type="button" class="p-icon-btn" data-nav="1" aria-label="${isMonth ? "Tahun berikutnya" : "Bulan berikutnya"}">${icon("chevron-right")}</button></div>`;
+        const foot = html`<div class="p-cal-foot"><button type="button" class="p-btn p-btn-tertiary p-btn-sm" data-today>Hari ini</button></div>`;
+        if (isMonth) {
+            const [sy, sm] = sel.split("-").map(Number), [ty, tm] = today.split("-").map(Number);
+            pop.innerHTML = html`${head}${html`<div class="p-cal-months" role="group" aria-label="Bulan tahun ${y}">${MONTHS_SHORT.map((name, k) => html`<button type="button" class="p-cal-day p-cal-month${y === ty && k === tm - 1 ? " is-today" : ""}" data-month="${k}" tabindex="${k === m ? "0" : "-1"}" aria-pressed="${String(y === sy && k === sm - 1)}" aria-label="${MONTHS[k]} ${y}">${name}</button>`)}</div>`}${foot}`;
+        } else {
+            const first = new Date(y, m, 1), start = new Date(y, m, 1 - (first.getDay() + 6) % 7); // minggu mulai Senin
+            const weeks = [];
+            for (let w = 0; w < 6; w++) weeks.push(html`<tr>${[0, 1, 2, 3, 4, 5, 6].map(d => {
+                const dt = new Date(start.getFullYear(), start.getMonth(), start.getDate() + w * 7 + d), iso = isoOf(dt);
+                return html`<td><button type="button" class="p-cal-day${dt.getMonth() !== m ? " is-outside" : ""}${iso === today ? " is-today" : ""}" data-iso="${iso}" tabindex="${iso === fIso ? "0" : "-1"}" aria-pressed="${String(iso === sel)}" aria-label="${dt.getDate()} ${MONTHS[dt.getMonth()]} ${dt.getFullYear()}"${iso === today ? raw(' aria-current="date"') : ""}>${dt.getDate()}</button></td>`;
+            })}</tr>`);
+            pop.innerHTML = html`${head}${html`<table class="p-cal-grid"><thead><tr>${["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"].map(h => html`<th scope="col">${h}</th>`)}</tr></thead><tbody>${weeks}</tbody></table>`}${foot}`;
+        }
         if (keepFocus) $(keepFocus, pop)?.focus();
     };
+    // Pindah ke bulan lain; hari fokus dijepit ke akhir bulan (31 Jan -> 28/29 Feb).
+    const goMonth = (y, m) => { focusDay = new Date(y, m, Math.min(focusDay.getDate(), new Date(y, m + 1, 0).getDate())); };
     const move = d => { focusDay = d; draw(`[data-iso="${isoOf(d)}"]`); };
     const open = () => {
         closeMenu();
-        focusDay = dateOf(input.value) || dateOf(todayIsoWib());
+        focusDay = dateOf(input.value) || dateOf(todayIsoWib()); view = "day";
         pop = document.createElement("div");
         pop.className = "p-menu p-cal"; pop._trigger = btn;
         pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "Pilih tanggal");
@@ -478,12 +490,27 @@ function enhanceDate(input) {
             const t = e.target.closest("button"); if (!t) return;
             if (t.dataset.iso) pick(t.dataset.iso);
             else if ("today" in t.dataset) pick(todayIsoWib());
-            else if (t.dataset.nav) { focusDay = new Date(focusDay.getFullYear(), focusDay.getMonth() + +t.dataset.nav, Math.min(focusDay.getDate(), 28)); draw(`[data-nav="${t.dataset.nav}"]`); }
+            else if ("view" in t.dataset) { view = view === "day" ? "month" : "day"; draw("[data-view]"); }
+            else if (t.dataset.month) { goMonth(focusDay.getFullYear(), +t.dataset.month); view = "day"; draw(`[data-iso="${isoOf(focusDay)}"]`); }
+            else if (t.dataset.nav) { if (view === "month") goMonth(focusDay.getFullYear() + +t.dataset.nav, focusDay.getMonth()); else focusDay = new Date(focusDay.getFullYear(), focusDay.getMonth() + +t.dataset.nav, Math.min(focusDay.getDate(), 28)); draw(`[data-nav="${t.dataset.nav}"]`); }
         });
         pop.addEventListener("keydown", e => {
             const k = e.key;
-            if (k === "Escape") { e.preventDefault(); e.stopPropagation(); closeMenu(); btn.focus(); return; }
+            if (k === "Escape") {
+                e.preventDefault(); e.stopPropagation();
+                if (view === "month") { view = "day"; draw("[data-view]"); } else { closeMenu(); btn.focus(); }
+                return;
+            }
             e.stopPropagation(); // handler menu global tidak ikut
+            if (e.target.dataset.month) {
+                // Tampilan bulan: panah geser bulan (atas/bawah 3 bulan), PageUp/PageDown tahun, Enter/Spasi memilih (klik asli tombol).
+                const d = {ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3}[k], yr = {PageUp: -1, PageDown: 1}[k];
+                if (d === undefined && yr === undefined) return;
+                e.preventDefault();
+                const t = new Date(focusDay.getFullYear(), focusDay.getMonth() + (d || 0) + 12 * (yr || 0), 1);
+                goMonth(t.getFullYear(), t.getMonth()); draw(`[data-month="${focusDay.getMonth()}"]`);
+                return;
+            }
             if (!e.target.dataset.iso) return;
             const f = focusDay, Y = f.getFullYear(), M = f.getMonth(), D = f.getDate(), wd = (f.getDay() + 6) % 7;
             const step = {ArrowLeft: [0, 0, -1], ArrowRight: [0, 0, 1], ArrowUp: [0, 0, -7], ArrowDown: [0, 0, 7], PageUp: [e.shiftKey ? -1 : 0, e.shiftKey ? 0 : -1, 0], PageDown: [e.shiftKey ? 1 : 0, e.shiftKey ? 0 : 1, 0], Home: [0, 0, -wd], End: [0, 0, 6 - wd]}[k];
