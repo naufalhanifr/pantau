@@ -18,7 +18,7 @@ SURAT_SQL = (f"(SELECT jsonb_build_object('id', s.id, 'nomor', {NOMOR_SQL}, 'tan
              "WHERE s.aktivitas_id = a.id AND s.dibatalkan_at IS NULL) AS surat")
 # Lapangan/Kantor dikelompokkan per BU; SKK dan Lapse satu baris per kegiatan.
 GROUPED = ("lapangan", "kantor")
-SORT = {"tanggal": "tanggal", "kode_bu": "kode_bu", "nama_bu": "LOWER(nama_bu)", "jumlah": "jumlah"}
+SORT = {"tanggal": "tanggal", "kode_bu": "kode_bu", "nama_bu": "LOWER(nama_bu)", "jumlah": "jumlah", "hasil": "hasil"}
 
 
 def today() -> date:
@@ -47,15 +47,18 @@ def month_page(conn: Any, jenis: str, tahun: int, bulan_index: int, q: str, sort
             "OR (%(kategori)s = 'Lainnya' AND cardinality(k.kategori) = 0)")
     if jenis in GROUPED:
         source = (f"SELECT r.kode_bu, MIN(r.nama_bu) AS nama_bu, r.kategori, COUNT(*) AS jumlah, MAX(r.tanggal) AS tanggal_terakhir, "
+                  "(ARRAY_AGG(r.hasil ORDER BY r.tanggal DESC, r.id DESC))[1] AS hasil_terakhir, "   # hasil aktivitas terbaru (tanggal lalu id), sama urutan dengan tanggal_terakhir
                   f"BOOL_OR(r.perlu_diisi) AS perlu_diisi, MAX(r.tanggal) AS tanggal FROM ({rows}) r GROUP BY r.kode_bu, r.kategori")
         tie = "kode_bu"
     else:
         source, tie = rows, "id"
     column = SORT.get(sort if sort != "jumlah" or jenis in GROUPED else "tanggal", "tanggal")
+    if column == "hasil" and jenis in GROUPED:
+        column = "hasil_terakhir"
     total = conn.execute(f"SELECT COUNT(*) AS n FROM ({source}) s", params).fetchone()["n"]
     page = min(max(1, page), max(1, -(-total // size)))
     found = conn.execute(
-        f"SELECT * FROM ({source}) s ORDER BY {column} {'DESC' if desc else 'ASC'}, {tie} DESC LIMIT %(limit)s OFFSET %(offset)s",
+        f"SELECT * FROM ({source}) s ORDER BY {column} {'DESC' if desc else 'ASC'} NULLS LAST, {tie} DESC LIMIT %(limit)s OFFSET %(offset)s",
         {**params, "limit": size, "offset": (page - 1) * size},
     ).fetchall()
     if jenis in GROUPED:

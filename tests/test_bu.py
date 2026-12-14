@@ -403,6 +403,20 @@ with TestClient(app) as client:
     only_l2 = client.get("/api/bu/monitoring?tahun=2026", headers=lihat).json()
     assert only_l2["l3"] is None and only_l2["l2"]["jumlah_bu"] == 3
 
+    # hasil_terakhir (Lapangan/Kantor per BU): hasil aktivitas terbaru di bulan itu, urutan sama dengan tanggal_terakhir (tanggal lalu id); null bila hasilnya belum diisi.
+    with connect() as conn:
+        for jenis, kode, tanggal, hasil in (("lapangan", "00000091", "2026-08-03", "Ya"), ("lapangan", "00000091", "2026-08-10", "Tidak"), ("lapangan", "00000091", "2026-08-10", None),
+                                            ("lapangan", "00000092", "2026-08-20", "Ya"), ("lapangan", "00000092", "2026-08-05", "Tidak"), ("lapangan", "00000093", "2026-08-01", "Tidak"),
+                                            ("kantor", "00000094", "2026-08-02", "Hadir"), ("kantor", "00000094", "2026-08-09", "Tidak hadir"), ("skk", "00000091", "2026-08-04", "Hadir")):
+            conn.execute("INSERT INTO aktivitas (jenis, kode_bu, nama_bu, tanggal, hasil) VALUES (%s, %s, %s, %s, %s)", (jenis, kode, f"PT {kode}", tanggal, hasil))
+    month = lambda jenis, **q: client.get(f"/api/aktivitas?jenis={jenis}&tahun=2026&bulan=Agustus&" + "&".join(f"{k}={v}" for k, v in q.items()), headers=petugas).json()["rows"]
+    got = {r["kode_bu"]: (r["jumlah"], r["tanggal_terakhir"], r["hasil_terakhir"]) for r in month("lapangan")}
+    assert got == {"00000091": (3, "2026-08-10", None), "00000092": (2, "2026-08-20", "Ya"), "00000093": (1, "2026-08-01", "Tidak")}, got   # id terbesar menang di tanggal sama
+    assert {r["kode_bu"]: r["hasil_terakhir"] for r in month("kantor")} == {"00000094": "Tidak hadir"}
+    assert [r["kode_bu"] for r in month("lapangan", sort="hasil", dir="asc")] == ["00000093", "00000092", "00000091"]   # null terakhir
+    assert [r["kode_bu"] for r in month("lapangan", sort="hasil", dir="desc")] == ["00000092", "00000093", "00000091"]
+    assert [r["hasil"] for r in month("skk", sort="hasil")] == ["Hadir"] and "hasil_terakhir" not in month("skk")[0]   # SKK per kegiatan: tetap kolom hasil
+
     # Catatan siapa menambah/mengubah/menghapus: hanya superadmin.
     assert client.get("/api/aktivitas/log", headers=petugas).status_code == 403
     log = client.get("/api/aktivitas/log?kode_bu=00000001", headers=root).json()["rows"]
