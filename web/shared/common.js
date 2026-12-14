@@ -85,22 +85,47 @@ function pantauErrorMessage(status, bodyText) {
 }
 
 // ---------- Sesi akun ----------
-// Token disimpan di sessionStorage per tab: muat ulang tetap masuk, tutup tab = keluar. Refresh token tiap 10 menit selama ada aktivitas.
+// Token disimpan di sessionStorage per tab: muat ulang tetap masuk, tutup tab = keluar. Token berumur 30 menit, diperpanjang lewat refresh selama pengguna aktif; keluar otomatis hanya bila diam 25 menit.
+const IDLE_MS = 25 * 60 * 1000, WARN_MS = 23 * 60 * 1000, REFRESH_MS = 10 * 60 * 1000;
 const Session = {
-    web: "pantau", user: null, lastActivity: Date.now(), timer: null,
+    web: "pantau", user: null, lastActivity: Date.now(), timer: null, warning: null, listening: false,
     get key() { return `pantau.${this.web}.token`; },
     get token() { try { return sessionStorage.getItem(this.key); } catch { return null; } },
-    set token(v) { try { v ? sessionStorage.setItem(this.key, v) : sessionStorage.removeItem(this.key); } catch {} },
+    set token(v) { try { if (v) { sessionStorage.setItem(this.key, v); sessionStorage.setItem(this.key + ".at", String(Date.now())); } else { sessionStorage.removeItem(this.key); sessionStorage.removeItem(this.key + ".at"); } } catch {} },
+    // Umur token; tanpa catatan waktu (token lama) dianggap tua agar langsung diperpanjang.
+    get tokenAge() { try { return Date.now() - (Number(sessionStorage.getItem(this.key + ".at")) || 0); } catch { return Infinity; } },
     can(menu, aksi = "lihat") { return !!this.user?.hak?.[menu]?.[aksi]; },
     canEdit(menu) { return ["tambah", "ubah", "hapus"].some(a => this.can(menu, a)); },
     get internal() { return ["superadmin", "pegawai"].includes(this.user?.jenis); },
+    // Tanda pengguna aktif; pointermove dibatasi 30 detik. Aktivitas membatalkan peringatan diam.
+    touch(e) {
+        const now = Date.now();
+        if (e?.type === "pointermove" && now - this.lastActivity < 30000) return;
+        this.lastActivity = now; this.warning?.remove(); this.warning = null;
+    },
     startRefresh() {
         clearInterval(this.timer);
-        ["click", "keydown", "scroll"].forEach(ev => addEventListener(ev, () => { this.lastActivity = Date.now(); }, {passive: true}));
-        this.timer = setInterval(async () => {
-            if (!this.token || Date.now() - this.lastActivity > 25 * 60 * 1000) return;
-            try { await this.refresh(); } catch {}
-        }, 10 * 60 * 1000);
+        this.touch();
+        if (!this.listening) {
+            this.listening = true;
+            ["pointerdown", "pointermove", "keydown", "input", "wheel", "scroll", "touchstart", "focus"].forEach(ev => addEventListener(ev, e => this.touch(e), {passive: true, capture: true}));
+            document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") this.check(); });
+            addEventListener("focus", () => this.check());
+        }
+        this.timer = setInterval(() => this.check(), 30000);
+    },
+    // Dipanggil tiap 30 detik dan saat tab kembali tampil/fokus: keluar bila diam >= 25 menit, selain itu perpanjang token yang berumur >= 10 menit.
+    check() {
+        if (!this.token) return;
+        const idle = Date.now() - this.lastActivity;
+        if (idle >= IDLE_MS) { this.token = null; this.warning?.remove(); this.warning = null; App.showLogin("Sesi berakhir karena tidak ada aktivitas. Silakan masuk kembali."); return; }
+        if (idle >= WARN_MS && !this.warning) {
+            let host = $(".p-toast-host");
+            if (!host) { host = document.createElement("div"); host.className = "p-toast-host"; host.setAttribute("role", "status"); document.body.append(host); }
+            this.warning = Object.assign(document.createElement("div"), {className: "p-alert p-alert-warning", textContent: "Sesi akan berakhir karena tidak ada aktivitas."});
+            host.append(this.warning);
+        }
+        if (this.tokenAge >= REFRESH_MS) this.refresh().catch(() => {});
     },
     // Satu refresh sekaligus: pemanggil lain dan request baru menunggu promise yang sama (refresh mencabut token lama).
     refreshing: null,
@@ -144,6 +169,7 @@ async function apiRaw(path, opts = {}) {
         if (response.status === 403 && /Ganti kata sandi/.test(err.message)) App.showPassword();
         throw err;
     }
+    if (!authPath) Session.touch(); // pengguna menunggu data = aktif
     return response;
 }
 // Permintaan yang sedang jalan: dipakai App.route untuk tahu halaman baru masih menunggu data.
