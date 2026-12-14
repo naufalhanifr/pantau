@@ -194,7 +194,7 @@ function renderBuList(level) {
 // Modal Lihat: riwayat aktivitas BU pada periode (hanya baca).
 function buAktivitasModal(bu, from, to) {
     const t = dataTable({pageSize: 10, sizes: [10], sort: "tanggal", columns: [
-        {key: "tanggal", label: "Tanggal", width: 170, render: r => formatDate(r.tanggal)},
+        {key: "tanggal", label: "Tanggal", width: 216, render: r => formatDateLong(r.tanggal)},
         {key: "jenis", label: "Jenis", width: 190, render: r => jenisLabel(r.jenis)},
         {key: "hasil", label: "Hasil", width: 130, sortable: false, render: r => hasilBadge(r)},
         {key: "catatan", label: "Catatan", sortable: false, render: r => html`<span class="p-truncate" title="${r.catatan || ""}">${r.catatan || "-"}</span>`},

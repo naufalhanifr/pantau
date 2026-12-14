@@ -27,6 +27,12 @@ function formatDateShort(value) {
     const d = new Date(String(value).length === 10 ? value + "T00:00:00" : value);
     return isNaN(d) ? String(value) : d.toLocaleDateString("id-ID", {day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Jakarta"});
 }
+// Tanggal panjang "Senin, 14 Desember 2026" (tabel aktivitas); kosong "-". Tanggal murni dibaca sebagai WIB agar tidak bergeser zona browser.
+function formatDateLong(value) {
+    if (!value) return "-";
+    const d = new Date(String(value).length === 10 ? value + "T00:00:00+07:00" : value);
+    return isNaN(d) ? String(value) : d.toLocaleDateString("id-ID", {weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Jakarta"});
+}
 function formatDateTime(value) {
     if (!value) return "-";
     // Waktu server tanpa zona ("2026-12-12 13:05:00") sudah WIB.

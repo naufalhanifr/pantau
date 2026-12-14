@@ -39,16 +39,16 @@ function renderAktivitas(jenis) {
             {key: "kategori", label: "Kategori", width: 120, sortable: false, render: r => kategoriBadges(r.kategori)},
         ];
         const cols = grouped ? [...base,
-            {key: "jumlah", label: "Jumlah Pemeriksaan", num: true, width: 192, render: r => formatNumber(r.jumlah)},
-            {key: "tanggal", label: "Tanggal Terakhir", width: 260, render: r => html`${formatDate(r.tanggal_terakhir)}${r.perlu_diisi ? html` <span class="p-badge p-badge-warning" title="Ada pemeriksaan yang hasilnya belum diisi">Perlu diisi</span>` : ""}`},
+            {key: "hasil", label: A.hasilLabel, width: 136, render: r => hasilBadge({jenis, hasil: r.hasil_terakhir, perlu_diisi: r.perlu_diisi})},
+            {key: "tanggal", label: "Tanggal Terakhir", width: 300, render: r => html`${formatDateLong(r.tanggal_terakhir)}${r.perlu_diisi ? html` <span class="p-badge p-badge-warning" title="Ada pemeriksaan yang hasilnya belum diisi">Perlu diisi</span>` : ""}`},
             {key: "_aksi", label: "Aksi", center: true, width: 72, sortable: false, render: r => rowActions(lihat(r)), mount: (td, r) => bindRowActions(td, lihat(r))},
         ] : jenis === "skk" ? [...base,
-            {key: "semester", label: "Kegiatan", width: 120, sortable: false, render: r => `Semester ${r.semester}`},
-            {key: "tanggal", label: "Tanggal Kegiatan", width: 172, render: r => formatDate(r.tanggal)},
+            {key: "semester", label: "Kegiatan", width: 112, sortable: false, render: r => `Semester ${r.semester}`},
+            {key: "tanggal", label: "Tanggal Kegiatan", width: 216, render: r => formatDateLong(r.tanggal)},
             {key: "hasil", label: "Kehadiran", width: 130, sortable: false, render: r => hasilBadge(r)},
             {key: "_aksi", label: "Aksi", center: true, width: 72, sortable: false, render: r => rowActions(lihat(r)), mount: (td, r) => bindRowActions(td, lihat(r))},
         ] : [...base,
-            {key: "tanggal", label: "Tanggal", width: 150, render: r => formatDate(r.tanggal)},
+            {key: "tanggal", label: "Tanggal", width: 216, render: r => formatDateLong(r.tanggal)},
             {key: "catatan", label: "Catatan", sortable: false, render: r => html`<span class="p-truncate" title="${r.catatan || ""}">${r.catatan || "-"}</span>`},
             {key: "_aksi", label: "Aksi", center: true, width: 72, sortable: false, render: r => rowActions(lapseActs(r)), mount: (td, r) => bindRowActions(td, lapseActs(r))},
         ];
@@ -76,7 +76,7 @@ function aktRincianModal(jenis, bu, onChange) {
         canH && {label: "Hapus", danger: true, onClick: () => aktDelete(r, refresh)},
     ].filter(Boolean);
     const t = dataTable({pageSize: 10, sizes: [10], sort: "tanggal", columns: [
-        {key: "tanggal", label: "Tanggal", width: 170, render: r => formatDate(r.tanggal)},
+        {key: "tanggal", label: "Tanggal", width: 216, render: r => formatDateLong(r.tanggal)},
         jenis === "skk" && {key: "semester", label: "Kegiatan", width: 110, render: r => `Semester ${r.semester}`},
         A.jam && {key: "jam_mulai", label: "Waktu", width: 120, render: r => waktuText(r)},
         {key: "hasil", label: A.hasilLabel, width: 130, sortable: false, render: r => hasilBadge(r)},
@@ -104,11 +104,11 @@ function aktRincianModal(jenis, bu, onChange) {
 
 // Modal Lihat satu aktivitas (Lapse).
 function aktDetailModal(jenis, r) {
-    openModal({title: `Detail ${AKT[jenis].title}`, size: "md", body: descGrid([["Kode BU", r.kode_bu], ["Nama BU", r.nama_bu], ["Kategori", kategoriText(r.kategori)], ["Tanggal", formatDateShort(r.tanggal)], ["Catatan", r.catatan || "-", true]])});
+    openModal({title: `Detail ${AKT[jenis].title}`, size: "md", body: descGrid([["Kode BU", r.kode_bu], ["Nama BU", r.nama_bu], ["Kategori", kategoriText(r.kategori)], ["Tanggal", formatDateLong(r.tanggal)], ["Catatan", r.catatan || "-", true]])});
 }
 
 async function aktDelete(r, done) {
-    if (!await confirmDialog({title: "Hapus Aktivitas", message: `${jenisLabel(r.jenis)} ${r.nama_bu} tanggal ${formatDate(r.tanggal)} akan dihapus.`, confirmText: "Hapus"})) return;
+    if (!await confirmDialog({title: "Hapus Aktivitas", message: `${jenisLabel(r.jenis)} ${r.nama_bu} tanggal ${formatDateLong(r.tanggal)} akan dihapus.`, confirmText: "Hapus"})) return;
     try { await api(`/api/aktivitas/${r.id}`, {method: "DELETE"}); toast("Aktivitas dihapus."); done(); }
     catch (e) { toast(e.message, "error"); }
 }

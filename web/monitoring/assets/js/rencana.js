@@ -30,7 +30,7 @@ function rencanaStatus(r) {
     return html`<span class="p-badge">Belum direncanakan</span>`;
 }
 // Tanggal tiap aktivitas + jenisnya ("18 Des 2026 · Lapangan"); draft memakai tanggal draft; kosong = [].
-const rencanaTanggal = r => (r.status === "dijadwalkan" ? r.aktivitas : r.tanggal ? [{tanggal: r.tanggal, jenis: r.jenis}] : []).map(a => [formatDateShort(a.tanggal), a.jenis && jenisPendek(a.jenis)].filter(Boolean).join(" · "));
+const rencanaTanggal = r => (r.status === "dijadwalkan" ? r.aktivitas : r.tanggal ? [{tanggal: r.tanggal, jenis: r.jenis}] : []).map(a => [formatDateLong(a.tanggal), a.jenis && jenisPendek(a.jenis)].filter(Boolean).join(" · "));
 const rupiahOrDash = v => v == null ? "-" : formatRupiah(v);
 
 function renderRencana(content, params) {
@@ -379,7 +379,7 @@ function rencanaLihat(r, done) {
         ].filter(Boolean);
     };
     const riwayat = dataTable({pageSize: 10, sizes: [10], sort: "tanggal", columns: [
-        {key: "tanggal", label: "Tanggal", width: 170, render: x => formatDate(x.tanggal)},
+        {key: "tanggal", label: "Tanggal", width: 216, render: x => formatDateLong(x.tanggal)},
         {key: "jenis", label: "Jenis", width: 190, render: x => jenisLabel(x.jenis)},
         {key: "hasil", label: "Hasil", width: 130, sortable: false, render: x => hasilBadge(x)},
         {key: "catatan", label: "Catatan", sortable: false, render: x => html`<span class="p-truncate" title="${x.catatan || ""}">${x.catatan || "-"}</span>`},
