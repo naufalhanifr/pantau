@@ -354,7 +354,7 @@ function rincianBody(rincian, tahun) {
 function rencanaLihat(r) {
     const body = document.createElement("div");
     body.className = "p-form";
-    body.innerHTML = descGrid([["Kode BU", r.kode_bu], ["Nama BU", r.nama_bu], ["Kategori", RENCANA_KAT[r.kategori]], ["Bulan Rencana", `${r.bulan} ${r.tahun}`], ["Bulan Tagih", bulanTagihText(r)], ["Sisa Piutang", rupiahOrDash(r.sisa_piutang)], ["Tanggal", rencanaTanggal(r).join("\n") || "-", true]]);
+    body.innerHTML = descGrid([["Kode BU", r.kode_bu], ["Nama BU", r.nama_bu], ["Kategori", RENCANA_KAT[r.kategori]], ["Bulan Rencana", `${r.bulan} ${r.tahun}`], ["Bulan Tagih", bulanTagihText(r)], ["Sisa Piutang", rupiahOrDash(r.sisa_piutang)], ["Tanggal Pemeriksaan", rencanaTanggal(r).join("\n") || "-", true]]);
     const riwayat = dataTable({pageSize: 10, sizes: [10], sort: "tanggal", columns: [
         {key: "tanggal", label: "Tanggal", width: 170, render: x => formatDate(x.tanggal)},
         {key: "jenis", label: "Jenis", width: 190, render: x => jenisLabel(x.jenis)},
