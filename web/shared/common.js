@@ -20,7 +20,7 @@ function formatDate(value) {
     return isNaN(d) ? String(value) : d.toLocaleDateString("id-ID", {day: "2-digit", month: "long", year: "numeric", timeZone: "Asia/Jakarta"});
 }
 // Grid label–nilai dua kolom (Description item): pasangan [label, nilai, lebar-penuh-boleh-wrap?]; nilai satu baris ellipsis + title.
-function descGrid(pairs) { return html`<dl class="p-dl-grid">${pairs.map(([k, v, wide]) => html`<div${wide ? raw(' class="is-wide"') : ""}><dt>${k}</dt><dd title="${v}">${v}</dd></div>`)}</dl>`; }
+function descGrid(pairs) { return html`<dl class="p-dl-grid">${pairs.map(([k, v, wide]) => html`<div${wide ? raw(' class="is-wide"') : ""}><dt>${k}</dt>${v instanceof RawHtml ? html`<dd>${v}</dd>` : html`<dd title="${v}">${v}</dd>`}</div>`)}</dl>`; }
 // Tanggal ringkas "17 Jan 2026" (bulan disingkat); kosong "-".
 function formatDateShort(value) {
     if (!value) return "-";

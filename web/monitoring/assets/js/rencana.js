@@ -29,14 +29,11 @@ function rencanaStatus(r) {
     if (r.status === "draft") return statusBadge(`Draft · ${jenisPendek(r.jenis)}`, "warning");
     return html`<span class="p-badge">Belum direncanakan</span>`;
 }
-// Tanggal tiap aktivitas + jenisnya ("18 Des 2026 · Lapangan"); draft memakai tanggal draft; kosong = [].
-const rencanaTanggal = r => (r.status === "dijadwalkan" ? r.aktivitas : r.tanggal ? [{tanggal: r.tanggal, jenis: r.jenis}] : []).map(a => [formatDateLong(a.tanggal), a.jenis && jenisPendek(a.jenis)].filter(Boolean).join(" · "));
 // Kolom Tanggal Pemeriksaan: tanggal tiap aktivitas (format panjang) satu per baris sejajar lencananya di kolom Pemeriksaan; draft memakai tanggal draft; "-" bila tidak ada.
 const rencanaTanggalCell = r => {
     const list = (r.status === "dijadwalkan" ? r.aktivitas.map(a => a.tanggal) : r.tanggal ? [r.tanggal] : []).map(formatDateLong);
     return list.length < 2 ? list[0] || "-" : html`<span class="p-badges p-badges-stack">${list.map(t => html`<span class="p-stack-line">${t}</span>`)}</span>`;
 };
-const rupiahOrDash = v => v == null ? "-" : formatRupiah(v);
 
 function renderRencana(content, params) {
     const canT = Session.can("aktivitas", "tambah"), canU = Session.can("aktivitas", "ubah"), canH = Session.can("aktivitas", "hapus");
@@ -56,7 +53,7 @@ function renderRencana(content, params) {
         $("span", periksaBtn).textContent = picked.size ? `Periksa terpilih (${picked.size})` : "Periksa terpilih";
     };
     const acts = r => [
-        {label: "Lihat", onClick: () => rencanaLihat(r, load)},
+        {label: "Lihat", onClick: () => buDetailModal({kode_bu: r.kode_bu, kategori: r.kategori, tahun: r.tahun, bulan_tagih: r.bulan_tagih, onChange: load})},
         (canT || canU) && {label: "Periksa", onClick: () => rencanaPeriksa([r], load)},
         canU && {label: "Ubah", onClick: () => rencanaUbah(r, load)},
         canH && {label: "Hapus", danger: true, onClick: () => rencanaHapus(r, load)},
@@ -348,68 +345,3 @@ async function rencanaHapus(r, done) {
     catch (e) { toast(e.message, "error"); }
 }
 
-// ---------- Detail Rencana: ringkasan + rincian BU sesuai kategori (grid label–nilai) + riwayat semua aktivitas BU ----------
-const num = v => v == null ? "-" : formatNumber(v);
-const RINCIAN = {
-    l2: x => [["Jml Bulan Menunggak", num(x.jml_bulan_menunggak)], ["Total Piutang", rupiahOrDash(x.total_piutang)], ["Jumlah Bayar", rupiahOrDash(x.jumlah_bayar)], ["Sisa Piutang", rupiahOrDash(x.sisa_piutang)], ["Tanggal Bayar", formatDateShort(x.tanggal_bayar)], ["Status", x.status || "-"]],
-    l3: x => [["Jml Bulan Menunggak", num(x.jml_bulan_menunggak)], ["Nilai Piutang", rupiahOrDash(x.nilai_piutang)], ["Piutang Terbayar", rupiahOrDash(x.piutang_terbayar)], ["Sisa Piutang", rupiahOrDash(x.sisa_piutang)], ["Tgl Terakhir Bayar", formatDateShort(x.tanggal_terakhir_bayar)], ["Status Kepatuhan", x.status_kepatuhan || "-"], ["Kondisi BU", x.kondisi_bu || "-"]],
-    // Server hanya mengirim tagihan dan bayar; sisa dihitung di sini (kosong bila keduanya kosong) agar total sama dengan Sisa Piutang di atas.
-    ppu_bu: x => [["Tagihan", rupiahOrDash(x.tagihan)], ["Pembayaran", rupiahOrDash(x.bayar)], ["Sisa Tagihan", rupiahOrDash(x.tagihan == null && x.bayar == null ? null : (x.tagihan ?? 0) - (x.bayar ?? 0))]],
-};
-// Satu grid per bulan (subjudul bulan bila lebih dari satu), urut bulan; L3 satu grid.
-function rincianBody(rincian, tahun) {
-    const el = document.createElement("div");
-    el.className = "p-rincian";
-    const rows = [...rincian.rows].sort((a, b) => MONTHS.indexOf(a.bulan) - MONTHS.indexOf(b.bulan));
-    if (!rows.length) { el.append(emptyState({title: "Belum ada data untuk BU ini"})); return el; }
-    const fields = RINCIAN[rincian.kategori] || (() => []);
-    el.innerHTML = rows.map(x => html`${rows.length > 1 ? html`<h4 class="p-subhead">${x.bulan} ${tahun}</h4>` : ""}${descGrid(fields(x))}`).join("");
-    return el;
-}
-
-// done = muat ulang tabel Rencana di belakang modal setelah satu aktivitas diubah/dihapus dari Riwayat Pemeriksaan.
-function rencanaLihat(r, done) {
-    const infoGrid = x => descGrid([["Kode BU", x.kode_bu], ["Nama BU", x.nama_bu], ["Kategori", RENCANA_KAT[x.kategori]], ["Bulan Rencana", `${x.bulan} ${x.tahun}`], ["Bulan Tagih", bulanTagihText(x)], ["Sisa Piutang", rupiahOrDash(x.sisa_piutang)], ["Tanggal Pemeriksaan", rencanaTanggal(x).join("\n") || "-", true]]);
-    const body = document.createElement("div");
-    body.className = "p-form";
-    const info = document.createElement("div");
-    info.innerHTML = infoGrid(r);
-    body.append(info);
-    // Aktivitas dari Riwayat Pemeriksaan memakai form/modal aktivitas yang sama; baris riwayat belum membawa kode/nama BU.
-    const canL = Session.can("aktivitas", "lihat"), canU = Session.can("aktivitas", "ubah"), canH = Session.can("aktivitas", "hapus");
-    const kategori = [{l2: "L2", l3: "L3"}[r.kategori] || "Lainnya"];
-    const acts = x => {
-        const a = {...x, kode_bu: r.kode_bu, nama_bu: r.nama_bu, kategori};
-        return [
-            canL && {label: "Lihat", onClick: () => { const m = a.jenis === "lapse" ? aktDetailModal("lapse", a) : aktRincianModal(a.jenis, a, refresh); m.dialog.addEventListener("close", () => setTimeout(restoreFocus, 0)); }},
-            canU && {label: "Ubah", onClick: () => aktForm(a.jenis, a, refresh)},
-            canH && {label: "Hapus", danger: true, onClick: () => aktDelete(a, refresh)},
-        ].filter(Boolean);
-    };
-    const riwayat = dataTable({pageSize: 10, sizes: [10], sort: "tanggal", columns: [
-        {key: "tanggal", label: "Tanggal", width: 216, render: x => formatDateLong(x.tanggal)},
-        {key: "jenis", label: "Jenis", width: 190, render: x => jenisLabel(x.jenis)},
-        {key: "hasil", label: "Hasil", width: 130, sortable: false, render: x => hasilBadge(x)},
-        {key: "catatan", label: "Catatan", sortable: false, render: x => html`<span class="p-truncate" title="${x.catatan || ""}">${x.catatan || "-"}</span>`},
-        (canL || canU || canH) && {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false, render: x => rowActions(acts(x)), mount: (td, x) => bindRowActions(td, acts(x))},
-    ].filter(Boolean), emptyTitle: "Belum ada aktivitas untuk BU ini"});
-    const modal = openModal({title: "Detail Rencana", size: "lg", body});
-    // Pertama kali: seluruh isi; berikutnya (setelah Ubah/Hapus): ringkasan atas dan Riwayat saja, lalu tabel Rencana di belakang.
-    let first = true;
-    const load = async () => {
-        riwayat.setLoading();
-        try {
-            const x = await api(`/api/rencana/${r.id}`);
-            info.innerHTML = infoGrid({...r, ...x.row});
-            if (first) { first = false; body.append(sectionBlock({title: "Rincian BU", body: rincianBody(x.rincian, r.tahun)}), sectionBlock({title: "Riwayat Pemeriksaan", body: riwayat})); }
-            riwayat.setRows(x.aktivitas);
-        } catch (e) {
-            if (!first) { toast(e.message, "error"); riwayat.setError(e, load); return; }
-            body.append(errorState(e, () => { $(".p-empty", body).remove(); load(); }));
-        }
-    };
-    // Baris tabel digambar ulang, jadi pemicu menu hilang dan fokus jatuh ke body saat modal Ubah/Hapus tertutup (120ms): kembalikan ke Detail.
-    const restoreFocus = () => { const open = [...document.querySelectorAll("dialog[open]")]; if (open.at(-1) === modal.dialog && !modal.dialog.contains(document.activeElement)) $(".p-modal-close", modal.dialog)?.focus(); };
-    const refresh = async () => { await load(); done?.(); setTimeout(restoreFocus, 160); };
-    load();
-}

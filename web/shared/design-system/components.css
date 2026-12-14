@@ -164,6 +164,7 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .p-table td { height: 52px; padding: 0 16px; border-bottom: 1px solid var(--pantau-border-default); color: var(--pantau-text-primary); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .p-table tbody tr:last-child td { border-bottom: 0; }
 .p-table-tight th, .p-table-tight td { padding-inline: 12px; }
+.p-table-headwrap th { white-space: normal; line-height: 1.2; }
 .p-table tbody tr:hover td { background: var(--pantau-bg-hover); }
 .p-table .is-num { text-align: right; font-variant-numeric: tabular-nums; }
 .p-table .is-center { text-align: center; }
@@ -285,9 +286,6 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .p-dl-grid .is-wide dd { overflow: visible; text-overflow: clip; white-space: pre-line; }
 .p-dl-grid dt { color: var(--pantau-text-secondary); font-size: var(--pantau-font-size-text-xs); line-height: var(--pantau-line-height-text-xs); }
 .p-dl-grid dd { margin: 4px 0 0; color: var(--pantau-text-primary); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.p-rincian { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
-.p-subhead { margin: 0; font-size: var(--pantau-font-size-text-sm); line-height: var(--pantau-line-height-text-sm); font-weight: 600; color: var(--pantau-text-primary); }
-.p-rincian > .p-subhead:not(:first-child) { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--pantau-border-default); }
 .p-dl-row dd { margin: 4px 0 0; color: var(--pantau-text-primary); font-weight: 500; }
 
 /* ---------- Gerak ----------

@@ -101,7 +101,7 @@ function renderBuMonitoring(content, params) {
             {key: "kategori", label: "Kategori", width: 130, sortable: false, render: r => kategoriBadges(r.kategori)},
             {key: "tunggakan", label: "Total Tunggakan", num: true, width: 170, render: r => formatRupiah(r.tunggakan)},
             {key: "terakhir", label: "Aktivitas Terakhir", width: 260, sortable: false, render: r => r.aktivitas_terakhir ? html`<span class="p-truncate" title="${r.terakhir}">${r.terakhir}</span>` : "-"},
-            ...lihatColumn(tab === "l3" || (tab !== "l2" && !Session.can("bu_l2")) ? "bu_l3" : "bu_l2", r => buTopLihat(tab, r, from, to)),
+            ...lihatColumn(tab === "l3" || (tab !== "l2" && !Session.can("bu_l2")) ? "bu_l3" : "bu_l2", r => buDetailModal({kode_bu: r.kode_bu, kategori: buDetailKategori(tab, r), dari: from, sampai: to, onChange: load})),
         ], emptyTitle: "Belum ada data pada periode ini"});
         body.append(card({title: `10 ${name} dengan Total Tunggakan Tertinggi`, body: top}));
         top.setRows((d.top || []).map(r => ({...r, tunggakan: Number(r.tunggakan) || 0, terakhir: r.aktivitas_terakhir ? `${jenisLabel(r.aktivitas_terakhir.jenis)}, ${formatDate(r.aktivitas_terakhir.tanggal)}` : ""})));
@@ -110,22 +110,11 @@ function renderBuMonitoring(content, params) {
     return cleanCharts;
 }
 
-// Aksi Lihat tabel 10 BU teratas: semua tab membuka buAktivitasModal. Baris Monitoring ringkas, jadi baris lengkapnya dibentuk/diambil dulu.
-async function buTopLihat(tab, r, from, to) {
-    try {
-        if (tab === "l3") {
-            const found = (await api("/api/bu/l3", {query: {tahun: App.year, q: r.kode_bu}})).rows.find(x => x.kode_bu === r.kode_bu);
-            return found ? buAktivitasModal({...found, sisa_piutang: Number(found.sisa_piutang) || 0, aktivitas: Number(found.aktivitas) || 0, jml_bulan_menunggak: Number(found.jml_bulan_menunggak) || 0}, from, to) : toast("Data BU tidak ditemukan.", "error");
-        }
-        const base = {kode_bu: r.kode_bu, nama_bu: r.nama_bu, aktivitas: Number(r.aktivitas) || 0};
-        if (tab === "l2") {
-            // Bulan Tagih = bulan BU itu benar-benar ada di data L2 pada rentang filter (bukan rentangnya).
-            const rows = (await api("/api/bu/l2", {query: {tahun: App.year, dari: from, sampai: to, q: r.kode_bu}})).rows.filter(x => x.kode_bu === r.kode_bu);
-            const bulan = rows.map(x => MONTHS.indexOf(x.bulan)).sort((p, q) => p - q).map(i => MONTHS_SHORT[i]).join(", ");
-            return buAktivitasModal({...base, total: true, bulan: bulan ? `${bulan} ${App.year}` : "-", sisa_piutang: r.tunggakan, status: r.tunggakan > 0 ? "Belum Bayar" : "Lunas"}, from, to);
-        }
-        buAktivitasModal({...base, kategori: r.kategori, tunggakan: r.tunggakan}, from, to);
-    } catch (e) { toast(e.message, "error"); }
+// Kategori Detail BU untuk baris 10 teratas: tab L2/L3 sesuai tabnya; tab lain (SKK, Lapse) dari lencana BU yang boleh dilihat akun ini, lalu L2, L3, PPU BU.
+function buDetailKategori(tab, r) {
+    if (tab === "l2" || tab === "l3") return tab;
+    const allowed = k => Session.can("aktivitas") || (k !== "ppu_bu" && Session.can(`bu_${k}`));
+    return [...(r.kategori || []).map(k => k.toLowerCase()), "l2", "l3", "ppu_bu"].find(k => ["l2", "l3", "ppu_bu"].includes(k) && allowed(k)) || "l2";
 }
 
 // ---------- BU L2 dan BU L3 ----------
@@ -147,7 +136,7 @@ function renderBuList(level) {
         ];
         const canU = Session.can(L.menu, "ubah"), canH = Session.can(L.menu, "hapus");
         const acts = r => [
-            {label: "Lihat", icon: "eye", onClick: () => buAktivitasModal(r, from, to)},
+            {label: "Lihat", icon: "eye", onClick: () => buDetailModal({kode_bu: r.kode_bu, kategori: level, dari: from, sampai: to, onChange: reload})},
             canU && {label: "Ubah", onClick: () => buEditModal(level, r, reload)},
             canH && {label: "Hapus", danger: true, onClick: () => buDelete(level, r, reload)},
         ];
@@ -191,30 +180,6 @@ function renderBuList(level) {
     };
 }
 
-// Modal Lihat: riwayat aktivitas BU pada periode (hanya baca).
-function buAktivitasModal(bu, from, to) {
-    const t = dataTable({pageSize: 10, sizes: [10], sort: "tanggal", columns: [
-        {key: "tanggal", label: "Tanggal", width: 216, render: r => formatDateLong(r.tanggal)},
-        {key: "jenis", label: "Jenis", width: 190, render: r => jenisLabel(r.jenis)},
-        {key: "hasil", label: "Hasil", width: 130, sortable: false, render: r => hasilBadge(r)},
-        {key: "catatan", label: "Catatan", sortable: false, render: r => html`<span class="p-truncate" title="${r.catatan || ""}">${r.catatan || "-"}</span>`},
-    ], emptyTitle: "Belum ada aktivitas pada periode ini"});
-    const body = document.createElement("div");
-    body.className = "p-form";
-    const l3 = "status_kepatuhan" in bu;
-    const info = l3
-        ? [["Kode BU", bu.kode_bu], ["Nama BU", bu.nama_bu], ["Jml Bulan Menunggak", formatNumber(bu.jml_bulan_menunggak)], ["Sisa Piutang", formatRupiah(bu.sisa_piutang)],
-            ["Tgl Terakhir Bayar", formatDateShort(bu.tanggal_terakhir_bayar)], ["Status Kepatuhan", bu.status_kepatuhan || "-"], ["Kondisi BU", bu.kondisi_bu || "-"], ["Jumlah Aktivitas", formatNumber(bu.aktivitas)]]
-        : "bulan" in bu
-            ? [["Kode BU", bu.kode_bu], ["Nama BU", bu.nama_bu], ["Bulan Tagih", bu.bulan || "-"], [bu.total ? "Total Tunggakan" : "Sisa Piutang", formatRupiah(bu.sisa_piutang)], ["Status", bu.status || "-"], ["Jumlah Aktivitas", formatNumber(bu.aktivitas)]]
-            : [["Kode BU", bu.kode_bu], ["Nama BU", bu.nama_bu], ["Kategori", kategoriText(bu.kategori)], ["Total Tunggakan", formatRupiah(bu.tunggakan)], ["Jumlah Aktivitas", formatNumber(bu.aktivitas)]];
-    body.innerHTML = descGrid(info);
-    body.append(card({body: t}));
-    t.setLoading();
-    openModal({title: "Riwayat Aktivitas", size: "lg", body});
-    const load = () => api("/api/bu/aktivitas", {query: {kode_bu: bu.kode_bu, tahun: App.year, dari: from, sampai: to}}).then(r => t.setRows(r.rows)).catch(e => t.setError(e, load));
-    load();
-}
 // Kondisi BU L3: Ditemukan netral, Tidak Ditemukan kuning (bukan hijau/merah agar tidak tertukar dengan Status); kosong "-".
 const kondisiBadge = r => r.kondisi_bu ? statusBadge(r.kondisi_bu, r.kondisi_bu === "Ditemukan" ? "neutral" : "warning") : "-";
 // Badge hasil aktivitas; null = Belum diisi (peringatan bila tanggal sudah lewat).
