@@ -348,61 +348,186 @@ def l3_rows(conn: Any, params: dict[str, Any], q: str, jenis: str) -> list[dict[
     ).fetchall()
 
 
-def import_l2(conn: Any, rows: list[dict[str, Any]], source: str, tahun: int) -> dict[str, Any]:
-    """Ganti data tiap (tahun, bulan) yang ada di file; bulan lain tetap. masuk/keluar dibanding data yang diganti."""
-    months = sorted({(row["tahun"], row["bulan"]) for row in rows}, key=lambda m: (m[0], MONTHS.index(m[1])))
-    keys = {"tahun": [m[0] for m in months], "bulan": [m[1] for m in months]}
-    old = conn.execute(
-        "DELETE FROM bu_l2 WHERE (tahun, bulan) IN (SELECT * FROM UNNEST(%(tahun)s::int[], %(bulan)s::text[])) RETURNING tahun, bulan, kode_bu, nama_bu",
-        keys,
-    ).fetchall()
+TABLE = {"l2": "bu_l2", "l3": "bu_l3"}
+# Satu bulan (L2) atau satu tahun (L3): cakupan workspace admin.
+SCOPE = {"l2": "tahun = %(tahun)s AND bulan = %(bulan)s", "l3": "tahun = %(tahun)s"}
+# Kolom kunci (dengan tipe untuk UNNEST) dan kolom isi yang dibandingkan untuk menentukan baris berubah atau tidak.
+KEYS = {"l2": {"tahun": "int", "bulan": "text", "kode_bu": "text"}, "l3": {"tahun": "int", "kode_bu": "text"}}
+FIELDS = {
+    "l2": ("nama_bu", "jml_bulan_menunggak", "total_piutang", "jumlah_bayar", "sisa_piutang", "tanggal_bayar", "status"),
+    "l3": ("nama_bu", "jml_bulan_menunggak", "nilai_piutang", "piutang_terbayar", "sisa_piutang", "status_kepatuhan", "tanggal_terakhir_bayar", "kondisi_bu"),
+}
+
+
+def _write(conn: Any, level: str, rows: list[dict[str, Any]]) -> None:
+    """Tambah baris, atau perbarui bila (tahun, bulan, kode) / (tahun, kode) sudah ada. Baris sudah membawa tahun (dan bulan untuk L2)."""
+    columns = [*KEYS[level], *FIELDS[level]]
+    names, values = ", ".join(columns), ", ".join(f"%({c})s" for c in columns)
+    update = ", ".join(f"{c} = excluded.{c}" for c in FIELDS[level])
     with conn.cursor() as cur:
-        cur.executemany(
-            "INSERT INTO bu_l2 (tahun, bulan, kode_bu, nama_bu, jml_bulan_menunggak, total_piutang, jumlah_bayar, sisa_piutang, tanggal_bayar, status) "
-            "VALUES (%(tahun)s, %(bulan)s, %(kode_bu)s, %(nama_bu)s, %(jml_bulan_menunggak)s, %(total_piutang)s, %(jumlah_bayar)s, "
-            "%(sisa_piutang)s, %(tanggal_bayar)s, %(status)s)",
-            rows,
-        )
-    before = {(r["tahun"], r["bulan"], r["kode_bu"]): r["nama_bu"] for r in old}
-    after = {(r["tahun"], r["bulan"], r["kode_bu"]): r["nama_bu"] for r in rows}
-    pick = lambda keys, names: [{"kode_bu": k[2], "nama_bu": names[k], "bulan": k[1], "tahun": k[0]} for k in sorted(keys - (before.keys() & after.keys()), key=str)]
-    detail = {"masuk": pick(after.keys(), after), "keluar": pick(before.keys(), before)}
+        cur.executemany(f"INSERT INTO {TABLE[level]} ({names}) VALUES ({values}) ON CONFLICT ({', '.join(KEYS[level])}) DO UPDATE SET {update}", rows)
+
+
+def _ref(level: str, row: dict[str, Any]) -> dict[str, Any]:
+    return {"kode_bu": row["kode_bu"], "nama_bu": row["nama_bu"], **({"bulan": row["bulan"], "tahun": row["tahun"]} if level == "l2" else {})}
+
+
+def split(conn: Any, level: str, rows: list[dict[str, Any]]) -> tuple[list, list, list]:
+    """(baru, diperbarui, sama): baris belum ada, baris yang sudah ada dengan isi berbeda, dan yang sudah ada dengan isi sama."""
+    keys = KEYS[level]
+    found = {tuple(r[c] for c in keys): r for r in conn.execute(
+        f"SELECT * FROM {TABLE[level]} WHERE ({', '.join(keys)}) IN (SELECT * FROM UNNEST({', '.join(f'%({c})s::{t}[]' for c, t in keys.items())}))",
+        {c: [r[c] for r in rows] for c in keys}).fetchall()}
+    result: tuple[list, list, list] = ([], [], [])
+    for row in rows:
+        old = found.get(tuple(row[c] for c in keys))
+        result[0 if old is None else 2 if all(old[f] == row[f] for f in FIELDS[level]) else 1].append(row)
+    return result
+
+
+def _add_only(conn: Any, level: str, rows: list[dict[str, Any]], source: str, tahun: int, label: str) -> dict[str, Any]:
+    """Mode Tambah: BU baru ditambah, BU yang sudah ada di bulan (L2) / tahun (L3) yang sama diperbarui dengan isi file, sisanya tidak disentuh."""
+    baru, diperbarui, sama = split(conn, level, rows)
+    _write(conn, level, baru + diperbarui)
+    detail = {"masuk": [_ref(level, r) for r in baru], "keluar": [], "diperbarui": [_ref(level, r) for r in diperbarui]}
+    log_change(conn, "tambah", source, TABLE[level], tahun, label, len(baru) + len(diperbarui), 0, detail)
+    return {"written": len(baru) + len(diperbarui), "deleted": 0, **detail, "baru": detail["masuk"], "tidak_berubah": len(sama)}
+
+
+def _also(conn: Any, level: str, tahun: int | list[int], kodes: list[str]) -> list[dict[str, Any]]:
+    """BU file ini yang juga ada di daftar level lain pada tahun yang sama (untuk peringatan di pratinjau)."""
+    return conn.execute(
+        f"SELECT kode_bu, MIN(nama_bu) AS nama_bu FROM {TABLE[level]} WHERE tahun = ANY(%s) AND kode_bu = ANY(%s) GROUP BY kode_bu ORDER BY kode_bu",
+        (tahun if isinstance(tahun, list) else [tahun], kodes)).fetchall()
+
+
+def import_l2(conn: Any, rows: list[dict[str, Any]], source: str, tahun: int, mode: str = "ganti") -> dict[str, Any]:
+    """Ganti: data tiap (tahun, bulan) yang ada di file diganti, bulan lain tetap; masuk/keluar dibanding data yang diganti.
+    Tambah: lihat _add_only."""
+    months = sorted({(row["tahun"], row["bulan"]) for row in rows}, key=lambda m: (m[0], MONTHS.index(m[1])))
     label = ", ".join(bulan if year == tahun else f"{bulan} {year}" for year, bulan in months)
-    log_change(conn, "ganti" if old else "upload", source, "bu_l2", tahun, label, len(rows), len(old), detail)
-    others = conn.execute(
-        "SELECT DISTINCT kode_bu, nama_bu FROM bu_l3 WHERE tahun = ANY(%s) AND kode_bu = ANY(%s) ORDER BY kode_bu",
-        (sorted({m[0] for m in months}), [r["kode_bu"] for r in rows]),
-    ).fetchall()
+    if mode == "tambah":
+        extra = _add_only(conn, "l2", rows, source, tahun, label)
+        old = []
+    else:
+        keys = {"tahun": [m[0] for m in months], "bulan": [m[1] for m in months]}
+        old = conn.execute(
+            "DELETE FROM bu_l2 WHERE (tahun, bulan) IN (SELECT * FROM UNNEST(%(tahun)s::int[], %(bulan)s::text[])) RETURNING tahun, bulan, kode_bu, nama_bu",
+            keys,
+        ).fetchall()
+        _write(conn, "l2", rows)
+        before = {(r["tahun"], r["bulan"], r["kode_bu"]): r["nama_bu"] for r in old}
+        after = {(r["tahun"], r["bulan"], r["kode_bu"]): r["nama_bu"] for r in rows}
+        pick = lambda keys, names: [{"kode_bu": k[2], "nama_bu": names[k], "bulan": k[1], "tahun": k[0]} for k in sorted(keys - (before.keys() & after.keys()), key=str)]
+        extra = {"masuk": pick(after.keys(), after), "keluar": pick(before.keys(), before)}
+        log_change(conn, "ganti" if old else "upload", source, "bu_l2", tahun, label, len(rows), len(old), extra)
     return {
-        "written": len(rows), "deleted": len(old), "months": [{"tahun": year, "bulan": bulan} for year, bulan in months], **detail,
-        "juga_l3": others, "total_tunggakan": sum(r["sisa_piutang"] for r in rows),
+        "written": len(rows), "deleted": len(old), "months": [{"tahun": year, "bulan": bulan} for year, bulan in months], **extra,
+        "juga_l3": _also(conn, "l3", sorted({m[0] for m in months}), [r["kode_bu"] for r in rows]), "total_tunggakan": sum(r["sisa_piutang"] for r in rows),
         "beda_tahun": [{"kode_bu": r["kode_bu"], "nama_bu": r["nama_bu"], "tahun": r["tahun"], "bulan": r["bulan"]} for r in rows if r["tahun"] != tahun],
     }
 
 
-def import_l3(conn: Any, rows: list[dict[str, Any]], source: str, tahun: int, bulan: str) -> dict[str, Any]:
-    """Isi file mengganti seluruh daftar L3 tahun itu; bulan hanya dicatat di riwayat."""
-    old = conn.execute("DELETE FROM bu_l3 WHERE tahun = %s RETURNING kode_bu, nama_bu", (tahun,)).fetchall()
-    with conn.cursor() as cur:
-        cur.executemany(
-            "INSERT INTO bu_l3 (tahun, kode_bu, nama_bu, jml_bulan_menunggak, nilai_piutang, piutang_terbayar, sisa_piutang, status_kepatuhan, tanggal_terakhir_bayar, kondisi_bu) "
-            "VALUES (%(tahun)s, %(kode_bu)s, %(nama_bu)s, %(jml_bulan_menunggak)s, %(nilai_piutang)s, %(piutang_terbayar)s, %(sisa_piutang)s, "
-            "%(status_kepatuhan)s, %(tanggal_terakhir_bayar)s, %(kondisi_bu)s)",
-            [{**row, "tahun": tahun} for row in rows],
-        )
-    before = {r["kode_bu"]: r["nama_bu"] for r in old}
-    after = {r["kode_bu"]: r["nama_bu"] for r in rows}
-    detail = {
-        "masuk": [{"kode_bu": k, "nama_bu": after[k]} for k in sorted(after.keys() - before.keys())],
-        "keluar": [{"kode_bu": k, "nama_bu": before[k]} for k in sorted(before.keys() - after.keys())],
-    }
-    log_change(conn, "ganti" if old else "upload", source, "bu_l3", tahun, bulan, len(rows), len(old), detail)
-    others = conn.execute(
-        "SELECT DISTINCT kode_bu, MIN(nama_bu) AS nama_bu FROM bu_l2 WHERE tahun = %s AND kode_bu = ANY(%s) GROUP BY kode_bu ORDER BY kode_bu",
-        (tahun, list(after)),
-    ).fetchall()
-    return {"written": len(rows), "deleted": len(old), "months": [{"tahun": tahun, "bulan": bulan}], **detail, "juga_l2": others,
-            "total_tunggakan": sum(r["sisa_piutang"] for r in rows)}
+def import_l3(conn: Any, rows: list[dict[str, Any]], source: str, tahun: int, bulan: str, mode: str = "ganti") -> dict[str, Any]:
+    """Ganti: isi file mengganti seluruh daftar L3 tahun itu; bulan hanya dicatat di riwayat. Tambah: lihat _add_only."""
+    rows = [{**row, "tahun": tahun} for row in rows]
+    if mode == "tambah":
+        extra, old = _add_only(conn, "l3", rows, source, tahun, bulan), []
+    else:
+        old = conn.execute("DELETE FROM bu_l3 WHERE tahun = %s RETURNING kode_bu, nama_bu", (tahun,)).fetchall()
+        _write(conn, "l3", rows)
+        before = {r["kode_bu"]: r["nama_bu"] for r in old}
+        after = {r["kode_bu"]: r["nama_bu"] for r in rows}
+        extra = {
+            "masuk": [{"kode_bu": k, "nama_bu": after[k]} for k in sorted(after.keys() - before.keys())],
+            "keluar": [{"kode_bu": k, "nama_bu": before[k]} for k in sorted(before.keys() - after.keys())],
+        }
+        log_change(conn, "ganti" if old else "upload", source, "bu_l3", tahun, bulan, len(rows), len(old), extra)
+    return {"written": len(rows), "deleted": len(old), "months": [{"tahun": tahun, "bulan": bulan}], **extra,
+            "juga_l2": _also(conn, "l2", tahun, [r["kode_bu"] for r in rows]), "total_tunggakan": sum(r["sisa_piutang"] for r in rows)}
+
+
+def clean_rows(level: str, rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[str]]:
+    """Baris workspace: aturan isi sama dengan upload (read_workbook). Sisa Piutang dan Status L2 dihitung di sini, nilai kiriman klien diabaikan."""
+    columns = L2_COLUMNS if level == "l2" else L3_COLUMNS
+    amounts = [f for f in (L2_AMOUNTS if level == "l2" else L3_AMOUNTS) if f != "sisa_piutang"]
+    paid, total = ("jumlah_bayar", "total_piutang") if level == "l2" else ("piutang_terbayar", "nilai_piutang")
+    cleaned, errors, seen = [], [], set()
+    for position, cell in enumerate(rows, start=1):
+        kode = normalize_kode(cell.get("kode_bu"))
+        found = []
+        if not kode:
+            found.append("Kode BU kosong.")
+        elif not (kode.isdigit() and len(kode) == 8):
+            found.append(f"Kode BU harus 8 digit angka ({kode[:40]}).")
+        elif kode in seen:
+            found.append("Kode BU duplikat.")
+        seen.add(kode)
+        row = {"kode_bu": kode, "nama_bu": normalize_name(cell.get("nama_bu")), **{f: parse_amount(cell.get(f)) for f in amounts}}
+        if not row["nama_bu"]:
+            found.append(f"{columns['nama_bu']} wajib diisi.")
+        found += [error for f in amounts if (error := amount_error(cell.get(f), columns[f]))]
+        if row["jml_bulan_menunggak"] > 999:
+            found.append(f"{columns['jml_bulan_menunggak']} maksimal 999 ({row['jml_bulan_menunggak']}).")
+        if row[paid] > row[total]:
+            found.append(f"{columns[paid]} tidak boleh melebihi {columns[total]}.")
+        row["sisa_piutang"] = row[total] - row[paid]
+        date_field = "tanggal_bayar" if level == "l2" else "tanggal_terakhir_bayar"
+        try:
+            row[date_field] = _date(cell.get(date_field))
+            if row[date_field] and not 2000 <= row[date_field].year <= 2100:
+                found.append(f"{columns.get(date_field, date_field)} harus di antara tahun 2000 dan 2100.")
+        except ValueError:
+            row[date_field] = None
+            found.append(f"{columns.get(date_field, date_field)} harus tanggal ({str(cell.get(date_field))[:40]}).")
+        if level == "l2":
+            row["status"] = status_l2(row["sisa_piutang"])
+        else:
+            for field, label, choices in (("status_kepatuhan", "Status Kepatuhan", STATUS_L3), ("kondisi_bu", "Kondisi Badan Usaha", KONDISI_L3)):
+                try:
+                    row[field] = _choice(cell.get(field), choices)
+                except ValueError:
+                    row[field] = None
+                    found.append(f"{label} harus {' atau '.join(choices)}.")
+        errors += [f"Baris {position}{f' (Kode {kode[:20]})' if kode else ''}: {error}" for error in found]
+        cleaned.append(row)
+    return cleaned, errors
+
+
+def workspace_rows(conn: Any, level: str, tahun: int, bulan: str) -> list[dict[str, Any]]:
+    """Isi workspace admin: semua baris tersimpan apa adanya (L2 satu bulan, L3 satu tahun), tanpa penyaring Lapse."""
+    return conn.execute(
+        f"SELECT kode_bu, {', '.join(FIELDS[level])} FROM {TABLE[level]} WHERE {SCOPE[level]} "
+        "ORDER BY sisa_piutang DESC, kode_bu", {"tahun": tahun, "bulan": bulan}).fetchall()
+
+
+def workspace_plan(conn: Any, level: str, tahun: int, bulan: str, cleaned: list[dict[str, Any]], deletes: list[str]) -> dict[str, list]:
+    """Apa yang akan terjadi pada simpan workspace: baris baru (hak Tambah), berubah (hak Ubah), tidak berubah, dan dihapus (hak Hapus).
+    Kode yang ada di deletes sekaligus di upserts dianggap diubah, bukan dihapus."""
+    rows = [{**r, "tahun": tahun, **({"bulan": bulan} if level == "l2" else {})} for r in cleaned]
+    baru, diperbarui, sama = split(conn, level, rows) if rows else ([], [], [])
+    wanted = [k for k in dict.fromkeys(normalize_kode(k) for k in deletes) if k and k not in {r["kode_bu"] for r in rows}]
+    gone = conn.execute(
+        f"SELECT kode_bu, nama_bu FROM {TABLE[level]} WHERE {SCOPE[level]} AND kode_bu = ANY(%(kodes)s) ORDER BY kode_bu",
+        {"tahun": tahun, "bulan": bulan, "kodes": wanted}).fetchall()
+    return {"baru": baru, "diperbarui": diperbarui, "sama": sama, "gone": gone}
+
+
+def save_workspace(conn: Any, level: str, tahun: int, bulan: str, plan: dict[str, list]) -> dict[str, int]:
+    """Tulis hasil workspace_plan dalam satu transaksi dan catat di Riwayat Perubahan (sumber Workspace). L3 tidak punya bulan: riwayat memakai
+    bulan pencatatan terakhir tahun itu, seperti Hapus Daftar L3."""
+    written = plan["baru"] + plan["diperbarui"]
+    _write(conn, level, written)
+    if plan["gone"]:
+        conn.execute(f"DELETE FROM {TABLE[level]} WHERE {SCOPE[level]} AND kode_bu = ANY(%(kodes)s)",
+                     {"tahun": tahun, "bulan": bulan, "kodes": [r["kode_bu"] for r in plan["gone"]]})
+    if level == "l3":
+        last = conn.execute("SELECT bulan FROM import_log WHERE jenis = 'bu_l3' AND tahun = %s ORDER BY id DESC LIMIT 1", (tahun,)).fetchone()
+        bulan = last["bulan"] if last else ""
+    ref = lambda rows: [_ref(level, {**r, "tahun": tahun, "bulan": bulan}) for r in rows]
+    detail = {"masuk": ref(plan["baru"]), "keluar": ref(plan["gone"]), "diperbarui": ref(plan["diperbarui"])}
+    log_change(conn, "workspace", "Workspace", TABLE[level], tahun, bulan, len(written), len(plan["gone"]), detail)
+    return {"written": len(written), "deleted": len(plan["gone"]), "baru": len(plan["baru"]), "diperbarui": len(plan["diperbarui"]), "tidak_berubah": len(plan["sama"])}
 
 
 def monitoring(conn: Any, params: dict[str, Any], show_l2: bool, show_l3: bool) -> dict[str, Any]:
