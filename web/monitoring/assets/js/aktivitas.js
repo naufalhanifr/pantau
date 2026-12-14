@@ -1,7 +1,7 @@
 // Badan Usaha → Aktivitas (Pemeriksaan Lapangan, Pemeriksaan Kantor, SKK, Lapse). Daftar dikelompokkan dan dipaging di server.
 const AKT = {
-    lapangan: {title: "Pemeriksaan Lapangan", desc: "Petugas datang ke kantor BU untuk memeriksa kepatuhannya.", hasil: ["Ya", "Tidak"], hasilLabel: "Ditemukan", surat: true},
-    kantor: {title: "Pemeriksaan Kantor", desc: "BU diundang ke kantor BPJS Kesehatan untuk diperiksa kepatuhannya.", hasil: ["Hadir", "Tidak hadir"], hasilLabel: "Kehadiran", surat: true, jam: true},
+    lapangan: {title: "Pemeriksaan Lapangan", desc: "Petugas datang ke kantor BU untuk memeriksa kepatuhannya.", hasil: ["Ya", "Tidak"], hasilLabel: "Ditemukan", filter: [["ya", "Ya"], ["tidak", "Tidak"]], surat: true},
+    kantor: {title: "Pemeriksaan Kantor", desc: "BU diundang ke kantor BPJS Kesehatan untuk diperiksa kepatuhannya.", hasil: ["Hadir", "Tidak hadir"], hasilLabel: "Kehadiran", filter: [["hadir", "Hadir"], ["tidak_hadir", "Tidak hadir"]], surat: true, jam: true},
     skk: {title: "SKK", desc: "BU diundang ke kegiatan khusus bersama kejaksaan.", hasil: ["Hadir", "Tidak hadir"], hasilLabel: "Kehadiran"},
     lapse: {title: "Lapse", desc: "Pengajuan penutupan BU. Satu BU bisa diajukan lebih dari sekali dalam setahun."},
 };
@@ -18,15 +18,24 @@ const waktuText = r => r.jam_mulai ? `${r.jam_mulai.replace(":", ".")} - ${(r.ja
 function renderAktivitas(jenis) {
     return (content, params) => {
         const A = AKT[jenis];
-        let bulan = AktState.bulan[App.year] || aktBulanDefault(), q = params.q || "";
-        const bulanSel = selectField({label: "Bulan", options: MONTHS, value: bulan, onChange: v => { bulan = AktState.bulan[App.year] = v; table.reload(); }});
+        let bulan = AktState.bulan[App.year] || aktBulanDefault(), q = params.q || "", hasil = "", rows = [];
+        const picked = new Set(); // aktivitas_terakhir_id yang dicentang (Lapangan/Kantor)
+        // Data yang ditampilkan berganti (cari/bulan/filter): centang dilepas, halaman kembali ke 1.
+        const refilter = () => { picked.clear(); table.reload(); };
+        // "Semua bulan" (value "") tidak disimpan ke AktState agar Rencana dan kunjungan berikutnya tetap membuka bulan ini.
+        const bulanSel = selectField({label: "Bulan", options: [{value: "", label: "Semua bulan"}, ...MONTHS], value: bulan, onChange: v => { bulan = v; if (v) AktState.bulan[App.year] = v; refilter(); }});
+        const canU = Session.can("aktivitas", "ubah"), canH = Session.can("aktivitas", "hapus");
+        const grouped = jenis === "lapangan" || jenis === "kantor";
+        const bulk = grouped && canU;
+        const isiBtn = bulk && button("", {kind: "secondary", onClick: () => aktBulanModal(jenis, "hasil", [...picked], afterBulk)});
+        const jadwalBtn = bulk && button("", {kind: "secondary", onClick: () => aktBulanModal(jenis, "jadwal", [...picked], afterBulk)});
+        const afterBulk = () => { picked.clear(); table.reload(false); };
         const head = pageHead(A.title, A.desc, [
+            bulk && isiBtn, bulk && jadwalBtn,
             Session.user.jenis === "superadmin" && button("Catatan perubahan", {kind: "secondary", iconName: "history", onClick: () => aktLogModal()}),
             Session.can("aktivitas", "tambah") && button("Tambah aktivitas", {onClick: () => aktForm(jenis, null, () => table.reload(false))}),
         ]);
         const reload = () => table.reload(false);
-        const canU = Session.can("aktivitas", "ubah"), canH = Session.can("aktivitas", "hapus");
-        const grouped = jenis === "lapangan" || jenis === "kantor";
         const lapseActs = r => [
             {label: "Lihat", onClick: () => aktDetailModal(jenis, r)},
             canU && {label: "Ubah", onClick: () => aktForm(jenis, r, reload)},
@@ -38,11 +47,14 @@ function renderAktivitas(jenis) {
             {key: "nama_bu", label: "Nama BU"},
             {key: "kategori", label: "Kategori", width: 120, sortable: false, render: r => kategoriBadges(r.kategori)},
         ];
-        const cols = grouped ? [...base,
-            {key: "hasil", label: A.hasilLabel, width: 136, render: r => hasilBadge({jenis, hasil: r.hasil_terakhir, perlu_diisi: r.perlu_diisi})},
+        const check = r => html`<input type="checkbox" class="p-check-input" data-id="${r.aktivitas_terakhir_id}" aria-label="Pilih ${r.nama_bu}"${picked.has(r.aktivitas_terakhir_id) ? raw(" checked") : ""}>`;
+        const cols = grouped ? [
+            bulk && {key: "_pick", label: raw('<input type="checkbox" class="p-check-input" data-all aria-label="Pilih semua di halaman ini">'), width: 44, sortable: false, render: check},
+            ...base.map(c => c.key === "kode_bu" ? {...c, width: 100} : c.key === "kategori" ? {...c, width: 100} : c), // sempit: kolom centang + tanggal panjang + "Perlu diisi" harus muat di 1280
+            {key: "hasil", label: A.hasilLabel, width: 128, render: r => hasilBadge({jenis, hasil: r.hasil_terakhir, perlu_diisi: r.perlu_diisi})},
             {key: "tanggal", label: "Tanggal Terakhir", width: 300, render: r => html`${formatDateLong(r.tanggal_terakhir)}${r.perlu_diisi ? html` <span class="p-badge p-badge-warning" title="Ada pemeriksaan yang hasilnya belum diisi">Perlu diisi</span>` : ""}`},
-            {key: "_aksi", label: "Aksi", center: true, width: 72, sortable: false, render: r => rowActions(lihat(r)), mount: (td, r) => bindRowActions(td, lihat(r))},
-        ] : jenis === "skk" ? [...base,
+            {key: "_aksi", label: "Aksi", center: true, width: 56, sortable: false, render: r => rowActions(lihat(r)), mount: (td, r) => bindRowActions(td, lihat(r))},
+        ].filter(Boolean) : jenis === "skk" ? [...base,
             {key: "semester", label: "Kegiatan", width: 112, sortable: false, render: r => `Semester ${r.semester}`},
             {key: "tanggal", label: "Tanggal Kegiatan", width: 216, render: r => formatDateLong(r.tanggal)},
             {key: "hasil", label: "Kehadiran", width: 130, sortable: false, render: r => hasilBadge(r)},
@@ -53,14 +65,87 @@ function renderAktivitas(jenis) {
             {key: "_aksi", label: "Aksi", center: true, width: 72, sortable: false, render: r => rowActions(lapseActs(r)), mount: (td, r) => bindRowActions(td, lapseActs(r))},
         ];
         const table = dataTable({columns: cols, sort: "tanggal", dir: "desc", lazy: true,
-            emptyTitle: `Belum ada ${A.title} di bulan ini`, emptyDesc: "Pilih bulan lain atau ubah kata kunci.",
-            fetch: ({page, size, sort, dir, signal}) => api("/api/aktivitas", {signal, query: {jenis, tahun: App.year, bulan, q, kategori, sort, dir, page, size}})});
-        const search = searchField({placeholder: "Cari nama BU atau Kode BU", value: q, onInput: v => { q = v; table.reload(); }});
+            emptyTitle: () => q || kategori || hasil ? "Tidak ada data yang cocok" : `Belum ada ${A.title} ${bulan ? "di bulan ini" : `di ${App.year}`}`,
+            emptyDesc: () => q || kategori || hasil ? "Ubah kata kunci atau filter." : "Pilih bulan lain atau ubah kata kunci.",
+            fetch: async ({page, size, sort, dir, signal}) => {
+                const r = await api("/api/aktivitas", {signal, query: {jenis, tahun: App.year, bulan, q, kategori, hasil, sort, dir, page, size}});
+                rows = r.rows || [];
+                return r;
+            }});
+        if (grouped) $(".p-table", table).classList.add("p-table-tight");
+        const syncPick = () => {
+            if (!bulk) return;
+            const all = $("[data-all]", table), onPage = rows.filter(r => picked.has(r.aktivitas_terakhir_id)).length;
+            if (all) { all.checked = rows.length > 0 && onPage === rows.length; all.indeterminate = onPage > 0 && onPage < rows.length; all.disabled = !rows.length; }
+            [[isiBtn, `Isi ${A.hasilLabel}`], [jadwalBtn, "Ubah Jadwal"]].forEach(([b, t]) => { b.hidden = !picked.size; $("span", b).textContent = `${t} (${picked.size})`; });
+        };
+        if (bulk) {
+            shiftSelect(table, "input[data-id]");
+            table.addEventListener("change", e => {
+                const t = e.target;
+                if (t.matches("[data-all]")) rows.forEach(r => { t.checked ? picked.add(r.aktivitas_terakhir_id) : picked.delete(r.aktivitas_terakhir_id); });
+                else if (t.dataset.id) t.checked ? picked.add(Number(t.dataset.id)) : picked.delete(Number(t.dataset.id));
+                else return;
+                if (t.matches("[data-all]")) $$("input[data-id]", table).forEach(c => { c.checked = t.checked; });
+                syncPick();
+            });
+            new MutationObserver(syncPick).observe($("tbody", table), {childList: true});
+        }
+        const search = searchField({placeholder: "Cari nama BU atau Kode BU", value: q, onInput: v => { q = v; refilter(); }});
         let kategori = "";
-        const katSel = selectField({label: "Kategori", options: ["L2", "L3", "Lainnya"], placeholder: "Semua kategori", onChange: v => { kategori = v; table.reload(); }});
-        content.append(head, card({title: `Daftar ${A.title}`, toolbar: toolbar([search, bulanSel, katSel]), body: table}));
+        const katSel = selectField({label: "Kategori", options: ["L2", "L3", "Lainnya"], placeholder: "Semua kategori", onChange: v => { kategori = v; refilter(); }});
+        // Filter hasil terakhir tiap BU (Lapangan: Ditemukan, Kantor: Kehadiran).
+        const hasilSel = grouped && selectField({label: A.hasilLabel, options: [...A.filter, ["belum", "Belum diisi"]].map(([value, label]) => ({value, label})), placeholder: "Semua", onChange: v => { hasil = v; refilter(); }});
+        content.append(head, card({title: `Daftar ${A.title}`, toolbar: toolbar([search, bulanSel, katSel, hasilSel]), body: table}));
+        syncPick();
         table.reload();
     };
+}
+
+// Ubah massal pemeriksaan terakhir tiap BU yang dicentang (PUT /api/aktivitas/bulk). mode: "hasil" (Isi Ditemukan/Kehadiran) atau "jadwal" (Ubah Jadwal).
+function aktBulanModal(jenis, mode, ids, done) {
+    const A = AKT[jenis], jadwal = mode === "jadwal";
+    const hasil = jadwal ? null : radioField(A.hasilLabel, A.hasil);
+    const tanggal = jadwal ? textField("Tanggal", "", {type: "date"}) : null;
+    const mulai = jadwal && A.jam ? selectField({label: "Jam Mulai", options: JAM, placeholder: "Pilih jam"}) : null;
+    const selesai = jadwal && A.jam ? selectField({label: "Jam Selesai", options: JAM, placeholder: "Pilih jam"}) : null;
+    const jamErr = Object.assign(document.createElement("p"), {className: "p-hint p-error-text", role: "alert", hidden: true});
+    const setJamErr = msg => { jamErr.hidden = !msg; jamErr.textContent = msg || ""; [mulai, selesai].forEach(f => f && $(".p-control", f).classList.toggle("is-error", !!msg)); };
+    [mulai, selesai].forEach(f => f?.addEventListener("change", () => setJamErr("")));
+    const info = document.createElement("div");
+    info.innerHTML = String(html`<p>${formatNumber(ids.length)} BU dipilih. Perubahan berlaku untuk pemeriksaan terakhir tiap BU.</p>${jadwal ? html`<p class="p-hint">Surat yang sudah dibuat tidak ikut berubah.</p>` : ""}`);
+    const box = errBox();
+    const body = document.createElement("div");
+    body.className = "p-form";
+    if (jadwal && A.jam) { const g = Object.assign(document.createElement("div"), {className: "p-form-grid p-form-grid-3"}); g.append(tanggal, mulai, selesai); body.append(info, g, jamErr, box); }
+    else body.append(info, hasil || tanggal, box);
+    openModal({title: `${jadwal ? "Ubah Jadwal" : `Isi ${A.hasilLabel}`} ${formatNumber(ids.length)} BU`, size: "md", body, footer: [
+        {label: "Batal", kind: "secondary"},
+        {label: "Simpan", onClick: async () => {
+            box.set(""); hasil?.error(""); tanggal?.error(""); setJamErr("");
+            const payload = {ids}, tgl = tanggal?.input.value, jm = mulai && $("select", mulai).value, js = selesai && $("select", selesai).value;
+            let bad = false;
+            if (hasil) { if (!hasil.value) { hasil.error(`Pilih ${A.hasilLabel.toLowerCase()}.`); bad = true; } else payload.hasil = hasil.value; }
+            if (jadwal) {
+                if (!tgl && !jm && !js) { tanggal.error("Isi tanggal."); bad = true; }
+                if (tgl) payload.tanggal = tgl;
+                if (jm || js) {
+                    if (!jm || !js) { setJamErr("Jam mulai dan Jam selesai diisi bersama."); bad = true; }
+                    else if (js <= jm) { setJamErr("Jam selesai harus setelah Jam mulai."); bad = true; }
+                    else Object.assign(payload, {jam_mulai: jm, jam_selesai: js});
+                }
+            }
+            if (bad) return false;
+            try {
+                const r = await api("/api/aktivitas/bulk", {method: "PUT", body: payload});
+                toast(`${formatNumber(r.diubah)} aktivitas diperbarui.`);
+            } catch (e) {
+                if (e.status !== 422) { toast(e.message, "error"); return false; }
+                box.set("Belum bisa disimpan. Tidak ada yang berubah.", errMessages(e)); return false;
+            }
+            done();
+        }},
+    ]});
 }
 
 // Modal rincian semua aktivitas jenis itu untuk satu BU di tahun berjalan (Lapangan, Kantor, SKK).
