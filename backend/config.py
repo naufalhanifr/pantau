@@ -23,8 +23,6 @@ BACKUP_DIR = Path(os.environ.get("PANTAU_BACKUP_DIR", ROOT_DIR / "backups"))
 PANTAU_YEAR = int(os.environ.get("PANTAU_YEAR", 2026))
 # Sesi berakhir setelah 30 menit tanpa aktivitas; browser memperpanjang token selama pengguna aktif.
 SESSION_IDLE_SECONDS = 30 * 60
-# Batas mutlak sesi sejak login: refresh tidak bisa memperpanjang lebih dari ini, jadi token curian tidak hidup selamanya.
-SESSION_MAX_SECONDS = 12 * 60 * 60
 # Batas ukuran berkas upload (Excel, .docx) dan ukuran isinya setelah di-unzip (zip bomb).
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 MAX_UNZIPPED_BYTES = 200 * 1024 * 1024

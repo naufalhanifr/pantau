@@ -12,7 +12,7 @@ from fastapi import HTTPException
 
 from backend import auth, config
 from backend.auth import ALL_HAK, allow, current_user, hak_codes, hak_dict, hash_password, issue_token, login_user, need, session_user, verify_password
-from backend.config import LOGIN_LOCK_SECONDS, SESSION_MAX_SECONDS
+from backend.config import LOGIN_LOCK_SECONDS, SESSION_IDLE_SECONDS
 from backend.db import connect, init_db
 from backend.services.karyawan import _insert, employee_page, pay_summary
 from backend.services.normalize import amount_error, parse_amount, parse_number
@@ -63,10 +63,18 @@ lama = issue_token(pegawai)
 conn.execute("UPDATE users SET password_hash = %s WHERE id = %s", (hash_password("sandi-lain-1"), pegawai["id"]))
 assert status(lambda: session_user(f"Bearer {lama}")) == 401
 conn.execute("UPDATE users SET password_hash = %s WHERE id = %s", (pegawai["password_hash"], pegawai["id"]))
-# Refresh tidak melewati batas mutlak sesi sejak login: sisa umur token tidak bertambah, dan lewat batas = ditolak.
-hampir = issue_token(pegawai, born=int(time.time()) - SESSION_MAX_SECONDS + 60)
-assert int(auth._parse(auth.refresh_token(pegawai, f"Bearer {hampir}"))[1]) <= time.time() + 61
-assert status(lambda: session_user(f"Bearer {issue_token(pegawai, born=int(time.time()) - SESSION_MAX_SECONDS - 10)}")) == 401
+# Sesi berakhir hanya bila menganggur: tidak ada batas umur sejak login. Token dari login 13 jam lalu yang masih berlaku tetap sah dan bisa di-refresh
+# (token baru berlaku penuh 30 menit dari sekarang); yang sudah kedaluwarsa = 401 berapa pun umur loginnya.
+tua = issue_token(pegawai, born=int(time.time()) - 13 * 3600)
+assert session_user(f"Bearer {tua}")["username"] == "pegawai@contoh.id"
+diperpanjang = auth.refresh_token(pegawai, f"Bearer {tua}")
+assert abs(int(auth._parse(diperpanjang)[1]) - (time.time() + SESSION_IDLE_SECONDS)) < 5 and int(auth._parse(diperpanjang)[3]) == int(auth._parse(tua)[3])
+assert session_user(f"Bearer {diperpanjang}")["username"] == "pegawai@contoh.id"
+for _ in range(3):   # diperpanjang berkali-kali sampai 40 jam sejak login tetap sah selama aktif
+    tua = auth.refresh_token(pegawai, f"Bearer {issue_token(pegawai, born=int(time.time()) - 40 * 3600)}")
+    assert session_user(f"Bearer {tua}")["id"] == pegawai["id"]
+assert status(lambda: session_user(f"Bearer {issue_token(pegawai, ttl=-1, born=int(time.time()) - 13 * 3600)}")) == 401
+assert status(lambda: session_user(f"Bearer {issue_token(pegawai, ttl=-(31 * 60))}")) == 401   # menganggur lebih dari 30 menit
 # Wajib ganti kata sandi: hanya sesi (me/password/logout) yang jalan.
 assert status(lambda: current_user(session_user(f"Bearer {issue_token(baru)}"))) == 403
 

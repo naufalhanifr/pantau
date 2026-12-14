@@ -8,7 +8,7 @@ import time
 
 from fastapi import Depends, Header, HTTPException, Request
 
-from .config import LOGIN_LOCK_SECONDS, LOGIN_MAX_FAILURES, SECRET_KEY, SESSION_IDLE_SECONDS, SESSION_MAX_SECONDS
+from .config import LOGIN_LOCK_SECONDS, LOGIN_MAX_FAILURES, SECRET_KEY, SESSION_IDLE_SECONDS
 from .db import connect
 
 
@@ -167,10 +167,11 @@ def revoke_token(authorization: str) -> bool:
 
 
 def issue_token(user: dict, ttl: int = SESSION_IDLE_SECONDS, born: int | None = None) -> str:
-    """born = waktu login asli; refresh meneruskannya supaya sesi paling lama SESSION_MAX_SECONDS sejak login."""
+    """Sesi berakhir hanya bila menganggur ttl (30 menit) tanpa refresh; tidak ada batas umur sejak login. born = waktu login asli,
+    diteruskan refresh sebagai catatan (tidak dipakai menolak token)."""
     now = int(time.time())
     born = born or now
-    expires = str(min(now + ttl, born + SESSION_MAX_SECONDS))
+    expires = str(now + ttl)
     # Nonce: dua login di detik yang sama mendapat token berbeda, jadi mencabut yang satu tidak mengeluarkan yang lain.
     raw = f"u{user['id']}:{expires}:{secrets.token_hex(8)}:{born}:{_fingerprint(user)}"
     return base64.urlsafe_b64encode(f"{raw}:{_sign(raw)}".encode()).decode()
