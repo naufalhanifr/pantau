@@ -30,7 +30,7 @@ const TUNGGAKAN_COLUMNS = {
 function buDetailModal({kode_bu, kategori, tahun = App.year, bulan_tagih, dari, sampai, onChange}) {
     const canL = Session.can("aktivitas", "lihat"), canU = Session.can("aktivitas", "ubah"), canH = Session.can("aktivitas", "hapus");
     const query = {kode_bu, kategori, tahun, bulan_tagih: Array.isArray(bulan_tagih) ? bulan_tagih.join(",") : bulan_tagih, dari, sampai};
-    const info = Object.assign(document.createElement("div"), {className: "p-card-body"});
+    const info = document.createElement("div");
     const tunggakan = dataTable({columns: TUNGGAKAN_COLUMNS[kategori] || [], rowNo: false, pagination: false, emptyTitle: "Belum ada data tunggakan untuk BU ini"});
     let bu = {};
     const acts = x => {
@@ -52,7 +52,10 @@ function buDetailModal({kode_bu, kategori, tahun = App.year, bulan_tagih, dari, 
     $(".p-table", tunggakan).classList.add("p-table-headwrap"); // judul kolom tunggakan panjang: boleh dua baris agar L3 (tujuh kolom) muat tanpa gulir
     const body = document.createElement("div");
     body.className = "p-form";
-    const content = [sectionBlock({title: "Rincian BU", body: info}), sectionBlock({title: "Rincian Tunggakan", body: tunggakan}), sectionBlock({title: "Riwayat Pemeriksaan", body: riwayat})];
+    // Rincian BU tanpa kotak: grid langsung di bawah judul; hanya tabel yang berbingkai.
+    const rincianBu = Object.assign(document.createElement("div"), {className: "p-section"});
+    rincianBu.append(Object.assign(document.createElement("h3"), {className: "p-section-title", textContent: "Rincian BU"}), info);
+    const content = [rincianBu, sectionBlock({title: "Rincian Tunggakan", body: tunggakan}), sectionBlock({title: "Riwayat Pemeriksaan", body: riwayat})];
     body.append(...content);
     const modal = openModal({title: "Detail BU", size: "lg", body});
     // Baris tabel digambar ulang, jadi pemicu menu hilang dan fokus jatuh ke body saat modal Lihat/Ubah/Hapus tertutup: kembalikan ke Detail.
