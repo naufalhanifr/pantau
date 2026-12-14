@@ -186,4 +186,27 @@ with TestClient(app) as client:
     # Rencana tanpa aktivitas dihapus dan bisa dibuat lagi (unique hilang bersama baris).
     assert add([{"kode_bu": "00000001", "bulan_tagih": ["Januari"]}]).json() == {"ditambah": 1, "dilewati": 0}
 
+    # Sisa Piutang per baris daftar (satu query): L2 = jumlah bulan tagih rencana, L3 = BU itu tahun itu, PPU BU = tagihan - bayar (sama dengan rincian Lihat);
+    # null bila tidak ada data; BU yang kemudian ber-Lapse tetap dihitung (baris sudah ada).
+    with connect() as conn:
+        for bulan, sisa in (("Januari", 100), ("Februari", 200), ("Maret", 400)):
+            conn.execute("INSERT INTO bu_l2 (tahun, bulan, kode_bu, nama_bu, total_piutang, sisa_piutang, status) VALUES (2026, %s, '00000071', 'PT SISA', %s, %s, 'Belum Bayar')", (bulan, sisa, sisa))
+        conn.execute("INSERT INTO bu_l3 (tahun, kode_bu, nama_bu, nilai_piutang, sisa_piutang) VALUES (2026, '00000073', 'PT SISA L3', 900, 700), (2026, '00000075', 'PT L3 NOL', 0, 0)")
+        conn.execute("INSERT INTO perusahaan VALUES ('00000074', 'PT SISA PPU'), ('00000076', 'PT KOSONG')")
+        conn.execute("INSERT INTO tagihan (tahun, kode_bu, bulan, periode, peserta, nominal) VALUES (2026, '00000074', 'Maret', 'Maret', 1, 3000), (2026, '00000074', 'Mei', 'Mei', 1, 4000)")
+        conn.execute("INSERT INTO pembayaran (tahun, kode_bu, bulan, periode, peserta, nominal) VALUES (2026, '00000074', 'Maret', 'Maret', 1, 1000), (2026, '00000074', 'Juni', 'Juni', 1, 500)")
+    made = lambda kategori, kode, months: client.post("/api/rencana", headers=root, json={"tahun": 2026, "bulan": "Oktober", "kategori": kategori, "items": [{"kode_bu": kode, "bulan_tagih": months}]}).status_code
+    assert [made("l2", "00000071", ["Januari", "Maret"]), made("l3", "00000073", []), made("l3", "00000075", []), made("ppu_bu", "00000074", ["Maret"])] == [200] * 4
+    with connect() as conn:   # null: bulan tagih kosong, bulan tagih tanpa data, BU L3 tanpa baris, PPU BU tanpa tagihan/pembayaran
+        for kode, kategori, months in (("00000081", "l2", "{}"), ("00000071", "l2", "{Desember}"), ("00000082", "l3", "{}"), ("00000076", "ppu_bu", "{Maret}")):
+            conn.execute("INSERT INTO rencana (tahun, bulan, kode_bu, nama_bu, kategori, bulan_tagih) VALUES (2026, 'November', %s, 'X', %s, %s)" if kode == "00000071" else
+                         "INSERT INTO rencana (tahun, bulan, kode_bu, nama_bu, kategori, bulan_tagih) VALUES (2026, 'Oktober', %s, 'X', %s, %s)", (kode, kategori, months))
+        conn.execute("INSERT INTO aktivitas (jenis, kode_bu, nama_bu, tanggal) VALUES ('lapse', '00000071', 'X', '2026-02-10'), ('lapse', '00000073', 'X', '2026-01-10')")
+    sisa = {r["kode_bu"]: r for r in get("/api/rencana?tahun=2026&bulan=Oktober").json()["rows"]}
+    assert {k: r["sisa_piutang"] for k, r in sisa.items()} == {"00000071": 500, "00000073": 700, "00000075": 0, "00000074": 5500, "00000081": None, "00000082": None, "00000076": None}, sisa
+    assert get("/api/rencana?tahun=2026&bulan=November").json()["rows"][0]["sisa_piutang"] is None
+    detail = get(f"/api/rencana/{sisa['00000074']['id']}").json()
+    assert detail["row"]["sisa_piutang"] == sum(r["tagihan"] - r["bayar"] for r in detail["rincian"]["rows"]) == 5500   # daftar dan detail sama
+    assert get(f"/api/rencana/{sisa['00000071']['id']}").json()["row"]["sisa_piutang"] == 500 == sum(r["sisa_piutang"] for r in get(f"/api/rencana/{sisa['00000071']['id']}").json()["rincian"]["rows"])
+
 print("ok")

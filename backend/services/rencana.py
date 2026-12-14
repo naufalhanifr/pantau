@@ -21,8 +21,19 @@ SOURCE = {
               "WHERE t.tahun = %(tahun)s",
 }
 # Status dari aktivitas.rencana_id: dijadwalkan = ada aktivitas dari rencana ini; draft = ada Jenis tapi belum ada aktivitas; selain itu belum.
+# sisa_piutang per baris (null bila tidak ada datanya), tanpa penyaring Lapse: L2 = jumlah Sisa Piutang di bulan tagih rencana; L3 = Sisa Piutang BU di tahun itu;
+# PPU BU = tagihan - pembayaran semua bulan tahun itu (sama dengan jumlah rincian di detail).
+SISA = (
+    "(SELECT CASE r.kategori "
+    "WHEN 'l2' THEN (SELECT SUM(b.sisa_piutang)::bigint FROM bu_l2 b WHERE b.tahun = r.tahun AND b.kode_bu = r.kode_bu AND b.bulan = ANY(r.bulan_tagih)) "
+    "WHEN 'l3' THEN (SELECT b.sisa_piutang FROM bu_l3 b WHERE b.tahun = r.tahun AND b.kode_bu = r.kode_bu) "
+    "ELSE (SELECT CASE WHEN t.n IS NULL AND p.n IS NULL THEN NULL ELSE COALESCE(t.n, 0) - COALESCE(p.n, 0) END FROM "
+    "(SELECT SUM(nominal)::bigint AS n FROM tagihan WHERE tahun = r.tahun AND kode_bu = r.kode_bu) t, "
+    "(SELECT SUM(nominal)::bigint AS n FROM pembayaran WHERE tahun = r.tahun AND kode_bu = r.kode_bu) p) END)"
+)
 ROWS = (
     "SELECT * FROM (SELECT r.id, r.tahun, r.bulan, r.kode_bu, r.nama_bu, r.kategori, r.bulan_tagih, r.jenis, r.tanggal, r.jam_mulai, r.jam_selesai, "
+    f"{SISA} AS sisa_piutang, "
     "COALESCE(l.items, '[]'::jsonb) AS aktivitas, CASE WHEN l.items IS NOT NULL THEN 'dijadwalkan' WHEN r.jenis IS NOT NULL THEN 'draft' ELSE 'belum' END AS status "
     "FROM rencana r LEFT JOIN LATERAL (SELECT jsonb_agg(jsonb_build_object('id', a.id, 'jenis', a.jenis, 'tanggal', a.tanggal, "
     "'jam_mulai', a.jam_mulai, 'jam_selesai', a.jam_selesai) ORDER BY a.tanggal, a.id) AS items FROM aktivitas a WHERE a.rencana_id = r.id) l ON TRUE) x "
