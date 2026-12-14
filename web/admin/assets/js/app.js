@@ -15,6 +15,7 @@ Object.entries(JENIS).forEach(([jenis, j]) => {
 Object.entries(BU_ADMIN).forEach(([jenis, b]) => {
     const visible = () => Session.canEdit(b.menu);
     routes[`${jenis}/upload`] = {title: `Upload Excel ${b.label}`, visible, render: c => renderBuUpload(c, jenis)};
+    routes[`${jenis}/workspace`] = {title: `Workspace ${b.label}`, visible, render: c => renderWorkspace(c, jenis)};
     routes[`${jenis}/riwayat`] = {title: `Riwayat Perubahan ${b.label}`, visible, render: c => renderBuRiwayat(c, jenis)};
 });
 Object.keys(SURAT_ADMIN).forEach(j => { routes[`surat/${j}`] = {title: `Template ${SURAT_ADMIN[j].title}`, visible: () => Session.canEdit("surat"), render: renderSuratTemplate(j)}; });
@@ -30,7 +31,7 @@ App.init({
         ]},
         {label: "Badan Usaha", items: [
             {label: "Badan Usaha", icon: "building-l2", children: Object.entries(BU_ADMIN).map(([jenis, b]) => ({label: b.level.toUpperCase(), children: [
-                {route: `${jenis}/upload`, label: "Upload Excel"}, {route: `${jenis}/riwayat`, label: "Riwayat Perubahan"}]}))},
+                {route: `${jenis}/upload`, label: "Upload Excel"}, {route: `${jenis}/workspace`, label: "Workspace"}, {route: `${jenis}/riwayat`, label: "Riwayat Perubahan"}]}))},
             {label: "Surat", icon: "mail", children: [{route: "surat/riktor", label: "Riktor"}, {route: "surat/riklap", label: "Riklap"}, {route: "surat/lphp", label: "LPHP"}]},
         ]},
         {label: "Pengaturan", items: [{route: "users", label: "Kelola User", icon: "user"}]},

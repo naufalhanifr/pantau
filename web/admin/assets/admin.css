@@ -64,3 +64,4 @@
 .a-pick .p-control { flex: 0 0 200px; min-height: 32px; }
 .a-pick-name { flex: 1; min-width: 0; }
 .a-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.a-grid .tabulator-cell.ws-computed { color: var(--pantau-text-secondary); }
