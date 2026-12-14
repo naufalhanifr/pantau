@@ -163,6 +163,7 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .p-table th { height: 44px; padding: 0 16px; border-bottom: 1px solid var(--pantau-border-default); background: var(--pantau-bg-secondary); color: var(--pantau-text-tertiary); font-weight: 500; text-align: left; white-space: nowrap; }
 .p-table td { height: 52px; padding: 0 16px; border-bottom: 1px solid var(--pantau-border-default); color: var(--pantau-text-primary); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .p-table tbody tr:last-child td { border-bottom: 0; }
+.p-table-tight th, .p-table-tight td { padding-inline: 12px; }
 .p-table tbody tr:hover td { background: var(--pantau-bg-hover); }
 .p-table .is-num { text-align: right; font-variant-numeric: tabular-nums; }
 .p-table .is-center { text-align: center; }

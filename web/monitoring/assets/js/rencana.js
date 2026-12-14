@@ -31,6 +31,11 @@ function rencanaStatus(r) {
 }
 // Tanggal tiap aktivitas + jenisnya ("18 Des 2026 · Lapangan"); draft memakai tanggal draft; kosong = [].
 const rencanaTanggal = r => (r.status === "dijadwalkan" ? r.aktivitas : r.tanggal ? [{tanggal: r.tanggal, jenis: r.jenis}] : []).map(a => [formatDateLong(a.tanggal), a.jenis && jenisPendek(a.jenis)].filter(Boolean).join(" · "));
+// Kolom Tanggal Pemeriksaan: tanggal tiap aktivitas (format panjang) satu per baris sejajar lencananya di kolom Pemeriksaan; draft memakai tanggal draft; "-" bila tidak ada.
+const rencanaTanggalCell = r => {
+    const list = (r.status === "dijadwalkan" ? r.aktivitas.map(a => a.tanggal) : r.tanggal ? [r.tanggal] : []).map(formatDateLong);
+    return list.length < 2 ? list[0] || "-" : html`<span class="p-badges p-badges-stack">${list.map(t => html`<span class="p-stack-line">${t}</span>`)}</span>`;
+};
 const rupiahOrDash = v => v == null ? "-" : formatRupiah(v);
 
 function renderRencana(content, params) {
@@ -58,14 +63,16 @@ function renderRencana(content, params) {
     ].filter(Boolean);
     const check = r => html`<input type="checkbox" class="p-check-input" data-id="${r.id}" aria-label="Pilih ${r.nama_bu}"${picked.has(r.id) ? raw(" checked") : ""}>`;
     const table = dataTable({pageSize: 20, sizes: [20, 50, 100], sort: "nama_bu", dir: "asc", columns: [
-        (canT || canU) && {key: "_pick", label: raw('<input type="checkbox" class="p-check-input" data-all aria-label="Pilih semua rencana">'), width: 48, sortable: false, render: check},
-        {key: "kode_bu", label: "Kode BU", width: 110},
-        {key: "nama_bu", label: "Nama BU"},
-        {key: "kategori", label: "Kategori", width: 100, render: r => html`<span class="p-badge">${RENCANA_KAT[r.kategori]}</span>`},
-        {key: "sisa_piutang", label: "Sisa Piutang", num: true, width: 160, render: r => rupiahOrDash(r.sisa_piutang)},
-        {key: "status", label: "Pemeriksaan", width: 170, sortable: false, render: rencanaStatus},
-        {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))},
+        (canT || canU) && {key: "_pick", label: raw('<input type="checkbox" class="p-check-input" data-all aria-label="Pilih semua rencana">'), width: 44, sortable: false, render: check},
+        {key: "kode_bu", label: "Kode BU", width: 100},
+        {key: "nama_bu", label: "Nama BU", min: 100, render: r => html`<span class="p-truncate" title="${r.nama_bu}">${r.nama_bu}</span>`},
+        {key: "kategori", label: "Kategori", width: 88, render: r => html`<span class="p-badge">${RENCANA_KAT[r.kategori]}</span>`},
+        {key: "sisa_piutang", label: "Sisa Piutang", num: true, width: 152, render: r => rupiahOrDash(r.sisa_piutang)},
+        {key: "tanggal", label: "Tanggal Pemeriksaan", width: 216, sortable: false, render: rencanaTanggalCell},
+        {key: "status", label: "Pemeriksaan", width: 164, sortable: false, render: rencanaStatus},
+        {key: "_aksi", label: "Aksi", center: true, width: 56, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))},
     ].filter(Boolean), emptyTitle: () => q || kategori || status ? "Tidak ada data yang cocok" : "Belum ada rencana di bulan ini", emptyDesc: () => q || kategori || status ? "Ubah kata cari, Kategori, atau Status." : "Pilih bulan lain atau tambah BU ke rencana."});
+    $(".p-table", table).classList.add("p-table-tight"); // 12px sisi sel: tujuh kolom + tanggal panjang harus muat di 1280 tanpa gulir
     shiftSelect(table, "input[data-id]");
     table.addEventListener("change", e => {
         const t = e.target;
