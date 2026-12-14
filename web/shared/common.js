@@ -120,10 +120,8 @@ const Session = {
         const idle = Date.now() - this.lastActivity;
         if (idle >= IDLE_MS) { this.token = null; this.warning?.remove(); this.warning = null; App.showLogin("Sesi berakhir karena tidak ada aktivitas. Silakan masuk kembali."); return; }
         if (idle >= WARN_MS && !this.warning) {
-            let host = $(".p-toast-host");
-            if (!host) { host = document.createElement("div"); host.className = "p-toast-host"; host.setAttribute("role", "status"); document.body.append(host); }
             this.warning = Object.assign(document.createElement("div"), {className: "p-alert p-alert-warning", textContent: "Sesi akan berakhir karena tidak ada aktivitas."});
-            host.append(this.warning);
+            toastHost().append(this.warning);
         }
         if (this.tokenAge >= REFRESH_MS) this.refresh().catch(() => {});
     },
@@ -218,9 +216,15 @@ function saveBlob(blob, name) {
 }
 
 // ---------- Komponen: toast, modal, konfirmasi, menu ----------
-function toast(message, tone = "success") {
+// Tempat toast: popover manual agar masuk top layer dan tampil di atas dialog modal; dipanggil ulang tiap toast supaya naik di atas dialog yang baru dibuka.
+function toastHost() {
     let host = $(".p-toast-host");
-    if (!host) { host = document.createElement("div"); host.className = "p-toast-host"; host.setAttribute("role", "status"); document.body.append(host); }
+    if (!host) { host = document.createElement("div"); host.className = "p-toast-host"; host.setAttribute("role", "status"); host.setAttribute("popover", "manual"); document.body.append(host); }
+    try { host.hidePopover(); host.showPopover(); } catch {}
+    return host;
+}
+function toast(message, tone = "success") {
+    const host = toastHost();
     const el = document.createElement("div");
     el.className = `p-alert p-alert-${tone}`; el.textContent = message;
     host.append(el);
