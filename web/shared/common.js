@@ -207,6 +207,49 @@ function shiftSelect(root, selector) {
         last = box;
     });
 }
+// Pilihan baris bercentang yang bertahan saat cari/filter/urut/halaman berganti (aturan semua tabel bercentang).
+// Pilihan disimpan per kunci (keyOf) beserta datanya, bukan per baris DOM; baris yang digambar ulang memakai sel.has(row) untuk atribut checked.
+// Kotak centang baris = input[data-<attr>] (nilai = kunci); kotak header = [data-all] dan hanya mengubah baris yang sedang tampil (halaman/hasil saring ini), indeterminate bila sebagian.
+// rows() = baris yang datanya bisa dicari (seluruh data klien, atau halaman terakhir mode server). onChange(sel) untuk penghitung dan tombol.
+// Pilihan hanya dilepas oleh sel.clear() (aksi sukses, "Hapus pilihan", atau ganti konteks seperti Bulan/Tahun/jenis).
+function rowSelection({root, rows, keyOf, attr = "id", onChange}) {
+    const map = new Map(), key = r => String(keyOf(r));
+    const boxes = () => $$(`input[data-${attr}]`, root).filter(b => !b.disabled);
+    const sync = () => {
+        const bs = boxes(), n = bs.filter(b => b.checked).length, all = $("[data-all]", root);
+        if (all) { all.checked = bs.length > 0 && n === bs.length; all.indeterminate = n > 0 && n < bs.length; all.disabled = !bs.length; }
+        onChange?.(sel);
+    };
+    const set = (box, on) => {
+        const k = box.dataset[attr], row = on ? rows().find(r => key(r) === k) : null;
+        if (row) map.set(k, row); else if (!on) map.delete(k);
+    };
+    const sel = {
+        has: r => map.has(key(r)),
+        get size() { return map.size; },
+        get rows() { return [...map.values()]; },
+        get keys() { return [...map.keys()]; },
+        sync,
+        drop(k) { map.delete(String(k)); sync(); },
+        clear() { map.clear(); boxes().forEach(b => { b.checked = false; }); sync(); },
+        // Muat ulang data: salinan baris terpilih diperbarui; yang tak lagi bisa dipilih dilepas; yang tak ada di daftar dilepas hanya bila dropMissing (daftar penuh, bukan hasil cari di server).
+        refresh(list, {dropMissing = false, selectable = () => true} = {}) {
+            const idx = new Map(list.map(r => [key(r), r]));
+            for (const k of [...map.keys()]) { const r = idx.get(k); if (r) { if (selectable(r)) map.set(k, r); else map.delete(k); } else if (dropMissing) map.delete(k); }
+            sync();
+        },
+    };
+    root.addEventListener("change", e => {
+        const t = e.target;
+        if (t.matches?.("[data-all]")) boxes().forEach(b => { b.checked = t.checked; set(b, t.checked); });
+        else if (t.matches?.(`input[data-${attr}]`)) set(t, t.checked);
+        else return;
+        sync();
+    });
+    shiftSelect(root, `input[data-${attr}]`);
+    new MutationObserver(sync).observe($("tbody", root) || root, {childList: true, subtree: !$("tbody", root)});
+    return sel;
+}
 // Unduh file dari respons (template, surat): nama dari Content-Disposition.
 async function apiDownload(path, opts, fallbackName = "unduhan") {
     const response = await apiRaw(path, opts);

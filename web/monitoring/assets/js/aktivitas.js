@@ -19,8 +19,7 @@ function renderAktivitas(jenis) {
     return (content, params) => {
         const A = AKT[jenis];
         let bulan = AktState.bulan[App.year] || aktBulanDefault(), q = params.q || "", hasil = "", rows = [];
-        const picked = new Set(); // aktivitas_terakhir_id yang dicentang (Lapangan/Kantor)
-        // Cari/bulan/filter hanya kembali ke halaman 1; centang bertahan (lepas hanya setelah aksi berhasil, "Hapus pilihan", atau pindah Tahun/jenis = render ulang).
+        // Cari/bulan/filter hanya kembali ke halaman 1; centang (per aktivitas_terakhir_id) bertahan: lepas hanya setelah aksi berhasil, "Hapus pilihan", atau pindah Tahun/jenis (render ulang).
         const refilter = () => table.reload();
         // "Semua bulan" (value "") tidak disimpan ke AktState agar Rencana dan kunjungan berikutnya tetap membuka bulan ini.
         const bulanSel = selectField({label: "Bulan", options: [{value: "", label: "Semua bulan"}, ...MONTHS], value: bulan, onChange: v => { bulan = v; if (v) AktState.bulan[App.year] = v; refilter(); }});
@@ -28,15 +27,16 @@ function renderAktivitas(jenis) {
         const grouped = jenis === "lapangan" || jenis === "kantor";
         const bulk = grouped && canU;
         // Selalu tampil (nonaktif bila belum ada centang) supaya halaman tidak bergeser saat mencentang.
-        const isiBtn = bulk && button("", {kind: "secondary", onClick: () => aktBulanModal(jenis, "hasil", [...picked], afterBulk)});
-        const jadwalBtn = bulk && button("", {kind: "secondary", onClick: () => aktBulanModal(jenis, "jadwal", [...picked], afterBulk)});
-        const clearBtn = bulk && button("Hapus pilihan", {kind: "secondary", onClick: () => { picked.clear(); $$("input[data-id]", table).forEach(c => { c.checked = false; }); syncPick(); }});
-        const afterBulk = () => { picked.clear(); table.reload(false); };
+        const isiBtn = bulk && button("", {kind: "secondary", onClick: () => aktBulanModal(jenis, "hasil", sel.keys.map(Number), afterBulk)});
+        const jadwalBtn = bulk && button("", {kind: "secondary", onClick: () => aktBulanModal(jenis, "jadwal", sel.keys.map(Number), afterBulk)});
+        const clearBtn = bulk && button("Hapus pilihan", {kind: "secondary", onClick: () => sel.clear()});
+        const afterBulk = () => { sel.clear(); table.reload(false); };
         const head = pageHead(A.title, A.desc, [
             Session.user.jenis === "superadmin" && button("Catatan perubahan", {kind: "secondary", iconName: "history", onClick: () => aktLogModal()}),
-            Session.can("aktivitas", "tambah") && button("Tambah aktivitas", {onClick: () => aktForm(jenis, null, () => table.reload(false))}),
+            Session.can("aktivitas", "tambah") && button("Tambah aktivitas", {onClick: () => aktForm(jenis, null, reload)}),
         ]);
-        const reload = () => table.reload(false);
+        // Tambah/ubah/hapus aktivitas bisa mengganti "pemeriksaan terakhir" sebuah BU, jadi id yang tersimpan tidak lagi valid: pilihan dilepas.
+        const reload = () => { sel?.clear(); table.reload(false); };
         const lapseActs = r => [
             {label: "Lihat", onClick: () => aktDetailModal(jenis, r)},
             canU && {label: "Ubah", onClick: () => aktForm(jenis, r, reload)},
@@ -48,7 +48,7 @@ function renderAktivitas(jenis) {
             {key: "nama_bu", label: "Nama BU"},
             {key: "kategori", label: "Kategori", width: 120, sortable: false, render: r => kategoriBadges(r.kategori)},
         ];
-        const check = r => html`<input type="checkbox" class="p-check-input" data-id="${r.aktivitas_terakhir_id}" aria-label="Pilih ${r.nama_bu}"${picked.has(r.aktivitas_terakhir_id) ? raw(" checked") : ""}>`;
+        const check = r => html`<input type="checkbox" class="p-check-input" data-id="${r.aktivitas_terakhir_id}" aria-label="Pilih ${r.nama_bu}"${sel?.has(r) ? raw(" checked") : ""}>`;
         const cols = grouped ? [
             bulk && {key: "_pick", label: raw('<input type="checkbox" class="p-check-input" data-all aria-label="Pilih semua di halaman ini">'), width: 44, sortable: false, render: check},
             ...base.map(c => c.key === "kode_bu" ? {...c, width: 100} : c.key === "kategori" ? {...c, width: 100} : c), // sempit: kolom centang + tanggal panjang + "Perlu diisi" harus muat di 1280
@@ -74,25 +74,10 @@ function renderAktivitas(jenis) {
                 return r;
             }});
         if (grouped) $(".p-table", table).classList.add("p-table-tight");
-        const syncPick = () => {
-            if (!bulk) return;
-            const all = $("[data-all]", table), onPage = rows.filter(r => picked.has(r.aktivitas_terakhir_id)).length;
-            if (all) { all.checked = rows.length > 0 && onPage === rows.length; all.indeterminate = onPage > 0 && onPage < rows.length; all.disabled = !rows.length; }
-            [[isiBtn, `Isi ${A.hasilLabel}`], [jadwalBtn, "Ubah Jadwal"]].forEach(([b, t]) => { b.disabled = !picked.size; $("span", b).textContent = picked.size ? `${t} (${picked.size})` : t; });
-            clearBtn.disabled = !picked.size;
-        };
-        if (bulk) {
-            shiftSelect(table, "input[data-id]");
-            table.addEventListener("change", e => {
-                const t = e.target;
-                if (t.matches("[data-all]")) rows.forEach(r => { t.checked ? picked.add(r.aktivitas_terakhir_id) : picked.delete(r.aktivitas_terakhir_id); });
-                else if (t.dataset.id) t.checked ? picked.add(Number(t.dataset.id)) : picked.delete(Number(t.dataset.id));
-                else return;
-                if (t.matches("[data-all]")) $$("input[data-id]", table).forEach(c => { c.checked = t.checked; });
-                syncPick();
-            });
-            new MutationObserver(syncPick).observe($("tbody", table), {childList: true});
-        }
+        const sel = bulk ? rowSelection({root: table, rows: () => rows, keyOf: r => r.aktivitas_terakhir_id, onChange: s => {
+            [[isiBtn, `Isi ${A.hasilLabel}`], [jadwalBtn, "Ubah Jadwal"]].forEach(([b, t]) => { b.disabled = !s.size; $("span", b).textContent = s.size ? `${t} (${s.size})` : t; });
+            clearBtn.disabled = !s.size;
+        }}) : null;
         const search = searchField({placeholder: "Cari nama BU atau Kode BU", value: q, onInput: v => { q = v; refilter(); }});
         let kategori = "";
         const katSel = selectField({label: "Kategori", options: ["L2", "L3", "Lainnya"], placeholder: "Semua kategori", onChange: v => { kategori = v; refilter(); }});
@@ -101,7 +86,7 @@ function renderAktivitas(jenis) {
         const bar = toolbar([search, bulanSel, katSel, hasilSel], bulk ? [isiBtn, jadwalBtn, clearBtn] : []);
         if (bulk) $(".p-toolbar-actions", bar).style.marginLeft = "auto"; // tombol di kanan; baris sendiri bila filter sudah penuh
         content.append(head, card({title: `Daftar ${A.title}`, toolbar: bar, body: table}));
-        syncPick();
+        sel?.sync();
         table.reload();
     };
 }

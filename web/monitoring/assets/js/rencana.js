@@ -38,27 +38,23 @@ const rencanaTanggalCell = r => {
 function renderRencana(content, params) {
     const canT = Session.can("aktivitas", "tambah"), canU = Session.can("aktivitas", "ubah"), canH = Session.can("aktivitas", "hapus");
     let bulan = AktState.bulan[App.year] || aktBulanDefault(), q = params.q || "", kategori = "", status = "", rows = [];
-    const picked = new Set();
     const get = latestRequest();
 
-    const periksaBtn = button("Periksa terpilih", {kind: "secondary", onClick: () => rencanaPeriksa(rows.filter(r => picked.has(r.id)), load)});
+    // Centang bertahan saat cari/filter/halaman berganti; lepas hanya setelah Periksa berhasil, "Hapus pilihan", atau Bulan Rencana berganti.
+    const periksaBtn = button("Periksa terpilih", {kind: "secondary", onClick: () => rencanaPeriksa(sel.rows, () => { sel.clear(); load(); })});
+    const clearBtn = button("Hapus pilihan", {kind: "secondary", onClick: () => sel.clear()});
     const head = pageHead("Rencana Pemeriksaan", "BU yang direncanakan diperiksa pada Bulan Rencana, sebelum jenis pemeriksaan dan tanggalnya pasti.", [
+        (canT || canU) && clearBtn,
         (canT || canU) && periksaBtn,
         canT && button("Tambah BU", {onClick: () => rencanaTambah(bulan, load)}),
     ]);
-    const syncPick = () => {
-        const all = $("[data-all]", table);
-        if (all) { all.checked = rows.length > 0 && rows.every(r => picked.has(r.id)); all.indeterminate = !all.checked && rows.some(r => picked.has(r.id)); all.disabled = !rows.length; }
-        periksaBtn.disabled = !picked.size;
-        $("span", periksaBtn).textContent = picked.size ? `Periksa terpilih (${picked.size})` : "Periksa terpilih";
-    };
     const acts = r => [
         {label: "Lihat", onClick: () => buDetailModal({kode_bu: r.kode_bu, kategori: r.kategori, tahun: r.tahun, bulan_tagih: r.bulan_tagih, onChange: load})},
         (canT || canU) && {label: "Periksa", onClick: () => rencanaPeriksa([r], load)},
         canU && {label: "Ubah", onClick: () => rencanaUbah(r, load)},
-        canH && {label: "Hapus", danger: true, onClick: () => rencanaHapus(r, load)},
+        canH && {label: "Hapus", danger: true, onClick: () => rencanaHapus(r, () => { sel.drop(r.id); load(); })},
     ].filter(Boolean);
-    const check = r => html`<input type="checkbox" class="p-check-input" data-id="${r.id}" aria-label="Pilih ${r.nama_bu}"${picked.has(r.id) ? raw(" checked") : ""}>`;
+    const check = r => html`<input type="checkbox" class="p-check-input" data-id="${r.id}" aria-label="Pilih ${r.nama_bu}"${sel.has(r) ? raw(" checked") : ""}>`;
     const table = dataTable({pageSize: 20, sizes: [20, 50, 100], sort: "nama_bu", dir: "asc", columns: [
         (canT || canU) && {key: "_pick", label: raw('<input type="checkbox" class="p-check-input" data-all aria-label="Pilih semua rencana">'), width: 44, sortable: false, render: check},
         {key: "kode_bu", label: "Kode BU", width: 100},
@@ -70,28 +66,25 @@ function renderRencana(content, params) {
         {key: "_aksi", label: "Aksi", center: true, width: 56, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))},
     ].filter(Boolean), emptyTitle: () => q || kategori || status ? "Tidak ada data yang cocok" : "Belum ada rencana di bulan ini", emptyDesc: () => q || kategori || status ? "Ubah kata cari, Kategori, atau Status." : "Pilih bulan lain atau tambah BU ke rencana."});
     $(".p-table", table).classList.add("p-table-tight", "p-table-headwrap"); // 12px sisi sel: tujuh kolom + tanggal panjang harus muat di 1280 tanpa gulir
-    shiftSelect(table, "input[data-id]");
-    table.addEventListener("change", e => {
-        const t = e.target;
-        if (t.matches("[data-all]")) { rows.forEach(r => t.checked ? picked.add(r.id) : picked.delete(r.id)); table.setRows(rows); }
-        else if (t.dataset.id) t.checked ? picked.add(Number(t.dataset.id)) : picked.delete(Number(t.dataset.id));
-        else return;
-        syncPick();
-    });
+    const sel = rowSelection({root: table, rows: () => rows, keyOf: r => r.id, onChange: s => {
+        periksaBtn.disabled = !s.size;
+        $("span", periksaBtn).textContent = s.size ? `Periksa terpilih (${s.size})` : "Periksa terpilih";
+        clearBtn.disabled = !s.size;
+    }});
 
     async function load() {
         table.setLoading();
         try { rows = (await get("/api/rencana", {query: {tahun: App.year, bulan, q, kategori, status}})).rows; }
         catch (e) { if (!isAbort(e)) table.setError(e, load); return; }
-        [...picked].forEach(id => { if (!rows.some(r => r.id === id)) picked.delete(id); });
-        table.setRows(rows); syncPick();
+        sel.refresh(rows); // cari/filter di server menyembunyikan baris terpilih: salinannya dipertahankan, hanya yang tampil diperbarui
+        table.setRows(rows);
     }
     const search = searchField({placeholder: "Cari nama BU atau Kode BU", value: q, onInput: v => { q = v; load(); }});
-    const bulanSel = selectField({label: "Bulan Rencana", options: MONTHS, value: bulan, onChange: v => { bulan = AktState.bulan[App.year] = v; picked.clear(); load(); }});
+    const bulanSel = selectField({label: "Bulan Rencana", options: MONTHS, value: bulan, onChange: v => { bulan = AktState.bulan[App.year] = v; sel.clear(); load(); }});
     const katSel = selectField({label: "Kategori", options: AKT_KATEGORI, placeholder: "Semua kategori", onChange: v => { kategori = v; load(); }});
     const statusSel = selectField({label: "Status", options: [{value: "belum", label: "Belum Direncanakan"}, {value: "draft", label: "Draft"}, {value: "dijadwalkan", label: "Dijadwalkan"}], placeholder: "Semua status", onChange: v => { status = v; load(); }});
     content.append(head, card({title: "Daftar Rencana Pemeriksaan", toolbar: toolbar([search, bulanSel, katSel, statusSel]), body: table}));
-    syncPick();
+    sel.sync();
     load();
 }
 
@@ -113,6 +106,7 @@ function rencanaTambah(bulan, done) {
         $$("[data-k]", area).forEach(c => { if (!c.disabled) c.checked = picked.has(c.dataset.k); });
         counts();
     }});
+    const clearBtn = button("Hapus pilihan", {kind: "secondary", onClick: () => { picked.clear(); $$("[data-k]", area).forEach(c => { c.checked = false; }); err_.set(""); counts(); }});
     const area = document.createElement("div");
     const err_ = errBox();
     const filtered = () => cand.filter(r => !q || r.nama_bu.toLowerCase().includes(q) || r.kode_bu.toLowerCase().includes(q));
@@ -122,6 +116,7 @@ function rencanaTambah(bulan, done) {
         countEl.textContent = `${picked.size} BU dipilih`;
         $("span", allBtn).textContent = `${free.length > 0 && free.every(r => picked.has(r.kode_bu)) ? "Batal centang semua" : "Centang semua"} (${formatNumber(free.length)})`;
         allBtn.disabled = !free.length;
+        clearBtn.disabled = !picked.size;
     }
     function draw() {
         const list = filtered();
@@ -174,7 +169,7 @@ function rencanaTambah(bulan, done) {
     const rentang = Object.assign(document.createElement("div"), {className: "p-form-grid p-form-grid-3"});
     rentang.append(katF, dariF, sampaiF);
     const bar = Object.assign(document.createElement("div"), {className: "p-pick-bar"});
-    bar.append(search, allBtn, countEl);
+    bar.append(search, allBtn, clearBtn, countEl);
     body.append(rentang, bar, area, err_);
     // Bar dan header tabel menempel di atas saat body modal digulir; header tabel menempel tepat di bawah bar.
     new ResizeObserver(() => body.style.setProperty("--pick-top", bar.offsetHeight - 16 + "px")).observe(bar);
