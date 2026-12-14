@@ -284,6 +284,9 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .p-dl-grid .is-wide dd { overflow: visible; text-overflow: clip; white-space: pre-line; }
 .p-dl-grid dt { color: var(--pantau-text-secondary); font-size: var(--pantau-font-size-text-xs); line-height: var(--pantau-line-height-text-xs); }
 .p-dl-grid dd { margin: 4px 0 0; color: var(--pantau-text-primary); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-rincian { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+.p-subhead { margin: 0; font-size: var(--pantau-font-size-text-sm); line-height: var(--pantau-line-height-text-sm); font-weight: 600; color: var(--pantau-text-primary); }
+.p-rincian > .p-subhead:not(:first-child) { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--pantau-border-default); }
 .p-dl-row dd { margin: 4px 0 0; color: var(--pantau-text-primary); font-weight: 500; }
 
 /* ---------- Gerak ----------

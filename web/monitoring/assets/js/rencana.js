@@ -23,18 +23,15 @@ function errBox() {
     return el;
 }
 
-// Kolom Pemeriksaan: jenis tanpa tanggal (tanggal ada di kolom Tanggal); satu lencana per aktivitas.
+// Kolom Pemeriksaan: jenis tanpa tanggal (tanggal ada di Detail Rencana); satu lencana per aktivitas.
 function rencanaStatus(r) {
     if (r.status === "dijadwalkan") return html`<span class="p-badges p-badges-stack">${r.aktivitas.map(a => statusBadge(jenisPendek(a.jenis), "success"))}</span>`;
     if (r.status === "draft") return statusBadge(`Draft · ${jenisPendek(r.jenis)}`, "warning");
     return html`<span class="p-badge">Belum direncanakan</span>`;
 }
-// Kolom Tanggal: tanggal tiap aktivitas, satu per baris sejajar lencananya; draft memakai tanggal draft; "-" bila tidak ada.
-const rencanaTanggal = r => (r.status === "dijadwalkan" ? r.aktivitas.map(a => a.tanggal) : r.tanggal ? [r.tanggal] : []).map(formatDateShort);
-const rencanaTanggalCell = r => {
-    const list = rencanaTanggal(r);
-    return list.length < 2 ? list[0] || "-" : html`<span class="p-badges p-badges-stack">${list.map(t => html`<span class="p-stack-line">${t}</span>`)}</span>`;
-};
+// Tanggal tiap aktivitas + jenisnya ("18 Des 2026 · Lapangan"); draft memakai tanggal draft; kosong = [].
+const rencanaTanggal = r => (r.status === "dijadwalkan" ? r.aktivitas : r.tanggal ? [{tanggal: r.tanggal, jenis: r.jenis}] : []).map(a => [formatDateShort(a.tanggal), a.jenis && jenisPendek(a.jenis)].filter(Boolean).join(" · "));
+const rupiahOrDash = v => v == null ? "-" : formatRupiah(v);
 
 function renderRencana(content, params) {
     const canT = Session.can("aktivitas", "tambah"), canU = Session.can("aktivitas", "ubah"), canH = Session.can("aktivitas", "hapus");
@@ -65,8 +62,7 @@ function renderRencana(content, params) {
         {key: "kode_bu", label: "Kode BU", width: 110},
         {key: "nama_bu", label: "Nama BU"},
         {key: "kategori", label: "Kategori", width: 100, render: r => html`<span class="p-badge">${RENCANA_KAT[r.kategori]}</span>`},
-        {key: "bulan_tagih", label: "Bulan Tagih", width: 120, sortable: false, render: bulanTagihText},
-        {key: "_tgl", label: "Tanggal", width: 120, render: rencanaTanggalCell},
+        {key: "sisa_piutang", label: "Sisa Piutang", num: true, width: 160, render: r => rupiahOrDash(r.sisa_piutang)},
         {key: "status", label: "Pemeriksaan", width: 170, sortable: false, render: rencanaStatus},
         {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))},
     ].filter(Boolean), emptyTitle: () => q || kategori || status ? "Tidak ada data yang cocok" : "Belum ada rencana di bulan ini", emptyDesc: () => q || kategori || status ? "Ubah kata cari, Kategori, atau Status." : "Pilih bulan lain atau tambah BU ke rencana."});
@@ -84,7 +80,6 @@ function renderRencana(content, params) {
         try { rows = (await get("/api/rencana", {query: {tahun: App.year, bulan, q, kategori, status}})).rows; }
         catch (e) { if (!isAbort(e)) table.setError(e, load); return; }
         [...picked].forEach(id => { if (!rows.some(r => r.id === id)) picked.delete(id); });
-        rows.forEach(r => { r._tgl = (r.status === "dijadwalkan" ? r.aktivitas[0]?.tanggal : r.tanggal) || ""; }); // nilai urut kolom Tanggal
         table.setRows(rows); syncPick();
     }
     const search = searchField({placeholder: "Cari nama BU atau Kode BU", value: q, onInput: v => { q = v; load(); }});
@@ -338,31 +333,41 @@ async function rencanaHapus(r, done) {
     catch (e) { toast(e.message, "error"); }
 }
 
-// ---------- Lihat: rincian BU sesuai kategori + riwayat semua aktivitas BU ----------
+// ---------- Detail Rencana: ringkasan + rincian BU sesuai kategori (grid label–nilai) + riwayat semua aktivitas BU ----------
+const num = v => v == null ? "-" : formatNumber(v);
+const RINCIAN = {
+    l2: x => [["Jml Bulan Menunggak", num(x.jml_bulan_menunggak)], ["Total Piutang", rupiahOrDash(x.total_piutang)], ["Jumlah Bayar", rupiahOrDash(x.jumlah_bayar)], ["Sisa Piutang", rupiahOrDash(x.sisa_piutang)], ["Tanggal Bayar", formatDateShort(x.tanggal_bayar)], ["Status", x.status || "-"]],
+    l3: x => [["Jml Bulan Menunggak", num(x.jml_bulan_menunggak)], ["Nilai Piutang", rupiahOrDash(x.nilai_piutang)], ["Piutang Terbayar", rupiahOrDash(x.piutang_terbayar)], ["Sisa Piutang", rupiahOrDash(x.sisa_piutang)], ["Tgl Terakhir Bayar", formatDateShort(x.tanggal_terakhir_bayar)], ["Status Kepatuhan", x.status_kepatuhan || "-"], ["Kondisi BU", x.kondisi_bu || "-"]],
+    ppu_bu: x => [["Tagihan", rupiahOrDash(x.tagihan)], ["Pembayaran", rupiahOrDash(x.bayar)], ["Sisa Tagihan", rupiahOrDash(x.sisa)]],
+};
+// Satu grid per bulan (subjudul bulan bila lebih dari satu), urut bulan; L3 satu grid.
+function rincianBody(rincian, tahun) {
+    const el = document.createElement("div");
+    el.className = "p-rincian";
+    const rows = [...rincian.rows].sort((a, b) => MONTHS.indexOf(a.bulan) - MONTHS.indexOf(b.bulan));
+    if (!rows.length) { el.append(emptyState({title: "Belum ada data untuk BU ini"})); return el; }
+    const fields = RINCIAN[rincian.kategori] || (() => []);
+    el.innerHTML = rows.map(x => html`${rows.length > 1 ? html`<h4 class="p-subhead">${x.bulan} ${tahun}</h4>` : ""}${descGrid(fields(x))}`).join("");
+    return el;
+}
+
 function rencanaLihat(r) {
     const body = document.createElement("div");
     body.className = "p-form";
-    body.innerHTML = descGrid([["Kode BU", r.kode_bu], ["Nama BU", r.nama_bu], ["Kategori", RENCANA_KAT[r.kategori]], ["Bulan Rencana", `${r.bulan} ${r.tahun}`], ["Bulan Tagih", bulanTagihText(r)]]);
-    const money = k => ({key: k.key, label: k.label, num: true, width: 160, sortable: false, render: x => formatRupiah(x[k.key])});
-    const rincianCols = {
-        l2: [{key: "bulan", label: "Bulan Tagih", width: 130, sortable: false}, {key: "jml_bulan_menunggak", label: "Jml Bulan Menunggak", num: true, width: 170, sortable: false}, money({key: "total_piutang", label: "Total Piutang"}), money({key: "jumlah_bayar", label: "Jumlah Bayar"}), money({key: "sisa_piutang", label: "Sisa Piutang"}), {key: "tanggal_bayar", label: "Tanggal Bayar", width: 150, sortable: false, render: x => formatDateShort(x.tanggal_bayar)}, {key: "status", label: "Status", width: 130, sortable: false, render: x => x.status || "-"}],
-        l3: [{key: "jml_bulan_menunggak", label: "Jml Bulan Menunggak", num: true, width: 170, sortable: false}, money({key: "nilai_piutang", label: "Nilai Piutang"}), money({key: "piutang_terbayar", label: "Piutang Terbayar"}), money({key: "sisa_piutang", label: "Sisa Piutang"}), {key: "tanggal_terakhir_bayar", label: "Tgl Terakhir Bayar", width: 160, sortable: false, render: x => formatDateShort(x.tanggal_terakhir_bayar)}, {key: "status_kepatuhan", label: "Status Kepatuhan", width: 170, sortable: false, render: x => x.status_kepatuhan || "-"}, {key: "kondisi_bu", label: "Kondisi BU", width: 160, sortable: false, render: kondisiBadge}],
-        ppu_bu: [{key: "bulan", label: "Periode", width: 140, sortable: false, render: x => `${x.bulan} ${r.tahun}`}, money({key: "tagihan", label: "Tagihan"}), money({key: "bayar", label: "Pembayaran"}), money({key: "sisa", label: "Sisa Tagihan"})],
-    };
+    body.innerHTML = descGrid([["Kode BU", r.kode_bu], ["Nama BU", r.nama_bu], ["Kategori", RENCANA_KAT[r.kategori]], ["Bulan Rencana", `${r.bulan} ${r.tahun}`], ["Bulan Tagih", bulanTagihText(r)], ["Sisa Piutang", rupiahOrDash(r.sisa_piutang)], ["Tanggal", rencanaTanggal(r).join("\n") || "-", true]]);
     const riwayat = dataTable({pageSize: 10, sizes: [10], sort: "tanggal", columns: [
         {key: "tanggal", label: "Tanggal", width: 170, render: x => formatDate(x.tanggal)},
         {key: "jenis", label: "Jenis", width: 190, render: x => jenisLabel(x.jenis)},
         {key: "hasil", label: "Hasil", width: 130, sortable: false, render: x => hasilBadge(x)},
         {key: "catatan", label: "Catatan", sortable: false, render: x => html`<span class="p-truncate" title="${x.catatan || ""}">${x.catatan || "-"}</span>`},
     ], emptyTitle: "Belum ada aktivitas untuk BU ini"});
-    openModal({title: "Lihat Rencana", size: "lg", body});
+    openModal({title: "Detail Rencana", size: "lg", body});
     const load = async () => {
         riwayat.setLoading();
         try {
             const x = await api(`/api/rencana/${r.id}`);
-            const rinTable = dataTable({pagination: false, rowNo: false, columns: rincianCols[x.rincian.kategori] || [], emptyTitle: "Belum ada data untuk BU ini"});
-            body.replaceChildren(body.firstElementChild, sectionBlock({title: "Rincian BU", body: rinTable}), sectionBlock({title: "Riwayat Pemeriksaan", body: riwayat}));
-            rinTable.setRows(x.rincian.rows); riwayat.setRows(x.aktivitas);
+            body.replaceChildren(body.firstElementChild, sectionBlock({title: "Rincian BU", body: rincianBody(x.rincian, r.tahun)}), sectionBlock({title: "Riwayat Pemeriksaan", body: riwayat}));
+            riwayat.setRows(x.aktivitas);
         } catch (e) { body.replaceChildren(body.firstElementChild, errorState(e, load)); }
     };
     load();
