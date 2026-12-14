@@ -35,11 +35,16 @@ def _rows_sql(where: str) -> str:
     )
 
 
+# Filter hasil (hasil_terakhir per BU untuk Lapangan/Kantor, hasil per kegiatan untuk SKK); belum = hasil belum diisi.
+HASIL_FILTER = {"ya": "Ya", "tidak": "Tidak", "hadir": "Hadir", "tidak_hadir": "Tidak hadir", "belum": None}
+
+
 def month_page(conn: Any, jenis: str, tahun: int, bulan_index: int, q: str, sort: str, desc: bool, page: int, size: int,
-               kategori: str = "") -> dict[str, Any]:
-    params = {"jenis": jenis, "tahun": tahun, "today": today(), "mulai": date(tahun, bulan_index, 1),
-              "akhir": date(tahun + 1, 1, 1) if bulan_index == 12 else date(tahun, bulan_index + 1, 1),
-              "q": q, "like": like_pattern(q), "kategori": kategori}
+               kategori: str = "", hasil: str = "") -> dict[str, Any]:
+    """bulan_index 1-12 = satu bulan; 0 = semua bulan di tahun itu (Lapangan/Kantor dikelompokkan per BU di seluruh tahun)."""
+    params = {"jenis": jenis, "tahun": tahun, "today": today(), "mulai": date(tahun, bulan_index or 1, 1),
+              "akhir": date(tahun + 1, 1, 1) if bulan_index in (0, 12) else date(tahun, bulan_index + 1, 1),
+              "q": q, "like": like_pattern(q), "kategori": kategori, "hasil_on": bool(hasil), "hasil": HASIL_FILTER.get(hasil)}
     rows = _rows_sql("a.tanggal >= %(mulai)s AND a.tanggal < %(akhir)s "
                      "AND (%(q)s = '' OR a.nama_bu ILIKE %(like)s ESCAPE '\\' OR a.kode_bu ILIKE %(like)s ESCAPE '\\')")
     # Kategori: L2/L3 = BU di daftar itu (boleh juga di daftar lain); Lainnya = tidak di keduanya.
@@ -48,10 +53,12 @@ def month_page(conn: Any, jenis: str, tahun: int, bulan_index: int, q: str, sort
     if jenis in GROUPED:
         source = (f"SELECT r.kode_bu, MIN(r.nama_bu) AS nama_bu, r.kategori, COUNT(*) AS jumlah, MAX(r.tanggal) AS tanggal_terakhir, "
                   "(ARRAY_AGG(r.hasil ORDER BY r.tanggal DESC, r.id DESC))[1] AS hasil_terakhir, "   # hasil aktivitas terbaru (tanggal lalu id), sama urutan dengan tanggal_terakhir
+                  "(ARRAY_AGG(r.id ORDER BY r.tanggal DESC, r.id DESC))[1] AS aktivitas_terakhir_id, "
                   f"BOOL_OR(r.perlu_diisi) AS perlu_diisi, MAX(r.tanggal) AS tanggal FROM ({rows}) r GROUP BY r.kode_bu, r.kategori")
-        tie = "kode_bu"
+        tie, hasil_column = "kode_bu", "hasil_terakhir"
     else:
-        source, tie = rows, "id"
+        source, tie, hasil_column = rows, "id", "hasil"
+    source = f"SELECT * FROM ({source}) h WHERE NOT %(hasil_on)s OR h.{hasil_column} IS NOT DISTINCT FROM %(hasil)s::text"
     column = SORT.get(sort if sort != "jumlah" or jenis in GROUPED else "tanggal", "tanggal")
     if column == "hasil" and jenis in GROUPED:
         column = "hasil_terakhir"

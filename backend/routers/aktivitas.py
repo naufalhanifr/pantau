@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from ..auth import allow, current_user
 from ..config import MONTHS
 from ..db import audit, connect
-from ..services import aktivitas
+from ..services import aktivitas, rencana
 from ..services.normalize import normalize_kode
 from ..services.surat import NOMOR_SQL
 from . import QText, check_month, year
@@ -48,14 +48,16 @@ def _log_data(values: dict) -> dict:
 
 
 @api.get("")
-def month_list(jenis: Jenis, bulan: str, tahun: int = Depends(year), q: QText = "", sort: str = "tanggal", dir: Literal["asc", "desc"] = "desc",
+def month_list(jenis: Jenis, bulan: str = "", tahun: int = Depends(year), q: QText = "", sort: str = "tanggal", dir: Literal["asc", "desc"] = "desc",
                page: int = Query(1, ge=1), size: int = Query(10, ge=1, le=100), kategori: Literal["", "L2", "L3", "Lainnya"] = "",
-               _: dict = Depends(allow("aktivitas"))):
-    check_month(bulan)
+               hasil: Literal["", "ya", "tidak", "hadir", "tidak_hadir", "belum"] = "", _: dict = Depends(allow("aktivitas"))):
+    """bulan kosong = semua bulan di tahun itu."""
+    if bulan:
+        check_month(bulan)
     if sort not in aktivitas.SORT:
         raise HTTPException(status_code=422, detail=f"Kolom urutan tidak dikenal: {sort}")
     with connect() as conn:
-        return aktivitas.month_page(conn, jenis, tahun, MONTHS.index(bulan) + 1, q.strip(), sort, dir == "desc", page, size, kategori)
+        return aktivitas.month_page(conn, jenis, tahun, MONTHS.index(bulan) + 1 if bulan else 0, q.strip(), sort, dir == "desc", page, size, kategori, hasil)
 
 
 @api.get("/rincian")
@@ -115,6 +117,41 @@ def create(body: TambahBody, user: dict = Depends(allow("aktivitas", "tambah")))
         ).fetchone()["id"]
         audit(conn, user, "tambah", "aktivitas", row_id, values["kode_bu"], _log_data({**values, "jenis": body.jenis}))
         return {"row": aktivitas.one(conn, row_id)}
+
+
+class BulkBody(BaseModel):
+    """Hanya isian yang dikirim yang diubah (hasil/jam_* boleh null = dikosongkan)."""
+    ids: list[int] = Field(min_length=1, max_length=500)
+    hasil: str | None = None
+    tanggal: date | None = None
+    jam_mulai: str | None = None
+    jam_selesai: str | None = None
+
+
+# Sebelum /{row_id}: route pertama yang cocok yang dipakai.
+@api.put("/bulk")
+def update_bulk(body: BulkBody, user: dict = Depends(allow("aktivitas", "ubah"))):
+    """Ubah banyak aktivitas sejenis sekaligus: validasi per aktivitas sama dengan Ubah satu aktivitas; satu salah = tidak ada yang tersimpan."""
+    sent = {field: getattr(body, field) or None for field in ("hasil", "tanggal", "jam_mulai", "jam_selesai") if field in body.model_fields_set}
+    if "tanggal" in sent and sent["tanggal"] is None or not sent:
+        raise HTTPException(status_code=422, detail=["Tanggal tidak boleh dikosongkan."] if sent else ["Tidak ada isian yang diubah."])
+    ids = list(dict.fromkeys(body.ids))
+    with connect() as conn:
+        found = {r["id"]: r for r in conn.execute("SELECT id, jenis, kode_bu, tanggal, jam_mulai, jam_selesai, hasil FROM aktivitas WHERE id = ANY(%s) ORDER BY id FOR UPDATE", (ids,))}
+        errors = [f"Aktivitas {i} tidak ditemukan." for i in ids if i not in found]
+        if len({r["jenis"] for r in found.values()}) > 1:
+            errors.append("Semua aktivitas harus sejenis (Lapangan, Kantor, SKK, atau Lapse).")
+        elif not errors:
+            if "tanggal" in sent and not 2000 <= sent["tanggal"].year <= 2100:
+                errors.append("Tanggal harus di antara tahun 2000 dan 2100.")
+            for i in ids:
+                merged = {**found[i], **sent}
+                errors += [f"Aktivitas {i}: {e}" for e in aktivitas.problems(merged["jenis"], merged["hasil"], merged["jam_mulai"], merged["jam_selesai"])]
+        if errors:
+            raise HTTPException(status_code=422, detail=errors)
+        conn.execute(f"UPDATE aktivitas SET {', '.join(f'{field} = %({field})s' for field in sent)} WHERE id = ANY(%(ids)s)", {**sent, "ids": ids})   # kolom dari daftar tetap di atas
+        rencana.log(conn, user, "ubah", [(i, found[i]["kode_bu"], {"jenis": found[i]["jenis"], **sent}) for i in ids], "aktivitas")
+    return {"diubah": len(ids), "ids": ids}
 
 
 @api.put("/{row_id}")
