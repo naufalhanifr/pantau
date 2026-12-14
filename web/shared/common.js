@@ -346,7 +346,7 @@ function combobox({label, options = [], value = "", placeholder = "Semua", allLa
         if (search && !fetched) {
             list.innerHTML = '<p class="p-menu-empty">Memuat...</p>';
             const g = gen;
-            search("").then(l => { if (g !== gen) return; opts = l; fetched = true; if (list.isConnected) { draw(); placeMenu(menu, btn, true); } render(); }, e => { if (list.isConnected) list.innerHTML = html`<p class="p-menu-empty">${e.message}</p>`; });
+            search("").then(l => { if (g !== gen) return; const cur = opts.find(x => String(x.value) === String(current)); opts = cur && !l.some(x => String(x.value) === String(cur.value)) ? [cur, ...l] : l; fetched = true; if (list.isConnected) { draw(); placeMenu(menu, btn, true); } render(); }, e => { if (list.isConnected) list.innerHTML = html`<p class="p-menu-empty">${e.message}</p>`; });
         }
         input.addEventListener("keydown", e => { if (e.key === "ArrowDown") { e.preventDefault(); $(".p-menu-item", list)?.focus(); } });
         if (!search || fetched) draw();
