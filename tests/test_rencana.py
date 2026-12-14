@@ -156,12 +156,15 @@ with TestClient(app) as client:
                   {"jenis": "kantor", "tanggal": "2026-06-01"}, {"jenis": "lapangan", "tanggal": "2026-06-01", "mode": "draft", "jam_selesai": "10:00"}, {"tanggal": "2026-06-01"}):
         assert put(tagihan, **{**same, **wrong}).status_code == 422, wrong
     assert count("SELECT COUNT(*) AS n FROM aktivitas WHERE rencana_id = %s", tagihan) == 0
-    d = put(lima, bulan_tagih=["Juni"], kode_bu="00000005", jenis="kantor", tanggal="2026-06-01", jam_mulai="09:00", mode="draft").json()
-    assert (d["aktivitas_dibuat"], d["row"]["status"], d["row"]["jam_mulai"]) == (0, "dijadwalkan", "09:00")   # aktivitas yang sudah ada mengalahkan status draft
+    # lima sudah punya satu aktivitas Kantor (dari Periksa): isian Jenis/Tanggal/Jam di Ubah mengubah aktivitas itu, bukan membuat yang baru.
+    before_lima = count("SELECT COUNT(*) AS n FROM aktivitas WHERE rencana_id = %s", lima)
+    assert before_lima == 1
+    d = put(lima, bulan_tagih=["Juni"], kode_bu="00000005", jenis="kantor", tanggal="2026-06-01", jam_mulai="09:00", mode="draft")
+    assert d.status_code == 422 and "Jam" in " ".join(d.json()["detail"])   # Kantor: jam selesai wajib
     assert put(lima, headers=tambah, kode_bu="00000005", bulan_tagih=["Juni"]).status_code == 403 and put(lima, headers=lihat).status_code == 403
-    made = put(lima, bulan_tagih=["Juni"], kode_bu="00000005", jenis="kantor", tanggal="2026-06-01", jam_mulai="09:00", jam_selesai="10:30").json()   # tanpa mode: Tanggal terisi = simpan
-    assert (made["aktivitas_dibuat"], made["row"]["status"], made["row"]["tanggal"]) == (1, "dijadwalkan", None)
-    assert put(lima, kode_bu="00000005", bulan_tagih=["Juni"], jenis="kantor", tanggal="2026-06-02", jam_mulai="09:00", jam_selesai="10:30", headers=ubah).status_code == 403   # butuh Tambah
+    made = put(lima, bulan_tagih=["Juni"], kode_bu="00000005", jenis="kantor", tanggal="2026-06-01", jam_mulai="09:00", jam_selesai="10:30", headers=ubah).json()   # hak Ubah cukup
+    assert (made["aktivitas_dibuat"], made["aktivitas_diubah"], made["row"]["status"], made["row"]["tanggal"]) == (0, 1, "dijadwalkan", None)
+    assert count("SELECT COUNT(*) AS n FROM aktivitas WHERE rencana_id = %s", lima) == before_lima
     assert put(987654).status_code == 404
 
     # Lihat: rincian sesuai kategori (L2 hanya bulan tagih rencana) + riwayat SEMUA aktivitas BU (juga yang dibuat langsung), terbaru di atas.
@@ -208,5 +211,53 @@ with TestClient(app) as client:
     detail = get(f"/api/rencana/{sisa['00000074']['id']}").json()
     assert detail["row"]["sisa_piutang"] == sum(r["tagihan"] - r["bayar"] for r in detail["rincian"]["rows"]) == 5500   # daftar dan detail sama
     assert get(f"/api/rencana/{sisa['00000071']['id']}").json()["row"]["sisa_piutang"] == 500 == sum(r["sisa_piutang"] for r in get(f"/api/rencana/{sisa['00000071']['id']}").json()["rincian"]["rows"])
+
+    # Tindak lanjut dan Ubah setelah Periksa (rencana BU 00000071, Oktober).
+    rid = sisa["00000071"]["id"]
+    lima_activity = connect().execute("SELECT id FROM aktivitas WHERE rencana_id = %s", (lima,)).fetchone()["id"]
+    acts = lambda: connect().execute("SELECT id, jenis, tanggal, jam_mulai, jam_selesai, hasil, catatan FROM aktivitas WHERE rencana_id = %s ORDER BY id", (rid,)).fetchall()
+    assert get(f"/api/rencana/{rid}").json()["row"]["aktivitas_terakhir"] is None and sisa["00000071"]["aktivitas_terakhir"] is None
+    assert period({"ids": [rid], "jenis": "kantor", "tanggal": "2026-10-05", "jam_mulai": "09:00", "jam_selesai": "10:00", "mode": "simpan"}).json()["aktivitas_dibuat"] == 1
+    first, = acts()
+    # Tindak lanjut: Periksa lagi (jenis lain) selalu membuat aktivitas BARU; yang lama tidak disentuh.
+    assert period({"ids": [rid], "jenis": "lapangan", "tanggal": "2026-10-20", "mode": "simpan"}).json()["aktivitas_dibuat"] == 1
+    old, new = acts()
+    assert old == first and new["jenis"] == "lapangan" and new["id"] != first["id"]
+    row = get(f"/api/rencana/{rid}").json()["row"]
+    assert row["aktivitas_terakhir"] == {"id": new["id"], "jenis": "lapangan", "tanggal": "2026-10-20", "jam_mulai": None, "jam_selesai": None}, row
+    assert [r for r in get("/api/rencana?tahun=2026&bulan=Oktober").json()["rows"] if r["id"] == rid][0]["aktivitas_terakhir"] == row["aktivitas_terakhir"]
+    assert (row["jenis"], row["tanggal"]) == (None, None)
+    # Ubah: tanggal/jam mengubah aktivitas terakhir (aktivitas_id eksplisit atau bawaan), tanpa aktivitas baru; Jenis tidak bisa diganti.
+    base = dict(bulan="Oktober", kategori="l2", bulan_tagih=["Januari", "Maret"], kode_bu="00000071")
+    edit = put(rid, **base, aktivitas_id=new["id"], jenis="lapangan", tanggal="2026-10-25")
+    assert edit.status_code == 200 and (edit.json()["aktivitas_dibuat"], edit.json()["aktivitas_diubah"]) == (0, 1), edit.text
+    assert edit.json()["row"]["aktivitas_terakhir"]["tanggal"] == "2026-10-25" and len(acts()) == 2 and acts()[0] == first   # aktivitas lama tidak berubah
+    assert str(acts()[1]["tanggal"]) == "2026-10-25" and acts()[1]["hasil"] is None and acts()[1]["catatan"] == ""
+    assert edit.json()["row"]["jenis"] is None and edit.json()["row"]["tanggal"] is None   # isian draft tetap kosong
+    assert put(rid, **base, jenis="lapangan", tanggal="2026-10-26").json()["aktivitas_diubah"] == 1 and str(acts()[1]["tanggal"]) == "2026-10-26"   # tanpa aktivitas_id: yang terakhir
+    older = put(rid, **base, aktivitas_id=first["id"], jenis="kantor", tanggal="2026-10-06", jam_mulai="13:00", jam_selesai="14:30")   # aktivitas lain milik rencana ini
+    assert older.status_code == 200 and (str(acts()[0]["tanggal"]), acts()[0]["jam_mulai"]) == ("2026-10-06", "13:00") and len(acts()) == 2
+    for wrong in ({"aktivitas_id": new["id"], "jenis": "kantor", "tanggal": "2026-10-25", "jam_mulai": "09:00", "jam_selesai": "10:00"},   # jenis tidak boleh diganti
+                  {"aktivitas_id": new["id"], "jenis": "lapangan"},   # tanggal wajib
+                  {"aktivitas_id": new["id"], "jenis": "lapangan", "tanggal": "2026-10-25", "jam_mulai": "09:00"},   # jam hanya Kantor
+                  {"aktivitas_id": first["id"], "tanggal": "2026-10-06", "jam_mulai": "13:00"},   # Kantor: jam selesai wajib
+                  {"aktivitas_id": first["id"], "tanggal": "2026-10-06", "jam_mulai": "14:00", "jam_selesai": "13:00"},
+                  {"aktivitas_id": new["id"], "tanggal": "1999-01-01"},
+                  {"aktivitas_id": lima_activity, "tanggal": "2026-10-25"},   # milik rencana lain
+                  {"aktivitas_id": 987654, "tanggal": "2026-10-25"}):
+        bad = put(rid, **base, **wrong)
+        assert bad.status_code == 422, (wrong, bad.text)
+    assert "Jenis tidak bisa diubah" in " ".join(put(rid, **base, aktivitas_id=new["id"], jenis="kantor", tanggal="2026-10-25", jam_mulai="09:00", jam_selesai="10:00").json()["detail"])
+    assert len(acts()) == 2 and str(acts()[1]["tanggal"]) == "2026-10-26" and count("SELECT COUNT(*) AS n FROM aktivitas WHERE rencana_id = %s", lima) == 1   # semua penolakan tanpa perubahan
+    # Rencana tanpa aktivitas: aktivitas_id yang tidak dikenal ditolak, bukan membuat aktivitas.
+    assert put(sisa["00000081"]["id"], bulan="Oktober", kategori="l2", bulan_tagih=[], kode_bu="00000081", aktivitas_id=new["id"], tanggal="2026-10-25").status_code == 422
+    # Tercatat sebagai ubah aktivitas; BU terkunci, Bulan Tagih tetap bisa diubah bersamaan.
+    assert count("SELECT COUNT(*) AS n FROM audit_log WHERE objek = 'aktivitas' AND aksi = 'ubah' AND objek_id = %s", new["id"]) == 2
+    assert put(rid, **{**base, "kode_bu": "00000005"}, aktivitas_id=new["id"], tanggal="2026-10-26").status_code == 422
+    moved = put(rid, **{**base, "bulan_tagih": ["Januari"]}, aktivitas_id=new["id"], tanggal="2026-10-27").json()
+    assert moved["row"]["bulan_tagih"] == ["Januari"] and moved["aktivitas_diubah"] == 1
+    # Tanpa isian Jenis/Tanggal/Jam dan tanpa aktivitas_id: hanya data rencana yang berubah, aktivitas tidak disentuh.
+    plain = put(rid, **{**base, "bulan_tagih": ["Januari"]}).json()
+    assert (plain["aktivitas_dibuat"], plain["aktivitas_diubah"]) == (0, 0) and str(acts()[1]["tanggal"]) == "2026-10-27"
 
 print("ok")

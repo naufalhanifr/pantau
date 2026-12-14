@@ -48,6 +48,7 @@ class UbahBody(Fields):
     bulan_tagih: list[str] = Field([], max_length=12)
     kode_bu: str | int
     mode: Mode | None = None   # kosong: Simpan membuat aktivitas bila Tanggal terisi, selain itu draft
+    aktivitas_id: int | None = None   # rencana sudah punya aktivitas: isian Jenis/Tanggal/Jam mengubah aktivitas ini (bawaan: yang terakhir)
 
 
 def need(user: dict, aksi: str) -> None:
@@ -79,6 +80,18 @@ def problems(body: Fields, final: bool) -> list[str]:
     elif jam_mulai and jam_selesai and jam_selesai <= jam_mulai:
         errors.append("Jam selesai harus setelah Jam mulai.")
     return errors
+
+
+def edit_problems(target: dict | None, body: UbahBody) -> list[str]:
+    """Mengubah aktivitas yang sudah dibuat dari rencana: Jenis terkunci (terkait Surat), Tanggal wajib, jam seperti aktivitas biasa."""
+    if not target:
+        return ["Aktivitas tidak ditemukan pada rencana ini."]
+    errors = ["Jenis tidak bisa diubah; hapus aktivitas lalu Periksa ulang."] if body.jenis and body.jenis != target["jenis"] else []
+    if not body.tanggal:
+        errors.append("Tanggal wajib.")
+    elif not 2000 <= body.tanggal.year <= 2100:
+        errors.append("Tanggal harus di antara tahun 2000 dan 2100.")
+    return errors + aktivitas.problems(target["jenis"], None, body.jam_mulai or None, body.jam_selesai or None)
 
 
 def draft_values(body: Fields) -> dict:
@@ -175,14 +188,18 @@ def update(row_id: int, body: UbahBody, user: dict = Depends(allow("aktivitas", 
     check_month(body.bulan)
     kode = normalize_kode(body.kode_bu)
     months = [] if body.kategori == "l3" else months_of(body.bulan_tagih)
-    mode = body.mode or ("simpan" if body.tanggal else "draft")
-    if mode == "simpan":
-        need(user, "tambah")
-    errors = problems(body, mode == "simpan")
     with connect() as conn:
         current = rencana.lock(conn, [row_id]).get(row_id)
         if not current:
             raise HTTPException(status_code=404, detail="Rencana tidak ditemukan.")
+        # Rencana yang sudah punya aktivitas: isian Jenis/Tanggal/Jam mengubah aktivitas itu (aktivitas_id, bawaan yang terakhir), tidak membuat yang baru;
+        # tindak lanjut dibuat lewat Periksa. aktivitas_id yang bukan milik rencana ini ditolak.
+        target = rencana.activity(conn, row_id, body.aktivitas_id)
+        edit = bool(body.aktivitas_id) or (target is not None and any((body.jenis, body.tanggal, body.jam_mulai, body.jam_selesai)))
+        mode = "ubah" if edit else body.mode or ("simpan" if body.tanggal else "draft")
+        if mode == "simpan":
+            need(user, "tambah")
+        errors = edit_problems(target, body) if edit else problems(body, mode == "simpan")
         if kode != current["kode_bu"] and conn.execute("SELECT 1 FROM aktivitas WHERE rencana_id = %s LIMIT 1", (row_id,)).fetchone():
             raise HTTPException(status_code=422, detail=["BU tidak bisa diganti karena rencana ini sudah punya aktivitas."])
         if (kode, body.kategori, months) == (current["kode_bu"], current["kategori"], current["bulan_tagih"]):
@@ -196,13 +213,16 @@ def update(row_id: int, body: UbahBody, user: dict = Depends(allow("aktivitas", 
             errors.append(f"BU {kode[:20]} sudah tidak ada di daftar L2, L3, atau Tagihan PPU BU.")
         if errors:
             raise HTTPException(status_code=422, detail=errors)
+        draft = draft_values(Fields()) if edit else draft_values(body)   # isian draft hanya untuk rencana tanpa aktivitas
         conn.execute("UPDATE rencana SET bulan = %(bulan)s, kategori = %(kategori)s, bulan_tagih = %(months)s::text[], kode_bu = %(kode)s, nama_bu = %(nama)s, "
                      "jenis = %(jenis)s, tanggal = %(tanggal)s, jam_mulai = %(jam_mulai)s, jam_selesai = %(jam_selesai)s WHERE id = %(id)s",
-                     {**draft_values(body), "bulan": body.bulan, "kategori": body.kategori, "months": months, "kode": kode, "nama": names[kode], "id": row_id})
+                     {**draft, "bulan": body.bulan, "kategori": body.kategori, "months": months, "kode": kode, "nama": names[kode], "id": row_id})
         audit(conn, user, "ubah", "rencana", row_id, kode, {"bulan": body.bulan, "kategori": body.kategori, "bulan_tagih": months, **{
-            k: str(v) if v is not None else None for k, v in draft_values(body).items()}})
+            k: str(v) if v is not None else None for k, v in draft.items()}})
         made = len(rencana.schedule(conn, user, [row_id], body.jenis, body.tanggal, body.jam_mulai or None, body.jam_selesai or None)) if mode == "simpan" else 0
-        return {"aktivitas_dibuat": made, "row": rencana.rows(conn, "x.id = %(id)s", {"id": row_id})[0]}
+        if edit:
+            rencana.update_activity(conn, user, target, body.tanggal, body.jam_mulai or None, body.jam_selesai or None)
+        return {"aktivitas_dibuat": made, "aktivitas_diubah": 1 if edit else 0, "row": rencana.rows(conn, "x.id = %(id)s", {"id": row_id})[0]}
 
 
 @api.delete("/{row_id}")

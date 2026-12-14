@@ -20,6 +20,7 @@ SOURCE = {
     "ppu_bu": "SELECT t.kode_bu, t.bulan, COALESCE(t.nama_bu, p.nama_bu) AS nama_bu FROM tagihan t JOIN perusahaan p ON p.kode_bu = t.kode_bu "
               "WHERE t.tahun = %(tahun)s",
 }
+# aktivitas_terakhir = elemen terakhir daftar aktivitas (urut tanggal, id), null bila belum ada.
 # Status dari aktivitas.rencana_id: dijadwalkan = ada aktivitas dari rencana ini; draft = ada Jenis tapi belum ada aktivitas; selain itu belum.
 # sisa_piutang per baris (null bila tidak ada datanya), tanpa penyaring Lapse: L2 = jumlah Sisa Piutang di bulan tagih rencana; L3 = Sisa Piutang BU di tahun itu;
 # PPU BU = tagihan - pembayaran semua bulan tahun itu (sama dengan jumlah rincian di detail).
@@ -34,7 +35,7 @@ SISA = (
 ROWS = (
     "SELECT * FROM (SELECT r.id, r.tahun, r.bulan, r.kode_bu, r.nama_bu, r.kategori, r.bulan_tagih, r.jenis, r.tanggal, r.jam_mulai, r.jam_selesai, "
     f"{SISA} AS sisa_piutang, "
-    "COALESCE(l.items, '[]'::jsonb) AS aktivitas, CASE WHEN l.items IS NOT NULL THEN 'dijadwalkan' WHEN r.jenis IS NOT NULL THEN 'draft' ELSE 'belum' END AS status "
+    "COALESCE(l.items, '[]'::jsonb) AS aktivitas, l.items -> -1 AS aktivitas_terakhir, CASE WHEN l.items IS NOT NULL THEN 'dijadwalkan' WHEN r.jenis IS NOT NULL THEN 'draft' ELSE 'belum' END AS status "
     "FROM rencana r LEFT JOIN LATERAL (SELECT jsonb_agg(jsonb_build_object('id', a.id, 'jenis', a.jenis, 'tanggal', a.tanggal, "
     "'jam_mulai', a.jam_mulai, 'jam_selesai', a.jam_selesai) ORDER BY a.tanggal, a.id) AS items FROM aktivitas a WHERE a.rencana_id = r.id) l ON TRUE) x "
     "WHERE {where} ORDER BY LOWER(x.nama_bu), x.kode_bu"
@@ -125,6 +126,18 @@ def schedule(conn: Any, user: dict, ids: list[int], jenis: str, tanggal: date, j
     log(conn, user, "tambah", [(r["id"], r["kode_bu"], {"jenis": jenis, "tanggal": tanggal, "jam_mulai": jam_mulai, "jam_selesai": jam_selesai,
                                                       "rencana_id": r["rencana_id"]}) for r in made], "aktivitas")
     return made
+
+
+def activity(conn: Any, row_id: int, aktivitas_id: int | None) -> dict[str, Any] | None:
+    """Aktivitas milik rencana ini: yang dipilih (aktivitas_id), atau yang terakhir (tanggal lalu id). None bila tidak ada atau bukan milik rencana ini."""
+    return conn.execute("SELECT id, jenis, kode_bu FROM aktivitas WHERE rencana_id = %(rencana)s AND (%(id)s::bigint IS NULL OR id = %(id)s) "
+                        "ORDER BY tanggal DESC, id DESC LIMIT 1", {"rencana": row_id, "id": aktivitas_id}).fetchone()
+
+
+def update_activity(conn: Any, user: dict, target: dict[str, Any], tanggal: date, jam_mulai: str | None, jam_selesai: str | None) -> None:
+    """Ubah Tanggal/Jam aktivitas yang dibuat dari rencana (Jenis, Hasil, Catatan tidak diubah); tercatat sebagai ubah aktivitas."""
+    conn.execute("UPDATE aktivitas SET tanggal = %s, jam_mulai = %s, jam_selesai = %s WHERE id = %s", (tanggal, jam_mulai, jam_selesai, target["id"]))
+    log(conn, user, "ubah", [(target["id"], target["kode_bu"], {"jenis": target["jenis"], "tanggal": tanggal, "jam_mulai": jam_mulai, "jam_selesai": jam_selesai})], "aktivitas")
 
 
 def detail(conn: Any, row: dict[str, Any]) -> dict[str, Any]:

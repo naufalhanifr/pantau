@@ -88,7 +88,7 @@ with TestClient(app) as client:
     assert put(late_id, **base, jenis="lapangan", tanggal="2027-03-10").json()["aktivitas_dibuat"] == 1   # Simpan membuat aktivitas
     periksa = lambda ids, mode, **extra: client.post("/api/rencana/periksa", headers=root, json={"ids": ids, "mode": mode, "jenis": "lapangan", **extra})
     assert periksa([june_id], "draft").status_code == 200 and periksa([june_id], "simpan", tanggal="2027-09-10").json()["aktivitas_dibuat"] == 1
-    assert put(june_id, kategori="l2", bulan="September", kode_bu="00000017", bulan_tagih=["Juni"], jenis="skk").status_code == 200   # bulan tagih ber-Lapse, tetapi sudah ada
+    assert put(june_id, kategori="l2", bulan="September", kode_bu="00000017", bulan_tagih=["Juni"], jenis="lapangan", tanggal="2027-09-12").json()["aktivitas_diubah"] == 1   # bulan tagih ber-Lapse, tetapi sudah ada; mengubah aktivitasnya
     # BU atau bulan tagih diganti ke yang ber-Lapse: ditolak. Bulan tagih yang masih sebelum Lapse (Mei) boleh.
     assert put(mei_id, kategori="l2", bulan="Agustus", kode_bu="00000017", bulan_tagih=["Juni"]).status_code == 422
     assert put(mei_id, kategori="l3", bulan="Agustus", kode_bu="00000018").status_code == 422
