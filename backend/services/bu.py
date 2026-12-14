@@ -16,6 +16,7 @@ from openpyxl.utils import get_column_letter
 from ..config import MONTHS
 from ..db import log_change
 from .excel import template_workbook
+from .records import monitoring_rows
 from .normalize import ExcelError, amount_error, like_pattern, normalize_kode, normalize_month, normalize_name, parse_amount
 
 L2_COLUMNS = {
@@ -528,6 +529,21 @@ def save_workspace(conn: Any, level: str, tahun: int, bulan: str, plan: dict[str
     detail = {"masuk": ref(plan["baru"]), "keluar": ref(plan["gone"]), "diperbarui": ref(plan["diperbarui"])}
     log_change(conn, "workspace", "Workspace", TABLE[level], tahun, bulan, len(written), len(plan["gone"]), detail)
     return {"written": len(written), "deleted": len(plan["gone"]), "baru": len(plan["baru"]), "diperbarui": len(plan["diperbarui"]), "tidak_berubah": len(plan["sama"])}
+
+
+def tunggakan(conn: Any, kategori: str, tahun: int, kode_bu: str, months: list[str]) -> list[dict[str, Any]]:
+    """Rincian Tunggakan satu BU untuk modal Detail BU, tanpa penyaring Lapse. L2 dan PPU BU per bulan (hanya bulan yang ada datanya di `months`);
+    L3 satu baris tahun itu (bulan diabaikan)."""
+    if kategori == "l2":
+        return conn.execute(
+            "SELECT bulan, jml_bulan_menunggak, total_piutang, jumlah_bayar, sisa_piutang, tanggal_bayar, status FROM bu_l2 "
+            "WHERE tahun = %s AND kode_bu = %s AND bulan = ANY(%s) ORDER BY array_position(%s::text[], bulan)", (tahun, kode_bu, months, list(MONTHS))).fetchall()
+    if kategori == "l3":
+        return conn.execute(
+            "SELECT jml_bulan_menunggak, nilai_piutang, piutang_terbayar, sisa_piutang, tanggal_terakhir_bayar, status_kepatuhan, kondisi_bu "
+            "FROM bu_l3 WHERE tahun = %s AND kode_bu = %s", (tahun, kode_bu)).fetchall()
+    return [{"bulan": r["bulan"], "tagihan": r["tagihan"], "pembayaran": r["bayar"], "sisa_tagihan": r["tagihan"] - r["bayar"]}
+            for r in monitoring_rows(conn, tahun, kode_bu) if r["bulan"] in months]
 
 
 def monitoring(conn: Any, params: dict[str, Any], show_l2: bool, show_l3: bool) -> dict[str, Any]:

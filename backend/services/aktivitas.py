@@ -67,6 +67,15 @@ def month_page(conn: Any, jenis: str, tahun: int, bulan_index: int, q: str, sort
     return {"total": total, "page": page, "rows": found}
 
 
+def history(conn: Any, kode_bu: str) -> list[dict[str, Any]]:
+    """Semua aktivitas satu BU (semua jenis dan tahun), terbaru dulu, untuk Riwayat Pemeriksaan di modal Detail BU. Semester = urutan SKK BU itu di tahunnya."""
+    return conn.execute(
+        "SELECT a.id, a.jenis, a.kode_bu, a.nama_bu, a.tanggal, a.jam_mulai, a.jam_selesai, a.hasil, a.catatan, a.rencana_id, "
+        "CASE WHEN a.jenis = 'skk' THEN ROW_NUMBER() OVER (PARTITION BY a.kode_bu, a.jenis, EXTRACT(YEAR FROM a.tanggal) ORDER BY a.tanggal, a.id) END AS semester, "
+        f"(a.jenis <> 'lapse' AND a.hasil IS NULL AND a.tanggal < %(today)s) AS perlu_diisi, {SURAT_SQL} FROM aktivitas a WHERE a.kode_bu = %(kode)s "
+        "ORDER BY a.tanggal DESC, a.id DESC", {"kode": kode_bu, "today": today()}).fetchall()
+
+
 def detail(conn: Any, jenis: str, kode_bu: str, tahun: int) -> list[dict[str, Any]]:
     """Semua aktivitas jenis itu untuk satu BU di satu tahun (modal Lihat), terbaru dulu."""
     return conn.execute(_rows_sql("a.kode_bu = %(kode_bu)s") + " ORDER BY a.tanggal DESC, a.id DESC",

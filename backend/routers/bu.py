@@ -1,4 +1,5 @@
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -8,7 +9,7 @@ from ..config import MONTHS
 from ..db import audit, connect, log_change
 from ..services import aktivitas, bu
 from ..services.backup import backup_db
-from ..services.normalize import normalize_name
+from ..services.normalize import normalize_kode, normalize_name
 from . import QText, check_month, year
 
 api = APIRouter(prefix="/api/bu")
@@ -39,6 +40,41 @@ def period(conn, tahun: int, dari: str, sampai: str) -> tuple[list[str], dict]:
 def check_jenis(jenis: str) -> None:
     if jenis and jenis not in aktivitas.JENIS:
         raise HTTPException(status_code=422, detail=f"Jenis aktivitas tidak dikenal: {jenis}")
+
+
+DETAIL_RIGHTS = {"l2": {"bu_l2:lihat", "aktivitas:lihat"}, "l3": {"bu_l3:lihat", "aktivitas:lihat"}, "ppu_bu": {"aktivitas:lihat"}}
+
+
+@api.get("/detail")
+def detail(kode_bu: str = Query(min_length=1, max_length=40), kategori: Literal["l2", "l3", "ppu_bu"] = "l2", tahun: int = Depends(year),
+           bulan_tagih: QText = "", dari: str = "", sampai: str = "", user: dict = Depends(current_user)):
+    """Modal Detail BU: rincian BU, Rincian Tunggakan, dan Riwayat Pemeriksaan (semua aktivitas BU itu). Bulan: `bulan_tagih` (dipisah koma) bila ada,
+    selain itu rentang dari-sampai, selain itu semua bulan di tahun itu. Tanpa penyaring Lapse: BU yang sudah di-Lapse tetap bisa dibuka."""
+    if not DETAIL_RIGHTS[kategori] & rights(user):
+        raise HTTPException(status_code=403, detail="Anda tidak punya akses ke menu ini.")
+    kode = normalize_kode(kode_bu)
+    if bulan_tagih.strip():
+        picked = [name.strip() for name in bulan_tagih.split(",") if name.strip()]
+        for name in picked:
+            check_month(name)
+        months = [m for m in MONTHS if m in picked]
+    else:
+        for name in (dari, sampai):
+            if name:
+                check_month(name)
+        first, last = MONTHS.index(dari) if dari else 0, MONTHS.index(sampai) if sampai else len(MONTHS) - 1
+        if first > last:
+            raise HTTPException(status_code=422, detail="Dari bulan harus sebelum atau sama dengan s.d. bulan.")
+        months = list(MONTHS[first:last + 1])
+    with connect() as conn:
+        rows = bu.tunggakan(conn, kategori, tahun, kode, months)
+        history = aktivitas.history(conn, kode)
+        nama = aktivitas.bu_name(conn, kode) or (history[0]["nama_bu"] if history else None)
+        if not nama:
+            raise HTTPException(status_code=404, detail="BU tidak ditemukan.")
+        badge = conn.execute(f"SELECT {bu.kategori_sql('%(kode)s::text')}", {"tahun": tahun, "kode": kode}).fetchone()["kategori"]
+    return {"bu": {"kode_bu": kode, "nama_bu": nama, "kategori": kategori, "kategori_bu": badge,
+                   "bulan_tagih": [r["bulan"] for r in rows] if kategori != "l3" else []}, "tunggakan": rows, "aktivitas": history}
 
 
 @api.get("/l2")
