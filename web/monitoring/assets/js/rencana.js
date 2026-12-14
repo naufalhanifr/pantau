@@ -199,7 +199,9 @@ function rencanaTambah(bulan, done) {
 function rencanaPeriksa(targets, done) {
     if (!targets.length) return;
     const canT = Session.can("aktivitas", "tambah"), canU = Session.can("aktivitas", "ubah");
-    const one = targets.length === 1 ? targets[0] : null;
+    const first = targets.length === 1 ? targets[0] : null;
+    const followUp = !!first?.aktivitas_terakhir; // sudah punya aktivitas: Periksa selalu membuat aktivitas baru, jadi form mulai kosong
+    const one = followUp ? null : first;
     const jenisF = selectField({label: "Jenis", options: RENCANA_JENIS, placeholder: "Pilih jenis", value: one?.jenis || "", onChange: () => syncJam()});
     const tanggal = textField("Tanggal", one?.tanggal || "", {type: "date"});
     const jamOpts = v => [...new Set([...JAM, ...(v ? [v] : [])])].sort();
@@ -213,7 +215,7 @@ function rencanaPeriksa(targets, done) {
     const kantor = () => $("select", jenisF).value === "kantor";
     const syncJam = () => { jamRow.hidden = !kantor(); if (!kantor()) setJamErr(""); };
     const info = document.createElement("div");
-    info.innerHTML = one ? descGrid([["Kode BU", one.kode_bu], ["Nama BU", one.nama_bu]])
+    info.innerHTML = first ? descGrid([["Kode BU", first.kode_bu], ["Nama BU", first.nama_bu]]) + (followUp ? String(html`<p class="p-hint">Membuat aktivitas baru (tindak lanjut).</p>`) : "")
         : String(html`<p>${formatNumber(targets.length)} BU dipilih. Jenis, tanggal, dan jam yang sama dipakai untuk semuanya.</p>`);
     const box = errBox();
     const body = document.createElement("div");
@@ -241,7 +243,7 @@ function rencanaPeriksa(targets, done) {
         }
         done();
     };
-    openModal({title: one ? "Periksa BU" : `Periksa ${formatNumber(targets.length)} BU`, size: "md", body, footer: [
+    openModal({title: first ? "Periksa BU" : `Periksa ${formatNumber(targets.length)} BU`, size: "md", body, footer: [
         {label: "Batal", kind: "secondary"},
         canU && {label: "Simpan sebagai draft", kind: "secondary", onClick: save("draft")},
         canT && {label: "Simpan", onClick: save("simpan")},
@@ -252,6 +254,8 @@ function rencanaPeriksa(targets, done) {
 function rencanaUbah(r, done) {
     const canT = Session.can("aktivitas", "tambah");
     const locked = r.aktivitas?.length > 0; // sudah punya aktivitas: BU dikunci
+    // Sudah punya aktivitas: Jenis/Tanggal/Jam berasal dari aktivitas terakhir dan Simpan mengubah aktivitas itu (bukan membuat baru); draft rencana sudah dikosongkan.
+    const act = r.aktivitas_terakhir || null, src = act || r;
     let kat = r.kategori, cand = [], bu = r.kode_bu;
     const bulanF = selectField({label: "Bulan Rencana", options: MONTHS, value: r.bulan});
     const katF = selectField({label: "Kategori Badan Usaha", options: AKT_KATEGORI, value: r.kategori, onChange: v => { kat = v; if (!locked) { bu = ""; buF.setValue(""); } buF.setOptions([]); loadCand(); }});
@@ -280,11 +284,14 @@ function rencanaUbah(r, done) {
         drawTagih();
     }
     drawTagih(); loadCand();
-    const jenisF = selectField({label: "Jenis", options: RENCANA_JENIS, placeholder: "Belum dipilih", value: r.jenis || "", onChange: () => syncJam()});
-    const tanggal = textField("Tanggal", r.tanggal || "", {type: "date", disabled: !canT});
+    const jenisF = selectField({label: "Jenis", options: RENCANA_JENIS, placeholder: "Belum dipilih", value: src.jenis || "", onChange: () => syncJam()});
+    if (act) $("select", jenisF).disabled = true;
+    const jenisHint = act && Object.assign(document.createElement("p"), {className: "p-hint", textContent: "Untuk ganti jenis, hapus aktivitas lalu Periksa ulang."});
+    if (jenisHint) jenisHint.style.marginTop = "-8px"; // rapat ke field Jenis (jarak antar-field form 16px)
+    const tanggal = textField("Tanggal", src.tanggal || "", {type: "date", disabled: !(act || canT)});
     const jamOpts = v => [...new Set([...JAM, ...(v ? [v] : [])])].sort();
-    const mulai = selectField({label: "Jam Mulai", options: jamOpts(r.jam_mulai), placeholder: "Pilih jam", value: r.jam_mulai || ""});
-    const selesai = selectField({label: "Jam Selesai", options: jamOpts(r.jam_selesai), placeholder: "Pilih jam", value: r.jam_selesai || ""});
+    const mulai = selectField({label: "Jam Mulai", options: jamOpts(src.jam_mulai), placeholder: "Pilih jam", value: src.jam_mulai || ""});
+    const selesai = selectField({label: "Jam Selesai", options: jamOpts(src.jam_selesai), placeholder: "Pilih jam", value: src.jam_selesai || ""});
     const jamRow = Object.assign(document.createElement("div"), {className: "p-form-grid"});
     jamRow.append(mulai, selesai);
     const jamErr = Object.assign(document.createElement("p"), {className: "p-hint p-error-text", role: "alert", hidden: true});
@@ -298,7 +305,7 @@ function rencanaUbah(r, done) {
     const box = errBox();
     const body = document.createElement("div");
     body.className = "p-form";
-    body.append(asal, buF, tagihF, jenisF, tanggal, jamRow, jamErr, box);
+    body.append(asal, buF, tagihF, jenisF, ...(jenisHint ? [jenisHint] : []), tanggal, jamRow, jamErr, box);
     openModal({title: "Ubah Rencana", size: "md", body, footer: [
         {label: "Batal", kind: "secondary"},
         {label: "Simpan", onClick: async () => {
@@ -307,17 +314,18 @@ function rencanaUbah(r, done) {
             let bad = false;
             if (!bu) { buF.error("Pilih Badan Usaha."); bad = true; }
             if (kat !== "l3" && !picked.size) { tagihF.error("Pilih bulan tagih."); bad = true; }
+            if (act && !tgl) { tanggal.error("Isi tanggal."); bad = true; }
             if (tgl && !jenis) { jenisF.error("Pilih jenis."); bad = true; }
-            if (tgl && jenis === "kantor") {
+            if ((tgl || act) && jenis === "kantor") {
                 if (!jm || !js) { setJamErr("Jam mulai dan Jam selesai wajib diisi."); bad = true; }
                 else if (js <= jm) { setJamErr("Jam selesai harus setelah Jam mulai."); bad = true; }
             }
             if (bad) return false;
             const kirim = {bulan: $("select", bulanF).value, kategori: kat, bulan_tagih: kat === "l3" ? [] : MONTHS.filter(m => picked.has(m)), kode_bu: bu,
-                jenis: jenis || null, tanggal: tgl || null, jam_mulai: jenis === "kantor" ? jm || null : null, jam_selesai: jenis === "kantor" ? js || null : null};
+                jenis: jenis || null, tanggal: tgl || null, jam_mulai: jenis === "kantor" ? jm || null : null, jam_selesai: jenis === "kantor" ? js || null : null, ...(act ? {aktivitas_id: act.id} : {})};
             try {
                 const x = await api(`/api/rencana/${r.id}`, {method: "PUT", body: kirim});
-                toast(x.aktivitas_dibuat ? `Rencana disimpan, ${formatNumber(x.aktivitas_dibuat)} aktivitas dibuat.` : "Rencana disimpan.");
+                toast(x.aktivitas_diubah ? "Aktivitas diperbarui." : x.aktivitas_dibuat ? `Rencana disimpan, ${formatNumber(x.aktivitas_dibuat)} aktivitas dibuat.` : "Rencana disimpan.");
             } catch (e) {
                 if (e.status !== 422) { toast(e.message, "error"); return false; }
                 box.set("Rencana belum bisa disimpan.", errMessages(e)); return false;
