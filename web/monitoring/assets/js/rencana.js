@@ -29,9 +29,9 @@ function rencanaStatus(r) {
     if (r.status === "draft") return statusBadge(`Draft · ${jenisPendek(r.jenis)}`, "warning");
     return html`<span class="p-badge">Belum direncanakan</span>`;
 }
-// Kolom Tanggal Pemeriksaan: tanggal tiap aktivitas (format panjang) satu per baris sejajar lencananya di kolom Pemeriksaan; draft memakai tanggal draft; "-" bila tidak ada.
+// Kolom Tanggal Pemeriksaan: tanggal tiap aktivitas (format ringkas dengan hari, tabel ini sempit) satu per baris sejajar lencananya di kolom Pemeriksaan; draft memakai tanggal draft; "-" bila tidak ada.
 const rencanaTanggalCell = r => {
-    const list = (r.status === "dijadwalkan" ? r.aktivitas.map(a => a.tanggal) : r.tanggal ? [r.tanggal] : []).map(formatDateLong);
+    const list = (r.status === "dijadwalkan" ? r.aktivitas.map(a => a.tanggal) : r.tanggal ? [r.tanggal] : []).map(formatDateDay);
     return list.length < 2 ? list[0] || "-" : html`<span class="p-badges p-badges-stack">${list.map(t => html`<span class="p-stack-line">${t}</span>`)}</span>`;
 };
 
@@ -63,13 +63,13 @@ function renderRencana(content, params) {
         (canT || canU) && {key: "_pick", label: raw('<input type="checkbox" class="p-check-input" data-all aria-label="Pilih semua rencana">'), width: 44, sortable: false, render: check},
         {key: "kode_bu", label: "Kode BU", width: 100},
         {key: "nama_bu", label: "Nama BU", min: 100, render: r => html`<span class="p-truncate" title="${r.nama_bu}">${r.nama_bu}</span>`},
-        {key: "kategori", label: "Kategori", width: 88, render: r => html`<span class="p-badge">${RENCANA_KAT[r.kategori]}</span>`},
+        {key: "kategori", label: "Kategori", width: 90, render: r => html`<span class="p-badge">${RENCANA_KAT[r.kategori]}</span>`},
         {key: "sisa_piutang", label: "Sisa Piutang", num: true, width: 152, render: r => rupiahOrDash(r.sisa_piutang)},
-        {key: "tanggal", label: "Tanggal Pemeriksaan", width: 216, sortable: false, render: rencanaTanggalCell},
-        {key: "status", label: "Pemeriksaan", width: 164, sortable: false, render: rencanaStatus},
+        {key: "tanggal", label: "Tanggal Pemeriksaan", width: 148, sortable: false, render: rencanaTanggalCell},
+        {key: "status", label: "Pemeriksaan", width: 160, sortable: false, render: rencanaStatus},
         {key: "_aksi", label: "Aksi", center: true, width: 56, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))},
     ].filter(Boolean), emptyTitle: () => q || kategori || status ? "Tidak ada data yang cocok" : "Belum ada rencana di bulan ini", emptyDesc: () => q || kategori || status ? "Ubah kata cari, Kategori, atau Status." : "Pilih bulan lain atau tambah BU ke rencana."});
-    $(".p-table", table).classList.add("p-table-tight"); // 12px sisi sel: tujuh kolom + tanggal panjang harus muat di 1280 tanpa gulir
+    $(".p-table", table).classList.add("p-table-tight", "p-table-headwrap"); // 12px sisi sel: tujuh kolom + tanggal panjang harus muat di 1280 tanpa gulir
     shiftSelect(table, "input[data-id]");
     table.addEventListener("change", e => {
         const t = e.target;

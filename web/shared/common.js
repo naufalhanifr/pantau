@@ -33,6 +33,12 @@ function formatDateLong(value) {
     const d = new Date(String(value).length === 10 ? value + "T00:00:00+07:00" : value);
     return isNaN(d) ? String(value) : d.toLocaleDateString("id-ID", {weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Jakarta"});
 }
+// Tanggal ringkas dengan hari "Sen, 14 Des 2026" (tabel sempit); kosong "-".
+function formatDateDay(value) {
+    if (!value) return "-";
+    const d = new Date(String(value).length === 10 ? value + "T00:00:00+07:00" : value);
+    return isNaN(d) ? String(value) : d.toLocaleDateString("id-ID", {weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Jakarta"}).replace(/^(\S+?)\.?,?\s/, "$1, ");
+}
 function formatDateTime(value) {
     if (!value) return "-";
     // Waktu server tanpa zona ("2026-12-12 13:05:00") sudah WIB.
