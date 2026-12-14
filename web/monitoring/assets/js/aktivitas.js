@@ -20,18 +20,19 @@ function renderAktivitas(jenis) {
         const A = AKT[jenis];
         let bulan = AktState.bulan[App.year] || aktBulanDefault(), q = params.q || "", hasil = "", rows = [];
         const picked = new Set(); // aktivitas_terakhir_id yang dicentang (Lapangan/Kantor)
-        // Data yang ditampilkan berganti (cari/bulan/filter): centang dilepas, halaman kembali ke 1.
-        const refilter = () => { picked.clear(); table.reload(); };
+        // Cari/bulan/filter hanya kembali ke halaman 1; centang bertahan (lepas hanya setelah aksi berhasil, "Hapus pilihan", atau pindah Tahun/jenis = render ulang).
+        const refilter = () => table.reload();
         // "Semua bulan" (value "") tidak disimpan ke AktState agar Rencana dan kunjungan berikutnya tetap membuka bulan ini.
         const bulanSel = selectField({label: "Bulan", options: [{value: "", label: "Semua bulan"}, ...MONTHS], value: bulan, onChange: v => { bulan = v; if (v) AktState.bulan[App.year] = v; refilter(); }});
         const canU = Session.can("aktivitas", "ubah"), canH = Session.can("aktivitas", "hapus");
         const grouped = jenis === "lapangan" || jenis === "kantor";
         const bulk = grouped && canU;
+        // Selalu tampil (nonaktif bila belum ada centang) supaya halaman tidak bergeser saat mencentang.
         const isiBtn = bulk && button("", {kind: "secondary", onClick: () => aktBulanModal(jenis, "hasil", [...picked], afterBulk)});
         const jadwalBtn = bulk && button("", {kind: "secondary", onClick: () => aktBulanModal(jenis, "jadwal", [...picked], afterBulk)});
+        const clearBtn = bulk && button("Hapus pilihan", {kind: "secondary", onClick: () => { picked.clear(); $$("input[data-id]", table).forEach(c => { c.checked = false; }); syncPick(); }});
         const afterBulk = () => { picked.clear(); table.reload(false); };
         const head = pageHead(A.title, A.desc, [
-            bulk && isiBtn, bulk && jadwalBtn,
             Session.user.jenis === "superadmin" && button("Catatan perubahan", {kind: "secondary", iconName: "history", onClick: () => aktLogModal()}),
             Session.can("aktivitas", "tambah") && button("Tambah aktivitas", {onClick: () => aktForm(jenis, null, () => table.reload(false))}),
         ]);
@@ -77,7 +78,8 @@ function renderAktivitas(jenis) {
             if (!bulk) return;
             const all = $("[data-all]", table), onPage = rows.filter(r => picked.has(r.aktivitas_terakhir_id)).length;
             if (all) { all.checked = rows.length > 0 && onPage === rows.length; all.indeterminate = onPage > 0 && onPage < rows.length; all.disabled = !rows.length; }
-            [[isiBtn, `Isi ${A.hasilLabel}`], [jadwalBtn, "Ubah Jadwal"]].forEach(([b, t]) => { b.hidden = !picked.size; $("span", b).textContent = `${t} (${picked.size})`; });
+            [[isiBtn, `Isi ${A.hasilLabel}`], [jadwalBtn, "Ubah Jadwal"]].forEach(([b, t]) => { b.disabled = !picked.size; $("span", b).textContent = picked.size ? `${t} (${picked.size})` : t; });
+            clearBtn.disabled = !picked.size;
         };
         if (bulk) {
             shiftSelect(table, "input[data-id]");
@@ -96,7 +98,9 @@ function renderAktivitas(jenis) {
         const katSel = selectField({label: "Kategori", options: ["L2", "L3", "Lainnya"], placeholder: "Semua kategori", onChange: v => { kategori = v; refilter(); }});
         // Filter hasil terakhir tiap BU (Lapangan: Ditemukan, Kantor: Kehadiran).
         const hasilSel = grouped && selectField({label: A.hasilLabel, options: [...A.filter, ["belum", "Belum diisi"]].map(([value, label]) => ({value, label})), placeholder: "Semua", onChange: v => { hasil = v; refilter(); }});
-        content.append(head, card({title: `Daftar ${A.title}`, toolbar: toolbar([search, bulanSel, katSel, hasilSel]), body: table}));
+        const bar = toolbar([search, bulanSel, katSel, hasilSel], bulk ? [isiBtn, jadwalBtn, clearBtn] : []);
+        if (bulk) $(".p-toolbar-actions", bar).style.marginLeft = "auto"; // tombol di kanan; baris sendiri bila filter sudah penuh
+        content.append(head, card({title: `Daftar ${A.title}`, toolbar: bar, body: table}));
         syncPick();
         table.reload();
     };
@@ -105,7 +109,7 @@ function renderAktivitas(jenis) {
 // Ubah massal pemeriksaan terakhir tiap BU yang dicentang (PUT /api/aktivitas/bulk). mode: "hasil" (Isi Ditemukan/Kehadiran) atau "jadwal" (Ubah Jadwal).
 function aktBulanModal(jenis, mode, ids, done) {
     const A = AKT[jenis], jadwal = mode === "jadwal";
-    const hasil = jadwal ? null : radioField(A.hasilLabel, A.hasil);
+    const hasil = jadwal ? null : radioField(A.hasilLabel, [...A.hasil, "Belum diisi"]);
     const tanggal = jadwal ? textField("Tanggal", "", {type: "date"}) : null;
     const mulai = jadwal && A.jam ? selectField({label: "Jam Mulai", options: JAM, placeholder: "Pilih jam"}) : null;
     const selesai = jadwal && A.jam ? selectField({label: "Jam Selesai", options: JAM, placeholder: "Pilih jam"}) : null;
@@ -125,7 +129,7 @@ function aktBulanModal(jenis, mode, ids, done) {
             box.set(""); hasil?.error(""); tanggal?.error(""); setJamErr("");
             const payload = {ids}, tgl = tanggal?.input.value, jm = mulai && $("select", mulai).value, js = selesai && $("select", selesai).value;
             let bad = false;
-            if (hasil) { if (!hasil.value) { hasil.error(`Pilih ${A.hasilLabel.toLowerCase()}.`); bad = true; } else payload.hasil = hasil.value; }
+            if (hasil) { if (!hasil.value) { hasil.error(`Pilih ${A.hasilLabel.toLowerCase()}.`); bad = true; } else payload.hasil = hasil.value === "Belum diisi" ? null : hasil.value; }
             if (jadwal) {
                 if (!tgl && !jm && !js) { tanggal.error("Isi tanggal."); bad = true; }
                 if (tgl) payload.tanggal = tgl;
