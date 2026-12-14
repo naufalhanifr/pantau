@@ -1,5 +1,5 @@
 // admin-pantau: menu dan route. Tiap jenis data punya Upload Excel, Workspace (kecuali PPU PN), dan Riwayat Perubahan.
-// Menu tampil bila akun punya hak Tambah/Ubah/Hapus di menu hak jenis itu.
+// Menu tampil bila akun punya hak Tambah/Ubah/Hapus di menu hak jenis itu; Upload Excel hanya bila punya Tambah (server menolak upload tanpa Tambah).
 const sub = (jenis, label) => ({label, children: [
     {route: `${jenis}/upload`, label: "Upload Excel"},
     ...(JENIS[jenis].workspace ? [{route: `${jenis}/workspace`, label: "Workspace"}] : []),
@@ -8,13 +8,13 @@ const sub = (jenis, label) => ({label, children: [
 const routes = {};
 Object.entries(JENIS).forEach(([jenis, j]) => {
     const visible = () => Session.canEdit(j.menu);
-    routes[`${jenis}/upload`] = {title: `Upload Excel ${j.label}`, visible, render: c => renderUpload(c, jenis)};
+    routes[`${jenis}/upload`] = {title: `Upload Excel ${j.label}`, visible: () => Session.can(j.menu, "tambah"), render: c => renderUpload(c, jenis)};
     if (j.workspace) routes[`${jenis}/workspace`] = {title: `Workspace ${j.label}`, visible, render: c => renderWorkspace(c, jenis)};
     routes[`${jenis}/riwayat`] = {title: `Riwayat Perubahan ${j.label}`, visible, render: c => renderRiwayat(c, jenis)};
 });
 Object.entries(BU_ADMIN).forEach(([jenis, b]) => {
     const visible = () => Session.canEdit(b.menu);
-    routes[`${jenis}/upload`] = {title: `Upload Excel ${b.label}`, visible, render: c => renderBuUpload(c, jenis)};
+    routes[`${jenis}/upload`] = {title: `Upload Excel ${b.label}`, visible: () => Session.can(b.menu, "tambah"), render: c => renderBuUpload(c, jenis)};
     routes[`${jenis}/workspace`] = {title: `Workspace ${b.label}`, visible, render: c => renderWorkspace(c, jenis)};
     routes[`${jenis}/riwayat`] = {title: `Riwayat Perubahan ${b.label}`, visible, render: c => renderBuRiwayat(c, jenis)};
 });

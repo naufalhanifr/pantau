@@ -40,20 +40,20 @@ function renderBuUpload(content, jenis) {
     // Aksi per bulan: Upload/Ganti; Hapus hanya bila bulan berisi data dan akun punya hak Hapus BU L2.
     function monthActions(r) {
         return [{label: `Tambah BU L2 ${r.bulan}`, icon: "upload", onClick: () => pilihMode(r, "tambah")},
-            r.n && {label: `Ganti BU L2 ${r.bulan}`, icon: "refresh", onClick: () => pilihMode(r, "ganti")},
+            r.n && Session.can("bu_l2", "ubah") && {label: `Ganti BU L2 ${r.bulan}`, icon: "refresh", onClick: () => pilihMode(r, "ganti")},
             r.n && Session.can("bu_l2", "hapus") && {label: `Hapus BU L2 ${r.bulan}`, icon: "trash", danger: true, onClick: () => hapusBulan(r)}];
     }
     // L3: satu daftar per tahun. Upload/Ganti memilih Bulan pencatatan dulu, lalu file.
     function l3Actions(r) {
         return [{label: "Tambah BU L3", icon: "upload", onClick: () => pilihMode(r, "tambah")},
-            r.n && {label: "Ganti BU L3", icon: "refresh", onClick: () => pilihMode(r, "ganti")},
+            r.n && Session.can("bu_l3", "ubah") && {label: "Ganti BU L3", icon: "refresh", onClick: () => pilihMode(r, "ganti")},
             r.n && Session.can("bu_l3", "hapus") && {label: `Hapus Daftar L3 ${App.year}`, icon: "trash", danger: true, onClick: () => hapusDaftarL3(r)}];
     }
     // Dialog sebelum memilih file: Mode (Tambah bawaan) dan, untuk L3, Bulan Pencatatan.
     function pilihMode(r, preset) {
         const now = new Date();
         const bulan = !l2 && selectField({label: "Bulan Pencatatan", options: MONTHS, value: Number(App.year) === now.getFullYear() ? MONTHS[now.getMonth()] : MONTHS[11]});
-        const modeF = radioField("Mode", [MODE_TAMBAH, MODE_GANTI], preset === "ganti" ? MODE_GANTI : MODE_TAMBAH);
+        const modeF = radioField("Mode", Session.can(B.menu, "ubah") ? [MODE_TAMBAH, MODE_GANTI] : [MODE_TAMBAH], preset === "ganti" ? MODE_GANTI : MODE_TAMBAH);
         const hint = Object.assign(document.createElement("p"), {className: "p-hint"});
         const showHint = () => {
             hint.textContent = modeF.value === MODE_TAMBAH

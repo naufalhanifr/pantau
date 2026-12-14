@@ -98,13 +98,14 @@ function aktRincianModal(jenis, bu, onChange) {
             t.setRows(r.rows);
         } catch (e) { t.setError(e, refresh); }
     }
-    openModal({title: `Rincian ${A.title}`, size: "lg", body, onClose: () => changed && onChange()});
+    const modal = openModal({title: `Rincian ${A.title}`, size: "lg", body, onClose: () => changed && onChange()});
     refresh().then(() => { changed = false; });
+    return modal;
 }
 
 // Modal Lihat satu aktivitas (Lapse).
 function aktDetailModal(jenis, r) {
-    openModal({title: `Detail ${AKT[jenis].title}`, size: "md", body: descGrid([["Kode BU", r.kode_bu], ["Nama BU", r.nama_bu], ["Kategori", kategoriText(r.kategori)], ["Tanggal", formatDateLong(r.tanggal)], ["Catatan", r.catatan || "-", true]])});
+    return openModal({title: `Detail ${AKT[jenis].title}`, size: "md", body: descGrid([["Kode BU", r.kode_bu], ["Nama BU", r.nama_bu], ["Kategori", kategoriText(r.kategori)], ["Tanggal", formatDateLong(r.tanggal)], ["Catatan", r.catatan || "-", true]])});
 }
 
 async function aktDelete(r, done) {

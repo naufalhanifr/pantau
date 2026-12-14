@@ -346,7 +346,8 @@ const num = v => v == null ? "-" : formatNumber(v);
 const RINCIAN = {
     l2: x => [["Jml Bulan Menunggak", num(x.jml_bulan_menunggak)], ["Total Piutang", rupiahOrDash(x.total_piutang)], ["Jumlah Bayar", rupiahOrDash(x.jumlah_bayar)], ["Sisa Piutang", rupiahOrDash(x.sisa_piutang)], ["Tanggal Bayar", formatDateShort(x.tanggal_bayar)], ["Status", x.status || "-"]],
     l3: x => [["Jml Bulan Menunggak", num(x.jml_bulan_menunggak)], ["Nilai Piutang", rupiahOrDash(x.nilai_piutang)], ["Piutang Terbayar", rupiahOrDash(x.piutang_terbayar)], ["Sisa Piutang", rupiahOrDash(x.sisa_piutang)], ["Tgl Terakhir Bayar", formatDateShort(x.tanggal_terakhir_bayar)], ["Status Kepatuhan", x.status_kepatuhan || "-"], ["Kondisi BU", x.kondisi_bu || "-"]],
-    ppu_bu: x => [["Tagihan", rupiahOrDash(x.tagihan)], ["Pembayaran", rupiahOrDash(x.bayar)], ["Sisa Tagihan", rupiahOrDash(x.sisa)]],
+    // Server hanya mengirim tagihan dan bayar; sisa dihitung di sini (kosong bila keduanya kosong) agar total sama dengan Sisa Piutang di atas.
+    ppu_bu: x => [["Tagihan", rupiahOrDash(x.tagihan)], ["Pembayaran", rupiahOrDash(x.bayar)], ["Sisa Tagihan", rupiahOrDash(x.tagihan == null && x.bayar == null ? null : (x.tagihan ?? 0) - (x.bayar ?? 0))]],
 };
 // Satu grid per bulan (subjudul bulan bila lebih dari satu), urut bulan; L3 satu grid.
 function rincianBody(rincian, tahun) {
@@ -373,7 +374,7 @@ function rencanaLihat(r, done) {
     const acts = x => {
         const a = {...x, kode_bu: r.kode_bu, nama_bu: r.nama_bu, kategori};
         return [
-            canL && {label: "Lihat", onClick: () => a.jenis === "lapse" ? aktDetailModal("lapse", a) : aktRincianModal(a.jenis, a, refresh)},
+            canL && {label: "Lihat", onClick: () => { const m = a.jenis === "lapse" ? aktDetailModal("lapse", a) : aktRincianModal(a.jenis, a, refresh); m.dialog.addEventListener("close", () => setTimeout(restoreFocus, 0)); }},
             canU && {label: "Ubah", onClick: () => aktForm(a.jenis, a, refresh)},
             canH && {label: "Hapus", danger: true, onClick: () => aktDelete(a, refresh)},
         ].filter(Boolean);
@@ -401,9 +402,7 @@ function rencanaLihat(r, done) {
         }
     };
     // Baris tabel digambar ulang, jadi pemicu menu hilang dan fokus jatuh ke body saat modal Ubah/Hapus tertutup (120ms): kembalikan ke Detail.
-    const refresh = async () => {
-        await load(); done?.();
-        setTimeout(() => { const open = [...document.querySelectorAll("dialog[open]")]; if (open.at(-1) === modal.dialog && !modal.dialog.contains(document.activeElement)) $(".p-modal-close", modal.dialog)?.focus(); }, 160);
-    };
+    const restoreFocus = () => { const open = [...document.querySelectorAll("dialog[open]")]; if (open.at(-1) === modal.dialog && !modal.dialog.contains(document.activeElement)) $(".p-modal-close", modal.dialog)?.focus(); };
+    const refresh = async () => { await load(); done?.(); setTimeout(restoreFocus, 160); };
     load();
 }
