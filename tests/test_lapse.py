@@ -77,6 +77,34 @@ with TestClient(app) as client:
         conn.execute("INSERT INTO rencana (tahun, bulan, kode_bu, nama_bu, kategori) VALUES (2027, 'Maret', '00000018', 'PT L3 LAPSE FEB', 'l3')")   # sudah ada sebelum Lapse
     assert {r["kode_bu"] for r in get("/api/rencana?tahun=2027&bulan=Maret")["rows"]} == {"00000018"}
 
+    # BU yang sudah ber-Lapse: rencana yang SUDAH ada tetap bisa diubah dan diperiksa (BU/bulan tidak berubah); BU/bulan ber-Lapse hanya ditolak untuk yang baru.
+    with connect() as conn:
+        late_id = conn.execute("SELECT id FROM rencana WHERE tahun = 2027 AND bulan = 'Maret' AND kode_bu = '00000018'").fetchone()["id"]
+        june_id = conn.execute("INSERT INTO rencana (tahun, bulan, kode_bu, nama_bu, kategori, bulan_tagih) VALUES (2027, 'September', '00000017', 'PT LAPSE JUNI', 'l2', '{Juni}') RETURNING id").fetchone()["id"]
+        mei_id = conn.execute("SELECT id FROM rencana WHERE tahun = 2027 AND bulan = 'Agustus' AND kode_bu = '00000017'").fetchone()["id"]
+    put = lambda row_id, **body: client.put(f"/api/rencana/{row_id}", headers=root, json=body)
+    base = {"kategori": "l3", "bulan": "Maret", "kode_bu": "00000018"}
+    assert put(late_id, **base, jenis="lapangan").status_code == 200   # draft
+    assert put(late_id, **base, jenis="lapangan", tanggal="2027-03-10").json()["aktivitas_dibuat"] == 1   # Simpan membuat aktivitas
+    periksa = lambda ids, mode, **extra: client.post("/api/rencana/periksa", headers=root, json={"ids": ids, "mode": mode, "jenis": "lapangan", **extra})
+    assert periksa([june_id], "draft").status_code == 200 and periksa([june_id], "simpan", tanggal="2027-09-10").json()["aktivitas_dibuat"] == 1
+    assert put(june_id, kategori="l2", bulan="September", kode_bu="00000017", bulan_tagih=["Juni"], jenis="skk").status_code == 200   # bulan tagih ber-Lapse, tetapi sudah ada
+    # BU atau bulan tagih diganti ke yang ber-Lapse: ditolak. Bulan tagih yang masih sebelum Lapse (Mei) boleh.
+    assert put(mei_id, kategori="l2", bulan="Agustus", kode_bu="00000017", bulan_tagih=["Juni"]).status_code == 422
+    assert put(mei_id, kategori="l3", bulan="Agustus", kode_bu="00000018").status_code == 422
+    assert put(mei_id, kategori="l2", bulan="Agustus", kode_bu="00000017", bulan_tagih=["Mei"], jenis="kantor").status_code == 200
+    # Aktivitas BU ber-Lapse: tambah, ubah (termasuk Lapse itu sendiri), dan hapus tidak tertolak oleh penyaring daftar.
+    lapse_id = get("/api/aktivitas?jenis=lapse&bulan=Februari&tahun=2027")["rows"][0]["id"]
+    edit = client.put(f"/api/aktivitas/{lapse_id}", headers=root, json={"kode_bu": "00000018", "tanggal": "2027-02-01", "catatan": "revisi"})
+    assert edit.status_code == 200 and edit.json()["row"]["catatan"] == "revisi", edit.text
+    made = client.post("/api/aktivitas", headers=root, json={"jenis": "lapangan", "kode_bu": "00000018", "tanggal": "2027-05-05"})
+    assert made.status_code == 200, made.text
+    assert client.delete(f"/api/aktivitas/{made.json()['row']['id']}", headers=root).status_code == 200
+    assert client.delete(f"/api/aktivitas/{lapse_id}", headers=root).status_code == 200   # menghapus Lapse: BU tampil lagi
+    assert form("l3", tahun=2027) == ["00000018"]
+    with connect() as conn:   # kembalikan Lapse untuk pengujian berikutnya (BU 00000018 tidak dipakai lagi di bawah)
+        conn.execute("DELETE FROM rencana WHERE kode_bu = '00000018'")
+
     # Lapse dihapus: BU tampil lagi di semua daftar (tidak ada flag yang tertinggal).
     with connect() as conn:
         conn.execute("DELETE FROM aktivitas WHERE jenis = 'lapse' AND kode_bu IN ('00000011', '00000013', '00000017')")
