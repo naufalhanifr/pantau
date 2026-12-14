@@ -352,7 +352,7 @@ with TestClient(app) as client:
     assert names(opts("ppu_bu", bulan="Maret")) == [("00000009", "PT TAGIHAN SAJA")]      # nama bulan kosong: nama perusahaan
     assert names(opts("ppu_bu", bulan="Mei")) == [("00000009", "PT TAGIHAN MEI")]         # nama per bulan
     assert names(opts("ppu_bu", bulan="Februari")) == [("00000006", "PT ENAM")] and names(opts("ppu_bu", bulan="Januari")) == []
-    all_l3 = [("00000006", "PT ENAM"), ("00000001", "PT SATU"), ("00000007", "PT TUJUH")]
+    all_l3 = [("00000001", "PT SATU"), ("00000007", "PT TUJUH")]   # 00000006 sudah di-Lapse (aktivitas di atas): tidak muncul lagi (aturan lengkap: tests/test_lapse.py)
     assert names(opts("l3")) == all_l3 and names(opts("l3", bulan="Juni")) == all_l3 and names(opts("l3", bulan="ngawur")) == all_l3   # L3 tanpa bulan: bulan diabaikan
     assert names(opts("l3", q="satu")) == [("00000001", "PT SATU")]
     for bad in (opts("l2"), opts("l2", bulan="Bulan13"), opts("ppu_bu"), opts("ppu_bu", bulan=""), opts("l4", bulan="Januari")):
@@ -396,8 +396,8 @@ with TestClient(app) as client:
     assert {k: mon["l2"][k] for k in ("jumlah_bu", "total_tunggakan", "total_aktivitas")} == {"jumlah_bu": 3, "total_tunggakan": 100, "total_aktivitas": 4}, mon["l2"]
     assert mon["l2"]["trend"] == [{"bulan": "Januari", "jumlah_bu": 2, "tunggakan": 0, "pembayaran": 5700}, {"bulan": "Desember", "jumlah_bu": 1, "tunggakan": 100, "pembayaran": 0}]
     assert [t["kode_bu"] for t in mon["l2"]["top"]][0] == "00000004"
-    assert (mon["l3"]["jumlah_bu"], mon["l3"]["total_tunggakan"]) == (3, 12000) and mon["l3"]["top"][0]["kode_bu"] == "00000001"
-    assert mon["l3"]["top"][0]["aktivitas_terakhir"] == {"jenis": "kantor", "tanggal": "2026-03-20"} and mon["l3"]["top"][1]["aktivitas_terakhir"]
+    assert (mon["l3"]["jumlah_bu"], mon["l3"]["total_tunggakan"]) == (2, 12000) and mon["l3"]["top"][0]["kode_bu"] == "00000001"   # 00000006 (L3) sudah di-Lapse: tidak dihitung
+    assert mon["l3"]["top"][0]["aktivitas_terakhir"] == {"jenis": "kantor", "tanggal": "2026-03-20"}   # BU ber-Lapse (00000006) tidak ikut top
     assert {k: mon["skk"][k] for k in ("jumlah_bu", "kehadiran", "total_tunggakan")} == {"jumlah_bu": 1, "kehadiran": 1, "total_tunggakan": 12000}
     assert mon["lapse"]["jumlah_bu"] == 1 and "kehadiran" not in mon["lapse"]
     only_l2 = client.get("/api/bu/monitoring?tahun=2026", headers=lihat).json()

@@ -5,16 +5,18 @@ from typing import Any
 
 from ..config import MONTHS
 from .aktivitas import BU_SOURCE
+from .bu import l2_visible, l3_visible
 from .normalize import like_pattern
 from .records import monitoring_rows
 
 KATEGORI = ("l2", "l3", "ppu_bu")
 STATUS = ("belum", "draft", "dijadwalkan")
 LABEL = {"l2": "BU L2", "l3": "BU L3", "ppu_bu": "PPU BU"}
-# BU per kategori: satu baris per BU per bulan tagih; L3 satu daftar per tahun (tanpa bulan).
+# BU per kategori: satu baris per BU per bulan tagih; L3 satu daftar per tahun (tanpa bulan). BU ber-Lapse tidak muncul (L2 per bulan tagih;
+# L3 bila Lapse sebelum akhir Bulan Rencana = %(akhir_bulan)s).
 SOURCE = {
-    "l2": "SELECT kode_bu, bulan, nama_bu FROM bu_l2 WHERE tahun = %(tahun)s",
-    "l3": "SELECT kode_bu, NULL::text AS bulan, nama_bu FROM bu_l3 WHERE tahun = %(tahun)s",
+    "l2": f"SELECT x.kode_bu, x.bulan, x.nama_bu FROM bu_l2 x WHERE x.tahun = %(tahun)s AND {l2_visible('x')}",
+    "l3": f"SELECT x.kode_bu, NULL::text AS bulan, x.nama_bu FROM bu_l3 x WHERE x.tahun = %(tahun)s AND {l3_visible('x', '%(akhir_bulan)s')}",
     "ppu_bu": "SELECT t.kode_bu, t.bulan, COALESCE(t.nama_bu, p.nama_bu) AS nama_bu FROM tagihan t JOIN perusahaan p ON p.kode_bu = t.kode_bu "
               "WHERE t.tahun = %(tahun)s",
 }
@@ -38,6 +40,12 @@ def listing(conn: Any, tahun: int, bulan: str, q: str, kategori: str, status: st
                 {"tahun": tahun, "bulan": bulan, "q": q, "like": like_pattern(q), "kategori": kategori, "status": status})
 
 
+def month_end(tahun: int, bulan: str) -> date:
+    """Awal bulan sesudah Bulan Rencana: batas Lapse yang menyembunyikan BU L3."""
+    index = MONTHS.index(bulan) + 1
+    return date(tahun + (index == 12), index % 12 + 1, 1)
+
+
 def candidates(conn: Any, tahun: int, bulan: str, kategori: str, dari: str, sampai: str) -> list[dict[str, Any]]:
     """Semua BU unik kategori itu yang punya data di rentang bulan tagih (L3: seluruh daftar tahun itu), plus tanda sudah di rencana bulan itu."""
     return conn.execute(
@@ -47,14 +55,15 @@ def candidates(conn: Any, tahun: int, bulan: str, kategori: str, dari: str, samp
         f"FROM (SELECT x.*, array_position(%(months)s::text[], x.bulan) AS i FROM ({SOURCE[kategori]}) x) s "
         "WHERE %(kategori)s = 'l3' OR s.i BETWEEN array_position(%(months)s::text[], %(dari)s) AND array_position(%(months)s::text[], %(sampai)s) "
         "GROUP BY s.kode_bu) c ORDER BY LOWER(c.nama_bu), c.kode_bu",
-        {"tahun": tahun, "bulan": bulan, "kategori": kategori, "dari": dari, "sampai": sampai, "months": list(MONTHS)}).fetchall()
+        {"tahun": tahun, "bulan": bulan, "kategori": kategori, "dari": dari, "sampai": sampai, "months": list(MONTHS),
+         "akhir_bulan": month_end(tahun, bulan)}).fetchall()
 
 
-def source_names(conn: Any, tahun: int, kategori: str, kodes: list[str]) -> dict[str, tuple[str, set[str]]]:
+def source_names(conn: Any, tahun: int, bulan: str, kategori: str, kodes: list[str]) -> dict[str, tuple[str, set[str]]]:
     """kode_bu -> (nama terbaru, bulan tagih yang ada datanya) untuk BU kategori itu; BU yang tidak ada tidak muncul."""
     found: dict[str, tuple[str, set[str]]] = {}
     for row in conn.execute(f"SELECT s.kode_bu, s.bulan, s.nama_bu FROM ({SOURCE[kategori]}) s WHERE s.kode_bu = ANY(%(kodes)s) "
-                            "ORDER BY array_position(%(months)s::text[], s.bulan) NULLS FIRST", {"tahun": tahun, "kodes": kodes, "months": list(MONTHS)}):
+                            "ORDER BY array_position(%(months)s::text[], s.bulan) NULLS FIRST", {"tahun": tahun, "kodes": kodes, "months": list(MONTHS), "akhir_bulan": month_end(tahun, bulan)}):
         months = found.get(row["kode_bu"], ("", set()))[1]
         found[row["kode_bu"]] = (row["nama_bu"], months | ({row["bulan"]} if row["bulan"] else set()))   # nama dari bulan terakhir
     return found

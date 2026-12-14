@@ -5,7 +5,7 @@ from typing import Any
 
 from ..config import MONTHS
 from ..db import WIB
-from .bu import kategori_sql
+from .bu import kategori_sql, l2_visible, l3_end, l3_visible
 from .normalize import like_pattern
 from .surat import NOMOR_SQL
 
@@ -106,12 +106,13 @@ def bu_options(conn: Any, tahun: int, q: str) -> list[dict[str, Any]]:
 # Form Tambah/Ubah: Kategori BU dan Bulan Tagih hanya menyaring pilihan BU, tidak disimpan di aktivitas.
 # BU per kategori: l2 = bu_l2 di bulan itu, l3 = bu_l3 tahun itu (tanpa bulan), ppu_bu = tagihan di bulan itu.
 FORM_BU = {
-    "l2": "SELECT kode_bu, nama_bu FROM bu_l2 WHERE tahun = %(tahun)s AND bulan = %(bulan)s",
-    "l3": "SELECT kode_bu, nama_bu FROM bu_l3 WHERE tahun = %(tahun)s",
+    "l2": f"SELECT x.kode_bu, x.nama_bu FROM bu_l2 x WHERE x.tahun = %(tahun)s AND x.bulan = %(bulan)s AND {l2_visible('x')}",
+    "l3": f"SELECT x.kode_bu, x.nama_bu FROM bu_l3 x WHERE x.tahun = %(tahun)s AND {l3_visible('x', '%(akhir)s')}",
     "ppu_bu": "SELECT t.kode_bu, COALESCE(t.nama_bu, p.nama_bu) AS nama_bu FROM tagihan t JOIN perusahaan p ON p.kode_bu = t.kode_bu "
               "WHERE t.tahun = %(tahun)s AND t.bulan = %(bulan)s",
 }
 FORM_MONTH_TABLE = {"l2": "bu_l2", "ppu_bu": "tagihan"}
+FORM_MONTH_VISIBLE = {"l2": l2_visible("x"), "ppu_bu": "TRUE"}   # BU L2 yang sudah di-Lapse tidak menghitung bulan Lapse dan sesudahnya
 
 
 def form_months(conn: Any, tahun: int, kategori: str) -> list[str]:
@@ -119,7 +120,8 @@ def form_months(conn: Any, tahun: int, kategori: str) -> list[str]:
     if kategori not in FORM_MONTH_TABLE:
         return []
     return [r["bulan"] for r in conn.execute(
-        f"SELECT bulan FROM {FORM_MONTH_TABLE[kategori]} WHERE tahun = %s GROUP BY bulan ORDER BY array_position(%s::text[], bulan)", (tahun, MONTHS)).fetchall()]
+        f"SELECT x.bulan FROM {FORM_MONTH_TABLE[kategori]} x WHERE x.tahun = %s AND {FORM_MONTH_VISIBLE[kategori]} GROUP BY x.bulan "
+        "ORDER BY array_position(%s::text[], x.bulan)", (tahun, MONTHS)).fetchall()]
 
 
 def form_bu(conn: Any, tahun: int, kategori: str, bulan: str, q: str) -> list[dict[str, Any]]:
@@ -127,7 +129,7 @@ def form_bu(conn: Any, tahun: int, kategori: str, bulan: str, q: str) -> list[di
     return conn.execute(
         f"SELECT b.kode_bu, b.nama_bu, {kategori_sql('b.kode_bu')} FROM ({FORM_BU[kategori]}) b "
         "WHERE %(q)s = '' OR b.nama_bu ILIKE %(like)s ESCAPE '\\' OR b.kode_bu ILIKE %(like)s ESCAPE '\\' ORDER BY LOWER(b.nama_bu), b.kode_bu",
-        {"tahun": tahun, "bulan": bulan, "q": q, "like": like_pattern(q)},
+        {"tahun": tahun, "bulan": bulan, "q": q, "like": like_pattern(q), "akhir": l3_end(tahun, today())},
     ).fetchall()
 
 

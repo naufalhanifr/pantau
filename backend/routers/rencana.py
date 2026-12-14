@@ -85,9 +85,9 @@ def draft_values(body: Fields) -> dict:
     return {"jenis": body.jenis, "tanggal": body.tanggal, "jam_mulai": body.jam_mulai or None, "jam_selesai": body.jam_selesai or None}
 
 
-def in_source(conn, tahun: int, kategori: str, wanted: dict[str, list[str]]) -> tuple[dict[str, str], list[str]]:
+def in_source(conn, tahun: int, bulan: str, kategori: str, wanted: dict[str, list[str]]) -> tuple[dict[str, str], list[str]]:
     """Cek BU (dan bulan tagihnya) ada di sumber kategori itu. Hasil: kode -> nama, dan pesan salah per BU."""
-    found, errors, names = rencana.source_names(conn, tahun, kategori, list(wanted)), [], {}
+    found, errors, names = rencana.source_names(conn, tahun, bulan, kategori, list(wanted)), [], {}
     label = rencana.LABEL[kategori]
     for kode, months in wanted.items():
         missing = [m for m in months if kategori != "l3" and kode in found and m not in found[kode][1]]
@@ -139,7 +139,7 @@ def create(body: TambahBody, user: dict = Depends(allow("aktivitas", "tambah")))
         kode = normalize_kode(item.kode_bu)
         wanted[kode] = months_of(wanted.get(kode, []) + item.bulan_tagih)
     with connect() as conn:
-        names, errors = in_source(conn, body.tahun, body.kategori, wanted)
+        names, errors = in_source(conn, body.tahun, body.bulan, body.kategori, wanted)
         if errors:
             raise HTTPException(status_code=422, detail=errors)
         added = rencana.add(conn, user, body.tahun, body.bulan, body.kategori,
@@ -188,7 +188,7 @@ def update(row_id: int, body: UbahBody, user: dict = Depends(allow("aktivitas", 
         if (kode, body.kategori, months) == (current["kode_bu"], current["kategori"], current["bulan_tagih"]):
             names = {kode: current["nama_bu"]}   # BU tidak diganti: tetap bisa diubah walau datanya sudah tidak ada di daftar
         else:
-            names, bad = in_source(conn, current["tahun"], body.kategori, {kode: months})
+            names, bad = in_source(conn, current["tahun"], body.bulan, body.kategori, {kode: months})
             errors += bad
         if conn.execute("SELECT 1 FROM rencana WHERE tahun = %s AND bulan = %s AND kode_bu = %s AND id <> %s", (current["tahun"], body.bulan, kode, row_id)).fetchone():
             errors.append(f"BU {kode[:20]} sudah ada di rencana bulan {body.bulan}.")

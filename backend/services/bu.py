@@ -286,6 +286,26 @@ def kategori_sql(column: str) -> str:
     )
 
 
+# BU yang sudah di-Lapse tidak tampil di daftar/monitoring/pilihan BU L2 dan L3 mulai bulan Lapse (riwayat sebelumnya tetap). Dihitung dari aktivitas
+# jenis lapse (tanpa flag di bu_l2/bu_l3): Lapse dihapus = BU tampil lagi. L2 per baris: bulan baris >= bulan Lapse paling awal.
+_MONTHS_ARRAY = "ARRAY[" + ", ".join(f"'{m}'" for m in MONTHS) + "]::text[]"
+
+
+def l2_visible(alias: str) -> str:
+    return (f"NOT EXISTS (SELECT 1 FROM aktivitas lz WHERE lz.jenis = 'lapse' AND lz.kode_bu = {alias}.kode_bu "
+            f"AND lz.tanggal < (make_date({alias}.tahun, array_position({_MONTHS_ARRAY}, {alias}.bulan), 1) + INTERVAL '1 month')::date)")
+
+
+def l3_visible(alias: str, akhir: str) -> str:
+    """L3 satu daftar per tahun (tanpa bulan): tersembunyi bila ada Lapse sebelum tanggal `akhir` (ekspresi SQL, awal bulan sesudah akhir rentang)."""
+    return f"NOT EXISTS (SELECT 1 FROM aktivitas lz WHERE lz.jenis = 'lapse' AND lz.kode_bu = {alias}.kode_bu AND lz.tanggal < {akhir})"
+
+
+def l3_end(tahun: int, today: date) -> date:
+    """Akhir untuk daftar L3 tanpa rentang bulan: Lapse sampai bulan berjalan, paling jauh akhir tahun itu."""
+    return min(date(tahun + 1, 1, 1), date(today.year + (today.month == 12), today.month % 12 + 1, 1))
+
+
 # Jumlah aktivitas BU itu di periode (dan jenis, bila diisi). Butuh parameter mulai, akhir, jenis.
 def aktivitas_sql(column: str) -> str:
     return (
@@ -313,7 +333,7 @@ def l2_rows(conn: Any, params: dict[str, Any], q: str, jenis: str, status: str) 
     return conn.execute(
         f"SELECT * FROM (SELECT x.*, {kategori_sql('x.kode_bu')}, {aktivitas_sql('x.kode_bu')} FROM bu_l2 x "
         "WHERE x.tahun = %(tahun)s AND array_position(%(months)s::text[], x.bulan) BETWEEN %(dari_i)s AND %(sampai_i)s "
-        f"AND {SEARCH_SQL} AND (%(status)s = '' OR x.status = %(status)s)) r "
+        f"AND {l2_visible('x')} AND {SEARCH_SQL} AND (%(status)s = '' OR x.status = %(status)s)) r "
         "WHERE (%(jenis)s = '' OR r.aktivitas > 0) ORDER BY r.sisa_piutang DESC, r.kode_bu, array_position(%(months)s::text[], r.bulan)",
         {**params, "q": q, "like": like_pattern(q), "jenis": jenis, "status": status},
     ).fetchall()
@@ -322,7 +342,7 @@ def l2_rows(conn: Any, params: dict[str, Any], q: str, jenis: str, status: str) 
 def l3_rows(conn: Any, params: dict[str, Any], q: str, jenis: str) -> list[dict[str, Any]]:
     return conn.execute(
         f"SELECT * FROM (SELECT x.*, {kategori_sql('x.kode_bu')}, {aktivitas_sql('x.kode_bu')} FROM bu_l3 x "
-        f"WHERE x.tahun = %(tahun)s AND {SEARCH_SQL}) r "
+        f"WHERE x.tahun = %(tahun)s AND {l3_visible('x', '%(akhir)s')} AND {SEARCH_SQL}) r "
         "WHERE (%(jenis)s = '' OR r.aktivitas > 0) ORDER BY r.sisa_piutang DESC, r.kode_bu",
         {**params, "q": q, "like": like_pattern(q), "jenis": jenis},
     ).fetchall()
@@ -389,6 +409,7 @@ def monitoring(conn: Any, params: dict[str, Any], show_l2: bool, show_l3: bool) 
     """Kartu, tren (L2), dan 10 BU tunggakan tertinggi per tab Monitoring Badan Usaha."""
     p = {**params, "jenis": ""}
     in_period = "x.tahun = %(tahun)s AND array_position(%(months)s::text[], x.bulan) BETWEEN %(dari_i)s AND %(sampai_i)s"
+    l2_period = f"{in_period} AND {l2_visible('x')}"   # Tab L2/L3 menyembunyikan BU ber-Lapse; tab SKK dan Lapse tidak
     count_in_period = "SELECT COUNT(*) AS n FROM aktivitas a WHERE a.tanggal >= %(mulai)s AND a.tanggal < %(akhir)s AND a.kode_bu IN "
     top_sql = lambda source: conn.execute(
         f"SELECT t.kode_bu, t.nama_bu, t.tunggakan, {kategori_sql('t.kode_bu')}, {aktivitas_sql('t.kode_bu')}, "
@@ -398,22 +419,23 @@ def monitoring(conn: Any, params: dict[str, Any], show_l2: bool, show_l3: bool) 
         "ORDER BY t.tunggakan DESC, t.kode_bu LIMIT 10", p).fetchall()
     result: dict[str, Any] = {"l2": None, "l3": None}
     if show_l2:
-        cards = conn.execute(f"SELECT COUNT(DISTINCT x.kode_bu) AS jumlah_bu, COALESCE(SUM(x.sisa_piutang), 0)::bigint AS total_tunggakan FROM bu_l2 x WHERE {in_period}", p).fetchone()
+        cards = conn.execute(f"SELECT COUNT(DISTINCT x.kode_bu) AS jumlah_bu, COALESCE(SUM(x.sisa_piutang), 0)::bigint AS total_tunggakan FROM bu_l2 x WHERE {l2_period}", p).fetchone()
         result["l2"] = {
             **cards,
-            "total_aktivitas": conn.execute(count_in_period + f"(SELECT x.kode_bu FROM bu_l2 x WHERE {in_period})", p).fetchone()["n"],
+            "total_aktivitas": conn.execute(count_in_period + f"(SELECT x.kode_bu FROM bu_l2 x WHERE {l2_period})", p).fetchone()["n"],
             "trend": conn.execute(
                 f"SELECT x.bulan, COUNT(DISTINCT x.kode_bu) AS jumlah_bu, SUM(x.sisa_piutang)::bigint AS tunggakan, "
-                f"SUM(x.jumlah_bayar)::bigint AS pembayaran FROM bu_l2 x WHERE {in_period} "
+                f"SUM(x.jumlah_bayar)::bigint AS pembayaran FROM bu_l2 x WHERE {l2_period} "
                 "GROUP BY x.bulan ORDER BY array_position(%(months)s::text[], x.bulan)", p).fetchall(),
-            "top": top_sql(f"SELECT x.kode_bu, MIN(x.nama_bu) AS nama_bu, SUM(x.sisa_piutang)::bigint AS tunggakan FROM bu_l2 x WHERE {in_period} GROUP BY x.kode_bu"),
+            "top": top_sql(f"SELECT x.kode_bu, MIN(x.nama_bu) AS nama_bu, SUM(x.sisa_piutang)::bigint AS tunggakan FROM bu_l2 x WHERE {l2_period} GROUP BY x.kode_bu"),
         }
     if show_l3:
-        cards = conn.execute("SELECT COUNT(*) AS jumlah_bu, COALESCE(SUM(sisa_piutang), 0)::bigint AS total_tunggakan FROM bu_l3 WHERE tahun = %(tahun)s", p).fetchone()
+        l3_year = f"x.tahun = %(tahun)s AND {l3_visible('x', '%(akhir)s')}"
+        cards = conn.execute(f"SELECT COUNT(*) AS jumlah_bu, COALESCE(SUM(x.sisa_piutang), 0)::bigint AS total_tunggakan FROM bu_l3 x WHERE {l3_year}", p).fetchone()
         result["l3"] = {
             **cards,
-            "total_aktivitas": conn.execute(count_in_period + "(SELECT kode_bu FROM bu_l3 WHERE tahun = %(tahun)s)", p).fetchone()["n"],
-            "top": top_sql("SELECT kode_bu, nama_bu, sisa_piutang AS tunggakan FROM bu_l3 WHERE tahun = %(tahun)s"),
+            "total_aktivitas": conn.execute(count_in_period + f"(SELECT x.kode_bu FROM bu_l3 x WHERE {l3_year})", p).fetchone()["n"],
+            "top": top_sql(f"SELECT x.kode_bu, x.nama_bu, x.sisa_piutang AS tunggakan FROM bu_l3 x WHERE {l3_year}"),
         }
     for jenis in ("skk", "lapse"):
         # BU yang punya aktivitas jenis itu di periode; tunggakan = Sisa Piutang di L2 (periode) + L3 tahun itu.
