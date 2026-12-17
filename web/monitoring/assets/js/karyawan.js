@@ -69,9 +69,9 @@ function karyawanBuDetail(r, bulan) {
     const t = dataTable({pagination: false, rowNo: true, pageSize: 12, sizes: [12], columns: [
         {key: "bulan", label: "Bulan", sortable: false, min: 100},
         {key: "bulan_menunggak", label: "Bulan Menunggak", num: true, width: 172, sortable: false, render: h => formatNumber(h.bulan_menunggak)},
-        {key: "nominal_tagihan", label: "Tagihan", num: true, width: 130, sortable: false, render: h => formatRupiah(h.nominal_tagihan)},
+        {key: "nominal_tagihan", label: "Tagihan", num: true, width: 166, sortable: false, render: h => formatRupiah(h.nominal_tagihan)},
         {key: "tanggal_bayar", label: "Tanggal Bayar", width: 150, sortable: false, render: h => formatDateShort(h.tanggal_bayar)},
-        {key: "jumlah_bayar", label: "Nominal Bayar", num: true, width: 150, sortable: false, render: h => h.jumlah_bayar == null ? "-" : formatRupiah(h.jumlah_bayar)},
+        {key: "jumlah_bayar", label: "Nominal Bayar", num: true, width: 166, sortable: false, render: h => h.jumlah_bayar == null ? "-" : formatRupiah(h.jumlah_bayar)},
     ], emptyTitle: "Belum ada riwayat"});
     t.setLoading();
     body.append(card({body: t}));
