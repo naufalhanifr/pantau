@@ -60,7 +60,7 @@ function renderRencana(content, params) {
         {key: "kode_bu", label: "Kode BU", width: 104},
         {key: "nama_bu", label: "Nama BU", min: 100, render: r => html`<span class="p-truncate" title="${r.nama_bu}">${r.nama_bu}</span>`},
         {key: "kategori", label: "Kategori", width: 104, render: r => html`<span class="p-badge">${RENCANA_KAT[r.kategori]}</span>`},
-        {key: "sisa_piutang", label: "Sisa Piutang", num: true, width: 152, render: r => rupiahOrDash(r.sisa_piutang)},
+        {key: "sisa_piutang", label: "Sisa Piutang", num: true, width: 158, render: r => rupiahOrDash(r.sisa_piutang)},
         {key: "tanggal", label: "Tgl Pemeriksaan", width: 148, sortable: false, render: rencanaTanggalCell},
         {key: "status", label: "Pemeriksaan", width: 157, sortable: false, render: rencanaStatus},
         {key: "_aksi", label: "Aksi", center: true, width: 56, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))},

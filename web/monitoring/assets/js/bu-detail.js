@@ -2,23 +2,23 @@
 // Dipakai Rencana, BU L2/L3 (Lihat), dan tabel 10 teratas Monitoring BU. onChange dipanggil setelah Ubah/Hapus aktivitas dari Riwayat.
 const rupiahOrDash = v => v == null ? "-" : formatRupiah(v);
 const bulanTagihShort = list => list?.length ? list.map(b => MONTHS_SHORT[MONTHS.indexOf(b)] || b).join(", ") : "-";
-const rpCol = (key, label, width = 152) => ({key, label, num: true, width, sortable: false, render: r => rupiahOrDash(r[key])});
+const rpCol = (key, label, width = 157) => ({key, label, num: true, width, sortable: false, render: r => rupiahOrDash(r[key])});
 
 // Kolom Rincian Tunggakan per kategori.
 const TUNGGAKAN_COLUMNS = {
     l2: [
-        {key: "bulan", label: "Bulan", width: 110, sortable: false},
+        {key: "bulan", label: "Bulan", width: 104, sortable: false},
         {key: "jml_bulan_menunggak", label: "Jml Bulan Menunggak", num: true, width: 176, sortable: false, render: r => r.jml_bulan_menunggak == null ? "-" : formatNumber(r.jml_bulan_menunggak)},
         rpCol("total_piutang", "Total Piutang"), rpCol("jumlah_bayar", "Jumlah Bayar"), rpCol("sisa_piutang", "Sisa Piutang"),
-        {key: "tanggal_bayar", label: "Tanggal Bayar", width: 130, sortable: false, render: r => formatDateShort(r.tanggal_bayar)},
+        {key: "tanggal_bayar", label: "Tanggal Bayar", width: 122, sortable: false, render: r => formatDateShort(r.tanggal_bayar)},
         {key: "status", label: "Status", width: 128, sortable: false, render: r => r.status ? statusBadge(r.status, r.status === "Lunas" ? "success" : "warning") : "-"},
     ],
     l3: [
-        {key: "jml_bulan_menunggak", label: "Bln Tunggak", num: true, width: 114, sortable: false, render: r => r.jml_bulan_menunggak == null ? "-" : formatNumber(r.jml_bulan_menunggak)},
+        {key: "jml_bulan_menunggak", label: "Bln Tunggak", num: true, width: 106, sortable: false, render: r => r.jml_bulan_menunggak == null ? "-" : formatNumber(r.jml_bulan_menunggak)},
         rpCol("nilai_piutang", "Nilai Piutang"), rpCol("piutang_terbayar", "Piutang Terbayar"), rpCol("sisa_piutang", "Sisa Piutang"),
-        {key: "tanggal_terakhir_bayar", label: "Tgl Terakhir Bayar", width: 146, sortable: false, render: r => formatDateShort(r.tanggal_terakhir_bayar)},
-        {key: "status_kepatuhan", label: "Status Kepatuhan", width: 151, sortable: false, render: r => r.status_kepatuhan ? statusBadge(r.status_kepatuhan, r.status_kepatuhan === "Lunas" ? "success" : "brand") : "-"},
-        {key: "kondisi_bu", label: "Kondisi BU", width: 137, sortable: false, render: kondisiBadge},
+        {key: "tanggal_terakhir_bayar", label: raw('<span title="Tgl Terakhir Bayar">Tgl Bayar</span>'), width: 109, sortable: false, render: r => formatDateShort(r.tanggal_terakhir_bayar)},
+        {key: "status_kepatuhan", label: "Status Kepatuhan", width: 166, sortable: false, render: r => r.status_kepatuhan ? statusBadge(r.status_kepatuhan, r.status_kepatuhan === "Lunas" ? "success" : "brand") : "-"},
+        {key: "kondisi_bu", label: "Kondisi BU", width: 151, sortable: false, render: kondisiBadge},
     ],
     ppu_bu: [
         {key: "bulan", label: "Periode", width: 110, sortable: false},

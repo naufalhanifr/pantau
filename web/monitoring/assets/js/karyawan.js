@@ -21,8 +21,8 @@ async function renderKaryawanBu(content, params) {
             !isBu && {key: "nama_bu", label: "Badan Usaha", min: 120},
             {key: "nama_keluarga", label: "Peserta", min: 120},
             {key: "status", label: "Status Peserta", width: 154},
-            {key: "nominal_tagihan", label: "Tagihan", num: true, width: 160, render: r => formatRupiah(r.nominal_tagihan)},
-            {key: "jumlah_bayar", label: "Dibayar", num: true, width: 160, render: r => r.tanggal_bayar || r.jumlah_bayar ? formatRupiah(r.jumlah_bayar) : "-"},
+            {key: "nominal_tagihan", label: "Tagihan", num: true, width: 166, render: r => formatRupiah(r.nominal_tagihan)},
+            {key: "jumlah_bayar", label: "Dibayar", num: true, width: 166, render: r => r.tanggal_bayar || r.jumlah_bayar ? formatRupiah(r.jumlah_bayar) : "-"},
             {key: "status_bayar", label: "Status Bayar", width: 140, render: r => statusBadge(...(BAYAR[r.status_bayar] || [r.status_bayar, "brand"]))},
             {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false, render: () => rowActions([{label: "Lihat detail", icon: "eye"}]), mount: (td, r) => bindRowActions(td, [{label: "Lihat detail", onClick: () => karyawanBuDetail(r, f.bulan)}])},
         ].filter(Boolean)});
