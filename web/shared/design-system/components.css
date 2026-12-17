@@ -164,8 +164,6 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .p-table td { height: 52px; padding: 0 16px; border-bottom: 1px solid var(--pantau-border-default); color: var(--pantau-text-primary); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .p-table tbody tr:last-child td { border-bottom: 0; }
 .p-table-tight th, .p-table-tight td { padding-inline: 12px; }
-.p-table-headwrap th { white-space: normal; line-height: 1.2; }
-.p-table-headwrap .p-sort { white-space: normal; text-align: left; }
 .p-table tbody tr:hover td { background: var(--pantau-bg-hover); }
 .p-table .is-num { text-align: right; font-variant-numeric: tabular-nums; }
 .p-table .is-center { text-align: center; }
@@ -271,9 +269,6 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .p-radio-group { margin: 0; padding: 0; border: 0; min-width: 0; }
 .p-radio-row { display: flex; flex-wrap: wrap; gap: 8px 24px; min-height: 24px; align-items: center; }
 .p-badges { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-/* Satu per baris; .p-stack-line setinggi lencana supaya teks di kolom lain sejajar dengan lencananya. */
-.p-badges-stack { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; }
-.p-stack-line { display: flex; align-items: center; height: 22px; }
 .p-inline-form { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; }
 .p-inline-form > .p-field { width: 200px; }
 .p-inline-form > .p-btn { margin-top: 26px; }

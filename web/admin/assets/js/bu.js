@@ -156,15 +156,16 @@ function renderBuRiwayat(content, jenis) {
     const B = BU_ADMIN[jenis];
     content.append(pageHead(`Riwayat Perubahan — ${B.label}`, `Log tiap upload dan simpan workspace ${B.label} ${App.year}, dengan BU yang masuk, keluar, atau diperbarui dibanding data sebelumnya.`));
     const acts = r => [{label: "Lihat detail", icon: "eye", onClick: () => buRiwayatDetail(B, r)}];
-    const table = dataTable({sort: "created_at", dir: "desc", emptyTitle: "Belum ada perubahan data", emptyDesc: `Upload ${B.label} ${App.year} akan tercatat di sini.`, columns: [
-        {key: "created_at", label: "Waktu (WIB)", width: 168, render: r => formatDateTime(r.created_at)},
+    const table = dataTable({sort: "created_at", dir: "desc", noWidth: 52, emptyTitle: "Belum ada perubahan data", emptyDesc: `Upload ${B.label} ${App.year} akan tercatat di sini.`, columns: [
+        {key: "created_at", label: "Waktu (WIB)", width: 188, render: r => formatDateTime(r.created_at)},
         {key: "action", label: "Jenis", width: 100, render: r => BU_AKSI[r.action] || "Upload"},
         {key: "bulan", label: "Bulan", width: 132, render: r => html`<span class="p-truncate" title="${r.bulan || ""}">${r.bulan || "-"}</span>`},
-        {key: "source", label: "Nama File", render: r => html`<span class="p-truncate" title="${r.source || ""}">${r.source || "-"}</span>`},
+        {key: "source", label: "Nama File", min: 120, render: r => html`<span class="p-truncate" title="${r.source || ""}">${r.source || "-"}</span>`},
         {key: "rows_written", label: "Baris Disimpan", num: true, width: 152, render: r => formatNumber(r.rows_written)},
         {key: "rows_deleted", label: "Baris Dihapus", num: true, width: 144, render: r => formatNumber(r.rows_deleted)},
         {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))},
     ]});
+    $(".p-table", table).classList.add("p-table-tight");
     content.append(card({title: "Log Perubahan", body: table}));
     const load = () => api("/api/admin/history", {query: {jenis, tahun: App.year}}).then(r => table.setRows(r.rows), e => table.setError(e, load));
     load();

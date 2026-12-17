@@ -96,7 +96,7 @@ function renderBuMonitoring(content, params) {
             chart("Tunggakan dan Pembayaran per Bulan", [{label: "Total Tunggakan", key: "tunggakan", color: "--pantau-chart-sisa"}, {label: "Pembayaran", key: "pembayaran", color: "--pantau-chart-pembayaran"}], true);
         }
         const top = dataTable({pageSize: 5, sizes: [5], sort: "tunggakan", columns: [
-            {key: "kode_bu", label: "Kode BU", width: 108},
+            {key: "kode_bu", label: "Kode BU", width: 112},
             {key: "nama_bu", label: "Nama Badan Usaha"},
             {key: "kategori", label: "Kategori", width: 130, sortable: false, render: r => kategoriBadges(r.kategori)},
             {key: "tunggakan", label: "Total Tunggakan", num: true, width: 170, render: r => formatRupiah(r.tunggakan)},

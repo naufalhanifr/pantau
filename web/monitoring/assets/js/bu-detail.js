@@ -14,11 +14,11 @@ const TUNGGAKAN_COLUMNS = {
         {key: "status", label: "Status", width: 120, sortable: false, render: r => r.status ? statusBadge(r.status, r.status === "Lunas" ? "success" : "warning") : "-"},
     ],
     l3: [
-        {key: "jml_bulan_menunggak", label: "Jml Bulan Menunggak", num: true, width: 110, sortable: false, render: r => r.jml_bulan_menunggak == null ? "-" : formatNumber(r.jml_bulan_menunggak)},
+        {key: "jml_bulan_menunggak", label: "Bln Menunggak", num: true, width: 124, sortable: false, render: r => r.jml_bulan_menunggak == null ? "-" : formatNumber(r.jml_bulan_menunggak)},
         rpCol("nilai_piutang", "Nilai Piutang", 148), rpCol("piutang_terbayar", "Piutang Terbayar", 148), rpCol("sisa_piutang", "Sisa Piutang", 148),
-        {key: "tanggal_terakhir_bayar", label: "Tgl Terakhir Bayar", width: 110, sortable: false, render: r => formatDateShort(r.tanggal_terakhir_bayar)},
-        {key: "status_kepatuhan", label: "Status Kepatuhan", width: 164, sortable: false, render: r => r.status_kepatuhan ? statusBadge(r.status_kepatuhan, r.status_kepatuhan === "Lunas" ? "success" : "brand") : "-"},
-        {key: "kondisi_bu", label: "Kondisi BU", width: 150, sortable: false, render: kondisiBadge},
+        {key: "tanggal_terakhir_bayar", label: "Tgl Terakhir Bayar", width: 148, sortable: false, render: r => formatDateShort(r.tanggal_terakhir_bayar)},
+        {key: "status_kepatuhan", label: "Status Kepatuhan", width: 148, sortable: false, render: r => r.status_kepatuhan ? statusBadge(r.status_kepatuhan, r.status_kepatuhan === "Lunas" ? "success" : "brand") : "-"},
+        {key: "kondisi_bu", label: "Kondisi BU", width: 136, sortable: false, render: kondisiBadge},
     ],
     ppu_bu: [
         {key: "bulan", label: "Periode", width: 110, sortable: false},
@@ -49,7 +49,6 @@ function buDetailModal({kode_bu, kategori, tahun = App.year, bulan_tagih, dari, 
         (canL || canU || canH) && {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false, render: x => rowActions(acts(x)), mount: (td, x) => bindRowActions(td, acts(x))},
     ].filter(Boolean), emptyTitle: "Belum ada aktivitas untuk BU ini"});
     [tunggakan, riwayat].forEach(t => $(".p-table", t).classList.add("p-table-tight"));
-    $(".p-table", tunggakan).classList.add("p-table-headwrap"); // judul kolom tunggakan panjang: boleh dua baris agar L3 (tujuh kolom) muat tanpa gulir
     const body = document.createElement("div");
     body.className = "p-form";
     // Rincian BU tanpa kotak: grid langsung di bawah judul; hanya tabel yang berbingkai.

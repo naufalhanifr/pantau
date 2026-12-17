@@ -23,17 +23,17 @@ function errBox() {
     return el;
 }
 
-// Kolom Pemeriksaan: jenis tanpa tanggal (tanggal ada di Detail Rencana); satu lencana per aktivitas.
+// Aktivitas terbaru (tanggal terbesar) saja: satu tanggal dan satu lencana per baris; riwayat lengkap ada di Detail BU.
+const rencanaTerbaru = r => r.status === "dijadwalkan" && r.aktivitas?.length ? r.aktivitas.reduce((m, a) => a.tanggal >= m.tanggal ? a : m) : null;
+// Kolom Pemeriksaan: jenis aktivitas terbaru; draft memakai jenis draft.
 function rencanaStatus(r) {
-    if (r.status === "dijadwalkan") return html`<span class="p-badges p-badges-stack">${r.aktivitas.map(a => statusBadge(jenisPendek(a.jenis), "success"))}</span>`;
+    const a = rencanaTerbaru(r);
+    if (a) return statusBadge(jenisPendek(a.jenis), "success");
     if (r.status === "draft") return statusBadge(`Draft · ${jenisPendek(r.jenis)}`, "warning");
     return html`<span class="p-badge">Belum direncanakan</span>`;
 }
-// Kolom Tanggal Pemeriksaan: tanggal tiap aktivitas (format ringkas dengan hari, tabel ini sempit) satu per baris sejajar lencananya di kolom Pemeriksaan; draft memakai tanggal draft; "-" bila tidak ada.
-const rencanaTanggalCell = r => {
-    const list = (r.status === "dijadwalkan" ? r.aktivitas.map(a => a.tanggal) : r.tanggal ? [r.tanggal] : []).map(formatDateDay);
-    return list.length < 2 ? list[0] || "-" : html`<span class="p-badges p-badges-stack">${list.map(t => html`<span class="p-stack-line">${t}</span>`)}</span>`;
-};
+// Kolom Tgl Pemeriksaan: tanggal aktivitas terbaru (format ringkas dengan hari); draft memakai tanggal draft; "-" bila tidak ada.
+const rencanaTanggalCell = r => formatDateDay(rencanaTerbaru(r)?.tanggal || r.tanggal);
 
 function renderRencana(content, params) {
     const canT = Session.can("aktivitas", "tambah"), canU = Session.can("aktivitas", "ubah"), canH = Session.can("aktivitas", "hapus");
@@ -57,15 +57,15 @@ function renderRencana(content, params) {
     const check = r => html`<input type="checkbox" class="p-check-input" data-id="${r.id}" aria-label="Pilih ${r.nama_bu}"${sel.has(r) ? raw(" checked") : ""}>`;
     const table = dataTable({pageSize: 20, sizes: [20, 50, 100], sort: "nama_bu", dir: "asc", noWidth: 52, columns: [
         (canT || canU) && {key: "_pick", label: raw('<input type="checkbox" class="p-check-input" data-all aria-label="Pilih semua rencana">'), width: 40, sortable: false, render: check},
-        {key: "kode_bu", label: "Kode BU", width: 96},
+        {key: "kode_bu", label: "Kode BU", width: 104},
         {key: "nama_bu", label: "Nama BU", min: 100, render: r => html`<span class="p-truncate" title="${r.nama_bu}">${r.nama_bu}</span>`},
-        {key: "kategori", label: "Kategori", width: 84, render: r => html`<span class="p-badge">${RENCANA_KAT[r.kategori]}</span>`},
-        {key: "sisa_piutang", label: "Sisa Piutang", num: true, width: 148, render: r => rupiahOrDash(r.sisa_piutang)},
-        {key: "tanggal", label: "Tanggal Pemeriksaan", width: 144, sortable: false, render: rencanaTanggalCell},
-        {key: "status", label: "Pemeriksaan", width: 170, sortable: false, render: rencanaStatus},
+        {key: "kategori", label: "Kategori", width: 102, render: r => html`<span class="p-badge">${RENCANA_KAT[r.kategori]}</span>`},
+        {key: "sisa_piutang", label: "Sisa Piutang", num: true, width: 154, render: r => rupiahOrDash(r.sisa_piutang)},
+        {key: "tanggal", label: "Tgl Pemeriksaan", width: 146, sortable: false, render: rencanaTanggalCell},
+        {key: "status", label: "Pemeriksaan", width: 158, sortable: false, render: rencanaStatus},
         {key: "_aksi", label: "Aksi", center: true, width: 56, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))},
     ].filter(Boolean), emptyTitle: () => q || kategori || status ? "Tidak ada data yang cocok" : "Belum ada rencana di bulan ini", emptyDesc: () => q || kategori || status ? "Ubah kata cari, Kategori, atau Status." : "Pilih bulan lain atau tambah BU ke rencana."});
-    $(".p-table", table).classList.add("p-table-tight", "p-table-headwrap"); // 12px sisi sel: tujuh kolom + tanggal panjang harus muat di 1280 tanpa gulir
+    $(".p-table", table).classList.add("p-table-tight"); // 12px sisi sel: tujuh kolom harus muat di 1280 tanpa gulir
     const sel = rowSelection({root: table, rows: () => rows, keyOf: r => r.id, onChange: s => {
         periksaBtn.disabled = !s.size;
         $("span", periksaBtn).textContent = s.size ? `Periksa terpilih (${s.size})` : "Periksa terpilih";
@@ -132,7 +132,7 @@ function rencanaTambah(bulan, done) {
         const shown = list.slice(0, RENCANA_TAMPIL);
         const wrap = document.createElement("div");
         wrap.className = "p-pick-scroll";
-        wrap.innerHTML = html`<table class="p-table p-pick-table"><colgroup><col style="width:48px"><col style="width:120px"><col><col style="width:170px"><col style="width:170px"></colgroup><thead><tr><th></th><th>Kode BU</th><th>Nama BU</th><th>Bulan Tagih</th><th>Keterangan</th></tr></thead><tbody>${shown.map(r => html`<tr><td class="is-center"><input type="checkbox" class="p-check-input" data-k="${r.kode_bu}" aria-label="Pilih ${r.nama_bu}"${r.sudah || picked.has(r.kode_bu) ? raw(" checked") : ""}${r.sudah ? raw(" disabled") : ""}></td><td>${r.kode_bu}</td><td title="${r.nama_bu}">${r.nama_bu}</td><td>${bulanTagihText({...r, kategori: kat})}</td><td>${r.sudah ? html`<span class="p-badge">Sudah di rencana</span>` : ""}</td></tr>`)}</tbody></table>`;
+        wrap.innerHTML = html`<table class="p-table p-pick-table"><colgroup><col style="width:48px"><col style="width:120px"><col><col style="width:170px"><col style="width:170px"></colgroup><thead><tr><th></th><th>Kode BU</th><th>Nama BU</th><th>Bulan Tagih</th><th>Keterangan</th></tr></thead><tbody>${shown.map(r => html`<tr><td class="is-center"><input type="checkbox" class="p-check-input" data-k="${r.kode_bu}" aria-label="Pilih ${r.nama_bu}"${r.sudah || picked.has(r.kode_bu) ? raw(" checked") : ""}${r.sudah ? raw(" disabled") : ""}></td><td>${r.kode_bu}</td><td title="${r.nama_bu}">${r.nama_bu}</td><td title="${bulanTagihText({...r, kategori: kat})}">${bulanTagihText({...r, kategori: kat})}</td><td>${r.sudah ? html`<span class="p-badge">Sudah di rencana</span>` : ""}</td></tr>`)}</tbody></table>`;
         area.replaceChildren(wrap);
         if (list.length > shown.length) area.append(Object.assign(document.createElement("p"), {className: "p-hint", textContent: `Menampilkan ${shown.length} dari ${formatNumber(list.length)} BU. Ketik untuk mencari BU lain.`}));
     }

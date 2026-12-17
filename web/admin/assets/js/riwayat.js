@@ -5,15 +5,16 @@ const JENIS_LOG = {tagihan: "Tagihan", pembayaran: "Pembayaran", karyawan: "Kary
 function renderRiwayat(content, jenis) {
     const j = JENIS[jenis];
     content.append(pageHead(`Riwayat Perubahan — ${j.label}`, `Log tiap upload${j.workspace ? " dan simpan workspace" : ""} untuk data ${j.label.toLowerCase()} ${App.year}.`));
-    const table = dataTable({sort: "id", dir: "desc", emptyTitle: "Belum ada perubahan data", emptyDesc: `Upload ${j.label} ${App.year} akan tercatat di sini.`, columns: [
-        {key: "created_at", label: "Waktu (WIB)", width: 160, render: r => formatDateTime(r.created_at)},
-        {key: "action", label: "Sumber", width: 108, render: r => html`<span title="${r.source || ""}">${SUMBER[r.action] || r.action || "-"}</span>`},
-        {key: "source", label: "Nama File", min: 120, render: r => r.action === "upload" ? r.source || "-" : "-"},
-        {key: "jenis", label: "Jenis", width: 112, render: r => JENIS_LOG[r.jenis] || r.jenis || "-"},
-        {key: "bulan", label: "Bulan", width: 128, render: r => r.bulan ? `${r.bulan} ${r.tahun || App.year}` : "-"},
-        {key: "rows_written", label: "Baris Disimpan", num: true, width: 152, render: r => formatNumber(r.rows_written)},
-        {key: "rows_deleted", label: "Baris Dihapus", num: true, width: 144, render: r => formatNumber(r.rows_deleted)},
+    const table = dataTable({sort: "id", dir: "desc", noWidth: 52, emptyTitle: "Belum ada perubahan data", emptyDesc: `Upload ${j.label} ${App.year} akan tercatat di sini.`, columns: [
+        {key: "created_at", label: "Waktu (WIB)", width: 188, render: r => formatDateTime(r.created_at)},
+        {key: "action", label: "Sumber", width: 100, render: r => html`<span title="${r.source || ""}">${SUMBER[r.action] || r.action || "-"}</span>`},
+        {key: "source", label: "Nama File", min: 100, render: r => html`<span class="p-truncate" title="${r.action === "upload" ? r.source || "" : ""}">${r.action === "upload" ? r.source || "-" : "-"}</span>`},
+        {key: "jenis", label: "Jenis", width: 100, render: r => JENIS_LOG[r.jenis] || r.jenis || "-"},
+        {key: "bulan", label: "Bulan", width: 136, render: r => r.bulan ? `${r.bulan} ${r.tahun || App.year}` : "-"},
+        {key: "rows_written", label: "Baris Disimpan", num: true, width: 144, render: r => formatNumber(r.rows_written)},
+        {key: "rows_deleted", label: "Baris Dihapus", num: true, width: 136, render: r => formatNumber(r.rows_deleted)},
     ]});
+    $(".p-table", table).classList.add("p-table-tight");
     content.append(card({title: "Log Perubahan", body: table}));
     const load = () => api("/api/admin/history", {query: {jenis, tahun: App.year}}).then(r => table.setRows(r.rows), e => table.setError(e, load));
     load();
