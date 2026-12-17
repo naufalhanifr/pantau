@@ -28,7 +28,7 @@ with connect() as conn:
     conn.execute("INSERT INTO tagihan (tahun, kode_bu, bulan, periode, peserta, nominal) VALUES (2026, '00000012', 'Maret', 'Maret', 1, 3000), (2026, '00000012', 'Mei', 'Mei', 1, 4000)")
     conn.execute("INSERT INTO pembayaran (tahun, kode_bu, bulan, periode, peserta, nominal) VALUES (2026, '00000012', 'Maret', 'Maret', 1, 1000), (2026, '00000012', 'Juni', 'Juni', 1, 500)")
     conn.execute("INSERT INTO rencana (tahun, bulan, kode_bu, nama_bu, kategori, bulan_tagih) VALUES (2026, 'Mei', '00000011', 'PT LAPSE', 'l2', '{Januari}')")
-    for jenis, tanggal, hasil in (("lapangan", "2026-01-10", "Ya"), ("skk", "2026-02-01", "Hadir"), ("skk", "2026-06-01", None), ("lapse", "2026-03-15", None), ("kantor", "2025-11-05", None)):
+    for jenis, tanggal, hasil in (("lapangan", "2026-01-10", "Ditemukan"), ("skk", "2026-02-01", "Hadir"), ("skk", "2026-06-01", None), ("lapse", "2026-03-15", None), ("kantor", "2025-11-05", None)):
         conn.execute("INSERT INTO aktivitas (jenis, kode_bu, nama_bu, tanggal, hasil) VALUES (%s, '00000011', 'PT LAPSE', %s, %s)", (jenis, tanggal, hasil))
     conn.execute("UPDATE aktivitas SET rencana_id = (SELECT id FROM rencana LIMIT 1) WHERE jenis = 'lapangan'")
 
@@ -58,7 +58,7 @@ with TestClient(app) as client:
     history = body("kode_bu=00000011&bulan_tagih=Januari")["aktivitas"]
     assert [(a["jenis"], a["tanggal"]) for a in history] == [("skk", "2026-06-01"), ("lapse", "2026-03-15"), ("skk", "2026-02-01"), ("lapangan", "2026-01-10"), ("kantor", "2025-11-05")]
     assert all(a["id"] for a in history) and {a["jenis"]: a["rencana_id"] is not None for a in history}["lapangan"] and history[0]["semester"] == 2 and history[2]["semester"] == 1
-    assert history[0]["perlu_diisi"] is True and history[1]["perlu_diisi"] is False and history[0]["surat"] is None and history[3]["hasil"] == "Ya"
+    assert history[0]["perlu_diisi"] is True and history[1]["perlu_diisi"] is False and history[0]["surat"] is None and history[3]["hasil"] == "Ditemukan"
     # L3: satu baris tahun itu, bulan diabaikan. PPU BU: per bulan, sisa tagihan = tagihan - pembayaran (bulan hanya bayar = negatif, sama dengan rincian Rencana).
     l3 = body("kode_bu=00000011&kategori=l3&bulan_tagih=Januari", "l3")
     assert l3["tunggakan"] == [{"jml_bulan_menunggak": 12, "nilai_piutang": 900, "piutang_terbayar": 300, "sisa_piutang": 600, "tanggal_terakhir_bayar": "2026-02-02",

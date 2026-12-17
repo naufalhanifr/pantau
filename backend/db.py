@@ -215,6 +215,8 @@ ALTER TABLE surat ALTER COLUMN batas_kirim DROP NOT NULL;
 ALTER TABLE bu_l3 ADD COLUMN IF NOT EXISTS tanggal_terakhir_bayar DATE;
 ALTER TABLE bu_l3 ADD COLUMN IF NOT EXISTS kondisi_bu TEXT;
 UPDATE bu_l3 SET status_kepatuhan = 'Lunas' WHERE status_kepatuhan = 'Selesai';
+UPDATE aktivitas SET hasil = 'Ditemukan' WHERE jenis = 'lapangan' AND hasil = 'Ya';
+UPDATE aktivitas SET hasil = 'Tidak ditemukan' WHERE jenis = 'lapangan' AND hasil = 'Tidak';
 ALTER TABLE tagihan ADD COLUMN IF NOT EXISTS tahun INT NOT NULL DEFAULT {PANTAU_YEAR};
 ALTER TABLE pembayaran ADD COLUMN IF NOT EXISTS tahun INT NOT NULL DEFAULT {PANTAU_YEAR};
 ALTER TABLE karyawan ADD COLUMN IF NOT EXISTS tahun INT NOT NULL DEFAULT {PANTAU_YEAR};

@@ -56,4 +56,17 @@ with connect() as conn:
     assert not conn.execute("SELECT 1 FROM information_schema.columns WHERE table_name = 'bu_l3' AND column_name = 'keterangan'").fetchone()
     assert conn.execute("SELECT tanggal_terakhir_bayar, kondisi_bu FROM bu_l3 LIMIT 1").fetchone() == {"tanggal_terakhir_bayar": None, "kondisi_bu": None}
     assert [r["status_kepatuhan"] for r in conn.execute("SELECT status_kepatuhan FROM bu_l3 ORDER BY kode_bu")] == ["Lunas", "Dalam Pemantauan", None]
+# Hasil Pemeriksaan Lapangan: Ya/Tidak -> Ditemukan/Tidak ditemukan; hanya jenis lapangan di tabel aktivitas, kantor/skk dan audit_log tidak berubah.
+with connect() as conn:
+    for jenis, hasil in (("lapangan", "Ya"), ("lapangan", "Tidak"), ("lapangan", None), ("kantor", "Tidak hadir"), ("kantor", "Hadir"), ("skk", "Tidak hadir"), ("kantor", "Tidak")):
+        conn.execute("INSERT INTO aktivitas (jenis, kode_bu, nama_bu, tanggal, hasil) VALUES (%s, '00000001', 'PT A', '2026-01-05', %s)", (jenis, hasil))
+    conn.execute("INSERT INTO audit_log (username, aksi, objek, data) VALUES ('u', 'ubah', 'aktivitas', '{\"hasil\": \"Ya\"}')")
+want = [("kantor", "Hadir"), ("kantor", "Tidak"), ("kantor", "Tidak hadir"), ("lapangan", "Ditemukan"), ("lapangan", "Tidak ditemukan"), ("lapangan", None), ("skk", "Tidak hadir")]
+for _ in range(2):   # dua kali start: hasil sama
+    init_db()
+    with connect() as conn:
+        got = [(r["jenis"], r["hasil"]) for r in conn.execute("SELECT jenis, hasil FROM aktivitas ORDER BY jenis, hasil NULLS LAST")]
+    with connect() as conn:
+        assert conn.execute("SELECT data FROM audit_log").fetchone()["data"] == {"hasil": "Ya"}   # riwayat audit tidak diubah
+    assert got == sorted(want, key=lambda x: (x[0], x[1] is None, x[1] or "")), got
 print("ok")

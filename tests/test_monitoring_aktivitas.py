@@ -23,8 +23,8 @@ with connect() as conn:
                                     (tahun, bulan, f"0000020{key[1]}")).fetchone()["id"]
     # (jenis, tanggal, hasil, rencana): BU yang sama boleh muncul berkali-kali, dihitung per aktivitas.
     for jenis, tanggal, hasil, rid in (
-            ("lapangan", "2026-01-10", "Ya", None), ("lapangan", "2026-01-20", "Tidak", None), ("lapangan", "2026-03-05", None, None), ("lapangan", "2026-03-06", "Ya", "r3"),
-            ("lapangan", "2025-12-31", "Ya", None), ("lapangan", "2027-01-01", "Ya", None),
+            ("lapangan", "2026-01-10", "Ditemukan", None), ("lapangan", "2026-01-20", "Tidak ditemukan", None), ("lapangan", "2026-03-05", None, None), ("lapangan", "2026-03-06", "Ditemukan", "r3"),
+            ("lapangan", "2025-12-31", "Ditemukan", None), ("lapangan", "2027-01-01", "Ditemukan", None),
             ("kantor", "2026-02-03", "Hadir", "r1"), ("kantor", "2026-03-04", "Tidak hadir", None), ("kantor", "2026-03-04", None, None),
             ("skk", "2026-03-09", "Hadir", None), ("skk", "2026-06-01", None, None),
             ("lapse", "2026-03-15", None, None), ("lapse", "2026-03-16", None, None), ("lapse", "2026-12-31", None, "r4")):
@@ -51,7 +51,7 @@ with TestClient(app) as client:
     assert month(full, "April") == month(full, "Agustus") | {"bulan": "April"} == {"bulan": "April", "lapangan": 0, "kantor": 0, "skk": 0, "lapse": 0}
     assert month(full, "Desember")["lapse"] == 1 and month(full, "Juni")["skk"] == 1
     assert {j: sum(m[j] for m in full["per_bulan"]) for j in ("lapangan", "kantor", "skk", "lapse")} == full["per_jenis"]
-    # Hasil per aktivitas: Lapangan Ya/Tidak/Belum, Kantor Hadir/Tidak hadir/Belum; belum = sisanya.
+    # Hasil per aktivitas: Lapangan Ditemukan/Tidak ditemukan/Belum (kunci ya/tidak), Kantor Hadir/Tidak hadir/Belum; belum = sisanya.
     assert full["hasil"] == {"lapangan": {"ya": 2, "tidak": 1, "belum": 1}, "kantor": {"hadir": 1, "tidak_hadir": 1, "belum": 1}}
     # Rencana vs realisasi: Bulan Rencana di rentang; sudah = punya minimal satu aktivitas. Tahun lain tidak ikut.
     assert full["rencana"] == {"total": 4, "sudah": 3, "belum": 1}

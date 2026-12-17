@@ -306,7 +306,7 @@ with TestClient(app) as client:
     later = lambda jenis, tanggal, **body: client.post("/api/aktivitas", headers=petugas, json={"jenis": jenis, "kode_bu": "00000006", "tanggal": tanggal, **body}).json()["row"]
     assert later("lapangan", past)["perlu_diisi"] and not later("lapangan", future)["perlu_diisi"]
     assert not later("lapse", past)["perlu_diisi"] and later("lapse", past)["hasil"] is None   # Lapse boleh berulang
-    assert later("lapangan", past, hasil="Ya")["perlu_diisi"] is False
+    assert later("lapangan", past, hasil="Ditemukan")["perlu_diisi"] is False
 
     # Semester N: urutan kegiatan SKK BU itu dalam tahun menurut tanggal; dihitung ulang saat tanggal diubah atau kegiatan dihapus.
     skk = lambda tanggal, **body: client.post("/api/aktivitas", headers=petugas, json={"jenis": "skk", "kode_bu": "00000001", "tanggal": tanggal, **body}).json()["row"]
@@ -405,16 +405,16 @@ with TestClient(app) as client:
 
     # hasil_terakhir (Lapangan/Kantor per BU): hasil aktivitas terbaru di bulan itu, urutan sama dengan tanggal_terakhir (tanggal lalu id); null bila hasilnya belum diisi.
     with connect() as conn:
-        for jenis, kode, tanggal, hasil in (("lapangan", "00000091", "2026-08-03", "Ya"), ("lapangan", "00000091", "2026-08-10", "Tidak"), ("lapangan", "00000091", "2026-08-10", None),
-                                            ("lapangan", "00000092", "2026-08-20", "Ya"), ("lapangan", "00000092", "2026-08-05", "Tidak"), ("lapangan", "00000093", "2026-08-01", "Tidak"),
+        for jenis, kode, tanggal, hasil in (("lapangan", "00000091", "2026-08-03", "Ditemukan"), ("lapangan", "00000091", "2026-08-10", "Tidak ditemukan"), ("lapangan", "00000091", "2026-08-10", None),
+                                            ("lapangan", "00000092", "2026-08-20", "Ditemukan"), ("lapangan", "00000092", "2026-08-05", "Tidak ditemukan"), ("lapangan", "00000093", "2026-08-01", "Tidak ditemukan"),
                                             ("kantor", "00000094", "2026-08-02", "Hadir"), ("kantor", "00000094", "2026-08-09", "Tidak hadir"), ("skk", "00000091", "2026-08-04", "Hadir")):
             conn.execute("INSERT INTO aktivitas (jenis, kode_bu, nama_bu, tanggal, hasil) VALUES (%s, %s, %s, %s, %s)", (jenis, kode, f"PT {kode}", tanggal, hasil))
     month = lambda jenis, **q: client.get(f"/api/aktivitas?jenis={jenis}&tahun=2026&bulan=Agustus&" + "&".join(f"{k}={v}" for k, v in q.items()), headers=petugas).json()["rows"]
     got = {r["kode_bu"]: (r["jumlah"], r["tanggal_terakhir"], r["hasil_terakhir"]) for r in month("lapangan")}
-    assert got == {"00000091": (3, "2026-08-10", None), "00000092": (2, "2026-08-20", "Ya"), "00000093": (1, "2026-08-01", "Tidak")}, got   # id terbesar menang di tanggal sama
+    assert got == {"00000091": (3, "2026-08-10", None), "00000092": (2, "2026-08-20", "Ditemukan"), "00000093": (1, "2026-08-01", "Tidak ditemukan")}, got   # id terbesar menang di tanggal sama
     assert {r["kode_bu"]: r["hasil_terakhir"] for r in month("kantor")} == {"00000094": "Tidak hadir"}
-    assert [r["kode_bu"] for r in month("lapangan", sort="hasil", dir="asc")] == ["00000093", "00000092", "00000091"]   # null terakhir
-    assert [r["kode_bu"] for r in month("lapangan", sort="hasil", dir="desc")] == ["00000092", "00000093", "00000091"]
+    assert [r["kode_bu"] for r in month("lapangan", sort="hasil", dir="asc")] == ["00000092", "00000093", "00000091"]   # null terakhir
+    assert [r["kode_bu"] for r in month("lapangan", sort="hasil", dir="desc")] == ["00000093", "00000092", "00000091"]
     assert [r["hasil"] for r in month("skk", sort="hasil")] == ["Hadir"] and "hasil_terakhir" not in month("skk")[0]   # SKK per kegiatan: tetap kolom hasil
 
     # Catatan siapa menambah/mengubah/menghapus: hanya superadmin.

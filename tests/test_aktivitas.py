@@ -19,9 +19,9 @@ with connect() as conn:
                      (username, jenis, hak, hash_password("sandi-uji-1")))
     conn.execute("INSERT INTO bu_l2 (tahun, bulan, kode_bu, nama_bu, status) VALUES (2026, 'Januari', '00000101', 'PT AAA', 'Belum Bayar')")
     for key, jenis, kode, tanggal, hasil, mulai, selesai in (
-            ("a1", "lapangan", "00000101", "2026-01-05", "Ya", None, None), ("a2", "lapangan", "00000101", "2026-03-10", "Tidak", None, None),
-            ("a3", "lapangan", "00000101", "2026-03-10", None, None, None), ("b1", "lapangan", "00000102", "2026-02-02", "Ya", None, None),
-            ("c1", "lapangan", "00000103", "2026-06-01", None, None, None), ("z1", "lapangan", "00000101", "2025-12-01", "Ya", None, None),
+            ("a1", "lapangan", "00000101", "2026-01-05", "Ditemukan", None, None), ("a2", "lapangan", "00000101", "2026-03-10", "Tidak ditemukan", None, None),
+            ("a3", "lapangan", "00000101", "2026-03-10", None, None, None), ("b1", "lapangan", "00000102", "2026-02-02", "Ditemukan", None, None),
+            ("c1", "lapangan", "00000103", "2026-06-01", None, None, None), ("z1", "lapangan", "00000101", "2025-12-01", "Ditemukan", None, None),
             ("d1", "kantor", "00000104", "2026-02-03", "Hadir", "09:00", "10:00"), ("d2", "kantor", "00000104", "2026-04-04", "Tidak hadir", "10:30", "11:30"),
             ("s1", "skk", "00000101", "2026-05-05", "Hadir", None, None), ("l1", "lapse", "00000105", "2026-05-06", None, None, None)):
         ids[key] = conn.execute("INSERT INTO aktivitas (jenis, kode_bu, nama_bu, tanggal, hasil, jam_mulai, jam_selesai, catatan) VALUES (%s, %s, %s, %s, %s, %s, %s, 'catatan') RETURNING id",
@@ -44,7 +44,7 @@ with TestClient(app) as client:
         assert set(everything) == {"00000101", "00000102", "00000103"}, query
     a = row("00000101")
     assert (a["jumlah"], a["tanggal_terakhir"], a["hasil_terakhir"], a["aktivitas_terakhir_id"]) == (3, "2026-03-10", None, ids["a3"]), a
-    assert (row("00000102")["hasil_terakhir"], row("00000102")["aktivitas_terakhir_id"]) == ("Ya", ids["b1"])
+    assert (row("00000102")["hasil_terakhir"], row("00000102")["aktivitas_terakhir_id"]) == ("Ditemukan", ids["b1"])
     maret = row("00000101", bulan="Maret")
     assert (maret["jumlah"], maret["aktivitas_terakhir_id"]) == (2, ids["a3"]) and set(by_bu(lst("lapangan", bulan="Februari"))) == {"00000102"}
     assert row("00000104", "kantor")["aktivitas_terakhir_id"] == ids["d2"] and lst("lapangan", bulan="Foo").status_code == 422
@@ -66,11 +66,11 @@ with TestClient(app) as client:
     # Ubah massal: hanya isian yang dikirim, satu transaksi, validasi per aktivitas seperti Ubah satu aktivitas, sejenis, hak Ubah, audit per aktivitas.
     bulk = lambda headers=root, **body: client.put("/api/aktivitas/bulk", headers=headers, json=body)
     snapshot = lambda: db("SELECT * FROM aktivitas ORDER BY id")
-    done = bulk(ids=[ids["a1"], ids["b1"], ids["a1"]], hasil="Tidak", tanggal="2026-04-01")
+    done = bulk(ids=[ids["a1"], ids["b1"], ids["a1"]], hasil="Tidak ditemukan", tanggal="2026-04-01")
     assert done.status_code == 200 and done.json() == {"diubah": 2, "ids": [ids["a1"], ids["b1"]]}, done.text
     changed = {r["id"]: r for r in db("SELECT * FROM aktivitas WHERE id = ANY(%s)", [ids["a1"], ids["b1"]])}
-    assert all((str(r["tanggal"]), r["hasil"], r["catatan"]) == ("2026-04-01", "Tidak", "catatan") for r in changed.values()) and changed[ids["a1"]]["kode_bu"] == "00000101"
-    assert [r["hasil"] for r in db("SELECT hasil FROM aktivitas WHERE id = %s", ids["a2"])] == ["Tidak"] and str(db("SELECT tanggal FROM aktivitas WHERE id = %s", ids["a2"])[0]["tanggal"]) == "2026-03-10"
+    assert all((str(r["tanggal"]), r["hasil"], r["catatan"]) == ("2026-04-01", "Tidak ditemukan", "catatan") for r in changed.values()) and changed[ids["a1"]]["kode_bu"] == "00000101"
+    assert [r["hasil"] for r in db("SELECT hasil FROM aktivitas WHERE id = %s", ids["a2"])] == ["Tidak ditemukan"] and str(db("SELECT tanggal FROM aktivitas WHERE id = %s", ids["a2"])[0]["tanggal"]) == "2026-03-10"
     assert len(db("SELECT 1 FROM audit_log WHERE objek = 'aktivitas' AND aksi = 'ubah' AND objek_id = ANY(%s)", [ids["a1"], ids["b1"]])) == 2
     only_hasil = bulk(ids=[ids["a1"]], hasil=None)   # hasil null = dikosongkan; isian lain tidak disentuh
     assert only_hasil.status_code == 200 and db("SELECT hasil, tanggal FROM aktivitas WHERE id = %s", ids["a1"])[0] == {"hasil": None, "tanggal": __import__("datetime").date(2026, 4, 1)}
@@ -86,7 +86,7 @@ with TestClient(app) as client:
     assert snapshot() == before
     for wrong in ({"ids": [ids["a1"]], "hasil": "Hadir"}, {"ids": [ids["a1"], ids["d1"]], "tanggal": "2026-04-02"}, {"ids": [ids["a1"], 987654], "tanggal": "2026-04-02"},
                   {"ids": [ids["a1"]], "tanggal": "1999-01-01"}, {"ids": [ids["a1"]], "tanggal": "2101-01-01"}, {"ids": [ids["a1"]], "tanggal": None}, {"ids": [ids["a1"]]},
-                  {"ids": [ids["a1"]], "jam_mulai": "09:00"}, {"ids": [ids["d1"]], "jam_mulai": "09:15"}, {"ids": [ids["d1"]], "jam_mulai": None}, {"ids": [ids["l1"]], "hasil": "Ya"},
+                  {"ids": [ids["a1"]], "jam_mulai": "09:00"}, {"ids": [ids["d1"]], "jam_mulai": "09:15"}, {"ids": [ids["d1"]], "jam_mulai": None}, {"ids": [ids["l1"]], "hasil": "Ya"}, {"ids": [ids["a1"]], "hasil": "Ya"}, {"ids": [ids["a1"]], "hasil": "Tidak"},
                   {"ids": [], "tanggal": "2026-04-02"}, {"ids": list(range(1, 502)), "tanggal": "2026-04-02"}):
         assert bulk(**wrong).status_code == 422, wrong
         assert snapshot() == before, wrong

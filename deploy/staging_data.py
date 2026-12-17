@@ -144,7 +144,7 @@ def main() -> None:
 
         # Aktivitas 2026 (±4 rb) dan surat untuk sebagian pemeriksaan kantor (Riktor) dan lapangan (Riklap) yang sudah lewat.
         today = date.today()
-        hasil = {"lapangan": ("Ya", "Tidak"), "kantor": ("Hadir", "Tidak hadir"), "skk": ("Hadir", "Tidak hadir"), "lapse": ()}
+        hasil = {"lapangan": ("Ditemukan", "Tidak ditemukan"), "kantor": ("Hadir", "Tidak hadir"), "skk": ("Hadir", "Tidak hadir"), "lapse": ()}
         aktivitas = []
         for _ in range(4000):
             jenis = rng.choices(("lapangan", "kantor", "skk", "lapse"), (40, 35, 15, 10))[0]

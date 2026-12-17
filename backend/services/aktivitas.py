@@ -11,7 +11,7 @@ from .surat import NOMOR_SQL
 
 JENIS = ("lapangan", "kantor", "skk", "lapse")
 # Isian hasil per jenis: Ditemukan (lapangan) atau Kehadiran (kantor, skk); None = "Belum diisi".
-HASIL = {"lapangan": ("Ya", "Tidak"), "kantor": ("Hadir", "Tidak hadir"), "skk": ("Hadir", "Tidak hadir"), "lapse": ()}
+HASIL = {"lapangan": ("Ditemukan", "Tidak ditemukan"), "kantor": ("Hadir", "Tidak hadir"), "skk": ("Hadir", "Tidak hadir"), "lapse": ()}
 JAM = re.compile(r"([01]\d|2[0-3]):(00|30)")
 # Surat Riktor/Riklap aktif milik aktivitas ini (modal Lihat rincian: Unduh surat).
 SURAT_SQL = (f"(SELECT jsonb_build_object('id', s.id, 'nomor', {NOMOR_SQL}, 'tanggal_surat', s.tanggal_surat) FROM surat s "
@@ -36,7 +36,7 @@ def _rows_sql(where: str) -> str:
 
 
 # Filter hasil (hasil_terakhir per BU untuk Lapangan/Kantor, hasil per kegiatan untuk SKK); belum = hasil belum diisi.
-HASIL_FILTER = {"ya": "Ya", "tidak": "Tidak", "hadir": "Hadir", "tidak_hadir": "Tidak hadir", "belum": None}
+HASIL_FILTER = {"ya": "Ditemukan", "tidak": "Tidak ditemukan", "hadir": "Hadir", "tidak_hadir": "Tidak hadir", "belum": None}
 
 
 def month_page(conn: Any, jenis: str, tahun: int, bulan_index: int, q: str, sort: str, desc: bool, page: int, size: int,
@@ -91,7 +91,7 @@ def monitoring(conn: Any, tahun: int, first: int, last: int) -> dict[str, Any]:
     for r in conn.execute(
             "SELECT EXTRACT(MONTH FROM tanggal)::int AS m, jenis, hasil, COUNT(*) AS n FROM aktivitas WHERE tanggal >= %s AND tanggal < %s GROUP BY 1, 2, 3", (mulai, akhir)):
         per_bulan[r["m"]][r["jenis"]] += r["n"]
-        key = {"Ya": "ya", "Tidak": "tidak", "Hadir": "hadir", "Tidak hadir": "tidak_hadir"}.get(r["hasil"])
+        key = {"Ditemukan": "ya", "Tidak ditemukan": "tidak", "Hadir": "hadir", "Tidak hadir": "tidak_hadir"}.get(r["hasil"])
         if r["jenis"] in hasil and key in hasil[r["jenis"]]:
             hasil[r["jenis"]][key] += r["n"]
     per_jenis = {jenis: sum(month[jenis] for month in per_bulan.values()) for jenis in JENIS}
