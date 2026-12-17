@@ -100,11 +100,11 @@ function renderBuMonitoring(content, params) {
             {key: "nama_bu", label: "Nama Badan Usaha"},
             {key: "kategori", label: "Kategori", width: 130, sortable: false, render: r => kategoriBadges(r.kategori)},
             {key: "tunggakan", label: "Total Tunggakan", num: true, width: 170, render: r => formatRupiah(r.tunggakan)},
-            {key: "terakhir", label: "Aktivitas Terakhir", width: 260, sortable: false, render: r => r.aktivitas_terakhir ? html`<span class="p-truncate" title="${r.terakhir}">${r.terakhir}</span>` : "-"},
+            {key: "terakhir", label: "Aktivitas Terakhir", width: 220, sortable: false, render: r => r.terakhir || "-"},
             ...lihatColumn(tab === "l3" || (tab !== "l2" && !Session.can("bu_l2")) ? "bu_l3" : "bu_l2", r => buDetailModal({kode_bu: r.kode_bu, kategori: buDetailKategori(tab, r), dari: from, sampai: to, onChange: load})),
         ], emptyTitle: "Belum ada data pada periode ini"});
         body.append(card({title: `10 ${name} dengan Total Tunggakan Tertinggi`, body: top}));
-        top.setRows((d.top || []).map(r => ({...r, tunggakan: Number(r.tunggakan) || 0, terakhir: r.aktivitas_terakhir ? `${jenisLabel(r.aktivitas_terakhir.jenis)}, ${formatDate(r.aktivitas_terakhir.tanggal)}` : ""})));
+        top.setRows((d.top || []).map(r => ({...r, tunggakan: Number(r.tunggakan) || 0, terakhir: r.aktivitas_terakhir ? jenisLabel(r.aktivitas_terakhir.jenis) : ""})));
     }
     load();
     return cleanCharts;
@@ -150,9 +150,8 @@ function renderBuList(level) {
         ] : [
             {key: "kode_bu", label: "Kode BU", width: 112},
             {key: "nama_bu", label: "Nama BU"},
-            {key: "sisa_piutang", label: "Sisa Piutang", num: true, width: 160, render: r => formatRupiah(r.sisa_piutang)},
-            {key: "status_kepatuhan", label: "Status Kepatuhan", width: 171, render: r => r.status_kepatuhan ? statusBadge(r.status_kepatuhan, r.status_kepatuhan === "Lunas" ? "success" : "brand") : "-"},
-            {key: "kondisi_bu", label: "Kondisi Badan Usaha", width: 173, sortable: false, render: kondisiBadge},
+            {key: "sisa_piutang", label: "Sisa Piutang", num: true, width: 180, render: r => formatRupiah(r.sisa_piutang)},
+            {key: "status_kepatuhan", label: "Status Kepatuhan", width: 200, render: r => r.status_kepatuhan ? statusBadge(r.status_kepatuhan, r.status_kepatuhan === "Lunas" ? "success" : "brand") : "-"},
         ];
         const table = dataTable({sort: "sisa_piutang", columns: [...cols,
             {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))}],

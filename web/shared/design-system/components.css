@@ -256,8 +256,8 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .p-legend-item:hover { color: var(--pantau-text-primary); }
 .p-legend-item[aria-pressed="false"] { opacity: .4; }
 .p-chart { position: relative; height: 260px; }
-.p-link { color: var(--pantau-text-link); font-weight: 500; text-decoration: none; }
-.p-link:hover { text-decoration: underline; }
+.p-link { color: var(--pantau-text-link); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; border-radius: var(--pantau-radius-sm); }
+.p-link:hover { color: var(--pantau-text-brand); text-decoration-thickness: 2px; }
 .p-pre { white-space: pre-line; }
 .p-truncate { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .p-toast-host .p-alert { white-space: pre-line; }

@@ -295,3 +295,65 @@ function aktLogModal() {
     const load = () => api("/api/aktivitas/log").then(r => t.setRows(r.rows)).catch(e => t.setError(e, load));
     load();
 }
+
+// ---------- Monitoring Aktivitas (GET /api/aktivitas/monitoring) ----------
+const AKT_MON_COLOR = {lapangan: "--pantau-chart-tagihan", kantor: "--pantau-chart-pembayaran", skk: "--pantau-chart-sisa", lapse: "--pantau-ink-500"};
+const AKT_MON_ICON = {lapangan: "clipboard", kantor: "building", skk: "building-skk", lapse: "building-lapse"};
+
+function renderAktivitasMonitoring(content) {
+    let from, to, data, chart;
+    const head = pageHead("Monitoring Aktivitas", "Jumlah aktivitas per jenis, hasil pemeriksaan, dan rencana pemeriksaan pada rentang bulan.");
+    const body = Object.assign(document.createElement("div"), {style: "display:flex;flex-direction:column;gap:24px"});
+    content.append(head, body);
+    const clean = () => { chart?.destroy(); chart = null; };
+    const get = latestRequest();
+    async function load() {
+        clean();
+        body.replaceChildren(metricCards(Object.keys(AKT).map(j => ({icon: AKT_MON_ICON[j], label: ""}))), skeletonCard(""));
+        try { data = await get("/api/aktivitas/monitoring", {query: {tahun: App.year, dari: from, sampai: to}}); }
+        catch (e) { if (!isAbort(e)) body.replaceChildren(errorState(e, load)); return; }
+        if (!from) {
+            [from, to] = Period.get("aktivitas", data.months || [], [data.dari, data.sampai]);
+            if (from !== data.dari || to !== data.sampai) return load();
+        }
+        if (!$(".p-page-actions", head)) {
+            head.append(periodFilter({months: data.months?.length ? data.months : MONTHS, from, to, onChange: (a, b) => { from = a; to = b; Period.set("aktivitas", a, b); load(); }}));
+        }
+        draw();
+    }
+    const group = (title, items) => {
+        const el = Object.assign(document.createElement("div"), {className: "p-section"});
+        el.append(Object.assign(document.createElement("h4"), {className: "p-label", textContent: title}), metricCards(items.map(([ic, label, v, tone]) => ({icon: ic, tone, label, value: formatNumber(v)}))));
+        return el;
+    };
+    function draw() {
+        clean();
+        const note = `Rentang ${periodShort(from, to, App.year)}`, jenis = Object.keys(AKT);
+        const section = (title, ...kids) => { const el = Object.assign(document.createElement("section"), {className: "p-section"}); el.append(Object.assign(document.createElement("h3"), {className: "p-section-title", textContent: title}), ...kids); return el; };
+        body.replaceChildren(metricCards(jenis.map(j => ({icon: AKT_MON_ICON[j], label: AKT[j].title, value: formatNumber(data.per_jenis?.[j]), note}))));
+        const canvas = document.createElement("canvas");
+        canvas.setAttribute("role", "img"); canvas.setAttribute("aria-label", "Jumlah Aktivitas per Bulan");
+        const box = Object.assign(document.createElement("div"), {className: "p-chart"}), cb = Object.assign(document.createElement("div"), {className: "p-card-body"});
+        cb.style.cssText = "display:flex;flex-direction:column;gap:8px";
+        const rows = data.per_bulan || [];
+        body.append(card({title: "Jumlah Aktivitas per Bulan", body: cb}));
+        if (!rows.some(r => jenis.some(j => r[j]))) cb.append(emptyState({title: "Belum ada aktivitas pada periode ini", desc: "Ubah rentang bulan di atas."}));
+        else {
+            box.append(canvas); cb.append(box);
+            const series = jenis.map(j => ({label: AKT[j].title, color: AKT_MON_COLOR[j], data: rows.map(r => r[j] || 0)}));
+            chart = barChart(canvas, {labels: rows.map(r => r.bulan.slice(0, 3)), series});
+            cb.append(chartLegend(chart, series));
+        }
+        const h = data.hasil || {}, L = h.lapangan || {}, K = h.kantor || {}, R = data.rencana || {};
+        body.append(
+            section("Hasil Pemeriksaan",
+                group("Pemeriksaan Lapangan", [["check-circle", "Ya", L.ya, "success"], ["x-circle", "Tidak", L.tidak], ["hourglass", "Belum diisi", L.belum, "warning"]]),
+                group("Pemeriksaan Kantor", [["user-check", "Hadir", K.hadir, "success"], ["user-alert", "Tidak hadir", K.tidak_hadir], ["hourglass", "Belum diisi", K.belum, "warning"]])),
+            section("Rencana vs Realisasi", metricCards([
+                {icon: "calendar", label: "Total Rencana", value: formatNumber(R.total), note},
+                {icon: "check-circle", tone: "success", label: "Sudah Diperiksa", value: formatNumber(R.sudah), note: "Punya minimal satu aktivitas"},
+                {icon: "hourglass", tone: "warning", label: "Belum Diperiksa", value: formatNumber(R.belum), note: "Belum punya aktivitas"}])));
+    }
+    load();
+    return clean;
+}

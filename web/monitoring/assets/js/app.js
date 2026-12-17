@@ -1,5 +1,6 @@
-// pantau: menu (Alih Segmen, Badan Usaha) dan route. Menu tampil sesuai hak akun; akun luar tidak pernah melihat section Badan Usaha.
+// pantau: menu (Alih Segmen, Badan Usaha, Aktivitas, Dokumen) dan route. Menu tampil sesuai hak akun; akun luar tidak pernah melihat section Badan Usaha, Aktivitas, dan Dokumen.
 const internal = () => Session.internal;
+const AKT_ICON = {lapangan: "clipboard", kantor: "building", skk: "building-skk", lapse: "building-lapse"};
 App.init({
     web: "pantau",
     nav: [
@@ -10,9 +11,18 @@ App.init({
         ]},
         {label: "Badan Usaha", items: [
             {route: "bu/monitoring", label: "Monitoring", icon: "chart"},
-            {label: "Badan Usaha", icon: "building-l2", children: [{route: "bu/l2", label: "L2"}, {route: "bu/l3", label: "L3"}]},
-            {label: "Aktivitas", icon: "clipboard", children: [{route: "aktivitas/rencana", label: "Rencana Pemeriksaan"}, ...Object.entries(AKT).map(([j, a]) => ({route: "aktivitas/" + j, label: a.title}))]},
-            {label: "Surat", icon: "mail", children: [{route: "surat/riktor", label: "Riktor"}, {route: "surat/riklap", label: "Riklap"}, {route: "surat/lphp", label: "LPHP"}]},
+            {route: "bu/l2", label: "L2", icon: "building-l2"},
+            {route: "bu/l3", label: "L3", icon: "building-l3"},
+        ]},
+        {label: "Aktivitas", items: [
+            {route: "aktivitas/monitoring", label: "Monitoring", icon: "chart"},
+            {route: "aktivitas/rencana", label: "Rencana Pemeriksaan", icon: "calendar"},
+            ...Object.entries(AKT).map(([j, a]) => ({route: "aktivitas/" + j, label: a.title, icon: AKT_ICON[j]})),
+        ]},
+        {label: "Dokumen", items: [
+            {route: "surat/riktor", label: "Riktor", icon: "mail"},
+            {route: "surat/riklap", label: "Riklap", icon: "mail"},
+            {route: "surat/lphp", label: "LPHP", icon: "file-text"},
         ]},
     ],
     routes: {
@@ -27,6 +37,7 @@ App.init({
         "bu/l3": {title: "BU L3", visible: () => internal() && Session.can("bu_l3"), render: renderBuList("l3")},
         ...Object.fromEntries(Object.entries(SURAT).map(([j, a]) => ["surat/" + j, {title: a.title, visible: () => internal() && Session.can("surat"), render: renderSurat(j)}])),
         "surat/lphp": {title: "LPHP", visible: () => internal() && Session.can("surat"), render: renderLphp},
+        "aktivitas/monitoring": {title: "Monitoring Aktivitas", visible: () => internal() && Session.can("aktivitas"), render: renderAktivitasMonitoring},
         "aktivitas/rencana": {title: "Rencana Pemeriksaan", visible: () => internal() && Session.can("aktivitas"), render: renderRencana},
         ...Object.fromEntries(Object.entries(AKT).map(([j, a]) => ["aktivitas/" + j, {title: a.title, visible: () => internal() && Session.can("aktivitas"), render: renderAktivitas(j)}])),
     },

@@ -948,6 +948,22 @@ function lineChart(canvas, {labels, series, money = true}) {
     };
     return chart;
 }
+// Grafik batang berkelompok (satu seri per jenis); legenda lewat chartLegend.
+function barChart(canvas, {labels, series}) {
+    const axis = {color: cssVar("--pantau-text-tertiary"), font: {family: "Inter", size: 12}};
+    return new Chart(canvas, {
+        type: "bar",
+        data: {labels, datasets: series.map(s => ({label: s.label, data: s.data, backgroundColor: cssVar(s.color), borderRadius: 2, maxBarThickness: 24, hidden: s.hidden}))},
+        options: {
+            responsive: true, maintainAspectRatio: false, interaction: {mode: "index", intersect: false},
+            plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => `${c.dataset.label}: ${formatNumber(c.parsed.y)}`}}},
+            scales: {
+                x: {grid: {display: false}, ticks: axis},
+                y: {beginAtZero: true, border: {display: false}, grid: {color: cssVar("--pantau-border-default")}, ticks: {...axis, precision: 0}},
+            },
+        },
+    });
+}
 function chartLegend(chart, series) {
     const el = document.createElement("div");
     el.className = "p-legend";

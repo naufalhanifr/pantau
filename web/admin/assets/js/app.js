@@ -29,10 +29,12 @@ App.init({
             {label: "PPU BU", icon: "building", children: [sub("tagihan", "Tagihan"), sub("pembayaran", "Pembayaran"), sub("karyawan", "Karyawan")]},
             {label: "PPU PN", icon: "users", children: [{route: "ppu_pn/upload", label: "Upload Excel"}, {route: "ppu_pn/riwayat", label: "Riwayat Perubahan"}]},
         ]},
-        {label: "Badan Usaha", items: [
-            {label: "Badan Usaha", icon: "building-l2", children: Object.entries(BU_ADMIN).map(([jenis, b]) => ({label: b.level.toUpperCase(), children: [
-                {route: `${jenis}/upload`, label: "Upload Excel"}, {route: `${jenis}/workspace`, label: "Workspace"}, {route: `${jenis}/riwayat`, label: "Riwayat Perubahan"}]}))},
-            {label: "Surat", icon: "mail", children: [{route: "surat/riktor", label: "Riktor"}, {route: "surat/riklap", label: "Riklap"}, {route: "surat/lphp", label: "LPHP"}]},
+        {label: "Badan Usaha", items: Object.entries(BU_ADMIN).map(([jenis, b]) => ({label: b.level.toUpperCase(), icon: "building-" + b.level, children: [
+            {route: `${jenis}/upload`, label: "Upload Excel"}, {route: `${jenis}/workspace`, label: "Workspace"}, {route: `${jenis}/riwayat`, label: "Riwayat Perubahan"}]}))},
+        {label: "Dokumen", items: [
+            {route: "surat/riktor", label: "Riktor", icon: "mail"},
+            {route: "surat/riklap", label: "Riklap", icon: "mail"},
+            {route: "surat/lphp", label: "LPHP", icon: "file-text"},
         ]},
         {label: "Pengaturan", items: [{route: "users", label: "Kelola User", icon: "user"}]},
     ],
