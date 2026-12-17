@@ -165,6 +165,7 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .p-table tbody tr:last-child td { border-bottom: 0; }
 .p-table-tight th, .p-table-tight td { padding-inline: 12px; }
 .p-table-headwrap th { white-space: normal; line-height: 1.2; }
+.p-table-headwrap .p-sort { white-space: normal; text-align: left; }
 .p-table tbody tr:hover td { background: var(--pantau-bg-hover); }
 .p-table .is-num { text-align: right; font-variant-numeric: tabular-nums; }
 .p-table .is-center { text-align: center; }

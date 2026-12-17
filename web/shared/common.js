@@ -325,6 +325,8 @@ function confirmDialog({title, message, confirmText = "Lanjutkan"}) {
 // Menu dropdown di bawah/atas pemicu. items: [{label, onClick, danger, selected}] atau node kustom.
 let openMenuEl = null;
 // Menu tertutup memudar 100ms lalu dilepas; dibuka lagi sebelum itu (elemen sama) cukup membuang kelas is-closing.
+// Semua modal terbuka ditutup saat rute berganti (hash atau Back), supaya fokus tidak terjebak di modal halaman lama.
+function closeModals() { $$("dialog.p-modal[open]").forEach(d => d.close()); }
 function closeMenu() {
     const m = openMenuEl; openMenuEl = null;
     if (!m) return;
@@ -1013,7 +1015,7 @@ const App = {
             if (!(await this.leaveGuard())) { if (location.hash !== this.currentHash) history.replaceState(null, "", this.currentHash); return false; }
             this.leaveGuard = null;
         }
-        closeMenu();
+        closeMenu(); closeModals();
         let {path, params} = this.parse();
         if (!this.allowed(path)) {
             const first = this.home();

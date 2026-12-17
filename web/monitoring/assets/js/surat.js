@@ -152,7 +152,7 @@ async function suratRiwayat(body, jenis, st) {
         {key: "_pick", label: raw('<input type="checkbox" class="p-check-input" data-all aria-label="Pilih semua surat aktif">'), width: 44, sortable: false,
             render: r => html`<input type="checkbox" class="p-check-input" data-id="${r.id}" aria-label="Pilih surat ${r.nomor}"${r.status !== "aktif" ? raw(" disabled") : ""}${sel.has(r) ? raw(" checked") : ""}>`},
         {key: "dibuat_at", label: "Tanggal Dibuat", width: 156, render: r => formatDate(String(r.dibuat_at).slice(0, 10))},
-        {key: "nomor", label: "Nomor", width: 128},
+        {key: "nomor", label: "Nomor", width: 148},
         {key: "nama_bu", label: "BU", min: 150, render: r => html`<span class="p-truncate" title="${r.kode_bu} · ${r.nama_bu}">${r.nama_bu}</span>`},
         {key: "tanggal_pemeriksaan", label: "Tanggal Pemeriksaan", width: 156, render: r => formatDate(r.tanggal_pemeriksaan)},
         {key: "dibuat_oleh", label: "Dibuat oleh", width: 104, render: r => html`<span class="p-truncate" title="${r.dibuat_oleh}">${r.dibuat_oleh}</span>`},
