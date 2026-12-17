@@ -185,7 +185,7 @@ const kondisiBadge = r => r.kondisi_bu ? statusBadge(r.kondisi_bu, r.kondisi_bu 
 function hasilBadge(r) {
     if (r.jenis === "lapse") return "-";
     if (!r.hasil) return statusBadge("Belum diisi", r.perlu_diisi ? "warning" : "brand");
-    const tone = ["Ya", "Hadir"].includes(r.hasil) ? " p-badge-success" : ["Tidak", "Tidak hadir"].includes(r.hasil) ? " p-badge-error" : "";
+    const tone = ["Ditemukan", "Hadir"].includes(r.hasil) ? " p-badge-success" : ["Tidak ditemukan", "Tidak hadir"].includes(r.hasil) ? " p-badge-error" : "";
     return html`<span class="p-badge${tone}">${r.hasil}</span>`;
 }
 

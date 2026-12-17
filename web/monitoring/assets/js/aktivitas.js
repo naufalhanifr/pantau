@@ -1,6 +1,6 @@
 // Badan Usaha → Aktivitas (Pemeriksaan Lapangan, Pemeriksaan Kantor, SKK, Lapse). Daftar dikelompokkan dan dipaging di server.
 const AKT = {
-    lapangan: {title: "Pemeriksaan Lapangan", desc: "Petugas datang ke kantor BU untuk memeriksa kepatuhannya.", hasil: ["Ya", "Tidak"], hasilLabel: "Ditemukan", filter: [["ya", "Ya"], ["tidak", "Tidak"]], surat: true},
+    lapangan: {title: "Pemeriksaan Lapangan", desc: "Petugas datang ke kantor BU untuk memeriksa kepatuhannya.", hasil: ["Ditemukan", "Tidak ditemukan"], hasilLabel: "Ditemukan", filter: [["ya", "Ditemukan"], ["tidak", "Tidak ditemukan"]], surat: true},
     kantor: {title: "Pemeriksaan Kantor", desc: "BU diundang ke kantor BPJS Kesehatan untuk diperiksa kepatuhannya.", hasil: ["Hadir", "Tidak hadir"], hasilLabel: "Kehadiran", filter: [["hadir", "Hadir"], ["tidak_hadir", "Tidak hadir"]], surat: true, jam: true},
     skk: {title: "SKK", desc: "BU diundang ke kegiatan khusus bersama kejaksaan.", hasil: ["Hadir", "Tidak hadir"], hasilLabel: "Kehadiran"},
     lapse: {title: "Lapse", desc: "Pengajuan penutupan BU. Satu BU bisa diajukan lebih dari sekali dalam setahun."},
@@ -54,7 +54,7 @@ function renderAktivitas(jenis) {
         const cols = grouped ? [
             bulk && {key: "_pick", label: raw('<input type="checkbox" class="p-check-input" data-all aria-label="Pilih semua di halaman ini">'), width: 44, sortable: false, render: check},
             ...base.map(c => c.key === "kode_bu" ? {...c, width: 100} : c.key === "kategori" ? {...c, width: 100} : c), // sempit: kolom centang + tanggal panjang + "Perlu diisi" harus muat di 1280
-            {key: "hasil", label: A.hasilLabel, width: 128, render: r => hasilBadge({jenis, hasil: r.hasil_terakhir, perlu_diisi: r.perlu_diisi})},
+            {key: "hasil", label: A.hasilLabel, width: 136, render: r => hasilBadge({jenis, hasil: r.hasil_terakhir, perlu_diisi: r.perlu_diisi})},
             {key: "tanggal", label: "Tanggal Terakhir", width: 300, render: r => html`${formatDateLong(r.tanggal_terakhir)}${r.perlu_diisi ? html` <span class="p-badge p-badge-warning" title="Ada pemeriksaan yang hasilnya belum diisi">Perlu diisi</span>` : ""}`},
             {key: "_aksi", label: "Aksi", center: true, width: 56, sortable: false, render: r => rowActions(lihat(r)), mount: (td, r) => bindRowActions(td, lihat(r))},
         ].filter(Boolean) : jenis === "skk" ? [...base,
@@ -155,7 +155,7 @@ function aktRincianModal(jenis, bu, onChange) {
         {key: "tanggal", label: "Tanggal", width: 216, render: r => formatDateLong(r.tanggal)},
         jenis === "skk" && {key: "semester", label: "Kegiatan", width: 110, render: r => `Semester ${r.semester}`},
         A.jam && {key: "jam_mulai", label: "Waktu", width: 120, render: r => waktuText(r)},
-        {key: "hasil", label: A.hasilLabel, width: 130, sortable: false, render: r => hasilBadge(r)},
+        {key: "hasil", label: A.hasilLabel, width: 144, sortable: false, render: r => hasilBadge(r)},
         A.surat && {key: "surat", label: "Nomor Surat", width: 140, sortable: false, render: r => r.surat?.nomor || "-"},
         {key: "catatan", label: "Catatan", sortable: false, render: r => html`<span class="p-truncate" title="${r.catatan || ""}">${r.catatan || "-"}</span>`},
         {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false, render: r => acts(r).length ? html`<button type="button" class="p-icon-btn" title="Aksi" aria-label="Aksi" aria-haspopup="menu" aria-expanded="false">${icon("more-vertical")}</button>` : "-",
@@ -335,7 +335,7 @@ function renderAktivitasMonitoring(content) {
         const h = data.hasil || {}, L = h.lapangan || {}, K = h.kantor || {}, R = data.rencana || {};
         body.append(
             section("Hasil Pemeriksaan",
-                group("Pemeriksaan Lapangan", [["check-circle", "Ya", L.ya, "success"], ["x-circle", "Tidak", L.tidak], ["hourglass", "Belum diisi", L.belum, "warning"]]),
+                group("Pemeriksaan Lapangan", [["check-circle", "Ditemukan", L.ya, "success"], ["x-circle", "Tidak ditemukan", L.tidak], ["hourglass", "Belum diisi", L.belum, "warning"]]),
                 group("Pemeriksaan Kantor", [["user-check", "Hadir", K.hadir, "success"], ["user-alert", "Tidak hadir", K.tidak_hadir], ["hourglass", "Belum diisi", K.belum, "warning"]])),
             section("Rencana vs Realisasi", metricCards([
                 {icon: "calendar", label: "Total Rencana", value: formatNumber(R.total), note},
