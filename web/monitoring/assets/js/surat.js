@@ -92,6 +92,7 @@ async function suratBuat(body, jenis, st) {
     prevBody.addEventListener("input", e => {
         const id = Number(e.target.dataset.nomor); if (!id) return;
         nomor.set(id, e.target.value.trim());
+        const field = e.target.closest(".p-field"); field.classList.remove("p-field-error"); $("[role=alert]", field)?.remove();
         $(`[data-lengkap="${id}"]`, prevBody).textContent = nomorLengkap(nomor.get(id), tglSurat.input.value);
     });
     tglSurat.input.addEventListener("change", () => { st.tanggal = tglSurat.input.value; drawPreview(); });
