@@ -1,6 +1,5 @@
 // pantau: menu (Alih Segmen, Badan Usaha, Aktivitas, Dokumen) dan route. Menu tampil sesuai hak akun; akun luar tidak pernah melihat section Badan Usaha, Aktivitas, dan Dokumen.
 const internal = () => Session.internal;
-const AKT_ICON = {lapangan: "clipboard", kantor: "building", skk: "building-skk", lapse: "building-lapse"};
 App.init({
     web: "pantau",
     nav: [
@@ -15,13 +14,13 @@ App.init({
             {route: "bu/l3", label: "L3", icon: "building-l3"},
         ]},
         {label: "Aktivitas", items: [
-            {route: "aktivitas/monitoring", label: "Monitoring", icon: "chart"},
+            {route: "aktivitas/monitoring", label: "Monitoring", icon: "chart-bar"},
             {route: "aktivitas/rencana", label: "Rencana Pemeriksaan", icon: "calendar"},
             ...Object.entries(AKT).map(([j, a]) => ({route: "aktivitas/" + j, label: a.title, icon: AKT_ICON[j]})),
         ]},
         {label: "Dokumen", items: [
             {route: "surat/riktor", label: "Riktor", icon: "mail"},
-            {route: "surat/riklap", label: "Riklap", icon: "mail"},
+            {route: "surat/riklap", label: "Riklap", icon: "mail-open"},
             {route: "surat/lphp", label: "LPHP", icon: "file-text"},
         ]},
     ],

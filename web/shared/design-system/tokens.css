@@ -41,7 +41,7 @@
   --pantau-fg-disabled: var(--pantau-ink-400); --pantau-fg-brand: var(--pantau-blue-600); --pantau-fg-on-brand: #fff;
   --pantau-fg-success: var(--pantau-green-600); --pantau-fg-warning: var(--pantau-amber-500); --pantau-fg-error: var(--pantau-red-600);
   /* chart */
-  --pantau-chart-tagihan: var(--pantau-blue-600); --pantau-chart-pembayaran: var(--pantau-green-600); --pantau-chart-sisa: var(--pantau-amber-500);
+  --pantau-chart-tagihan: var(--pantau-blue-600); --pantau-chart-pembayaran: var(--pantau-green-600); --pantau-chart-sisa: var(--pantau-amber-500); --pantau-chart-lapse: var(--pantau-ink-500);
 
   /* Tipografi */
   --pantau-font-family: "Inter", ui-sans-serif, system-ui, sans-serif;

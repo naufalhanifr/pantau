@@ -33,7 +33,7 @@ App.init({
             {route: `${jenis}/upload`, label: "Upload Excel"}, {route: `${jenis}/workspace`, label: "Workspace"}, {route: `${jenis}/riwayat`, label: "Riwayat Perubahan"}]}))},
         {label: "Dokumen", items: [
             {route: "surat/riktor", label: "Riktor", icon: "mail"},
-            {route: "surat/riklap", label: "Riklap", icon: "mail"},
+            {route: "surat/riklap", label: "Riklap", icon: "mail-open"},
             {route: "surat/lphp", label: "LPHP", icon: "file-text"},
         ]},
         {label: "Pengaturan", items: [{route: "users", label: "Kelola User", icon: "user"}]},

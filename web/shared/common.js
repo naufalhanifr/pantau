@@ -681,12 +681,12 @@ function errorState(err, retry) {
 // ---------- Tabel data: kolom No, sort per kolom, pagination 10/20/50/100, state memuat/kosong/gagal ----------
 // columns: [{key, label, num, center, width (kolom tanpa width = fleksibel, min = lebar cadangan), sortable=true, render(row,i) → html}]
 // Mode klien: setRows(rows). Mode server: fetch({page,size,sort,dir}) → {total, rows}.
-function dataTable({columns, pageSize = 10, sizes = [10, 20, 50, 100], fetch: fetcher, sort = null, dir = "desc", emptyTitle, emptyDesc, rowNo = true, pagination = true, lazy = false, skeletonRows}) {
+function dataTable({columns, pageSize = 10, sizes = [10, 20, 50, 100], fetch: fetcher, sort = null, dir = "desc", emptyTitle, emptyDesc, rowNo = true, noWidth = 64, pagination = true, lazy = false, skeletonRows}) {
     const root = document.createElement("div");
     const state = {rows: [], total: 0, page: 1, size: pageSize, sort, dir, loading: true, error: null};
     // shown: sudah pernah tampil isi (bukan skeleton); ctl: permintaan terakhir; retry: pemuat ulang halaman untuk tabel mode klien (setError)
     let shown = false, ctl = null, retry = null, anchor = null;
-    const cols = rowNo ? [{key: "_no", label: "No", width: 64, sortable: false}, ...columns] : columns;
+    const cols = rowNo ? [{key: "_no", label: "No", width: noWidth, sortable: false}, ...columns] : columns;
     // Fixed layout squeezes auto columns to 0 on narrow screens; reserve 160px each so the wrap scrolls instead.
     const minW = cols.reduce((n, c) => n + (c.width || c.min || 160), 0);
     root.innerHTML = html`<div class="p-table-wrap"><table class="p-table" style="min-width:${minW}px"><colgroup>${cols.map(c => html`<col${c.width ? raw(` style="width:${c.width}px"`) : ""}>`)}</colgroup><thead><tr>${cols.map(c => html`<th scope="col" class="${c.num ? "is-num" : c.center ? "is-center" : ""}">${c.sortable === false ? c.label : html`<button type="button" class="p-sort" data-key="${c.key}">${c.label}${icon("sort", "p-icon-16")}</button>`}</th>`)}</tr></thead><tbody></tbody></table></div>${pagination ? raw('<div class="p-pagination"></div>') : ""}`;
@@ -932,7 +932,7 @@ function lineChart(canvas, {labels, series, money = true}) {
             plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => `${c.dataset.label}: ${money ? formatRupiah(c.parsed.y) : formatNumber(c.parsed.y)}`}}},
             scales: {
                 x: {grid: {display: false}, ticks: {color: cssVar("--pantau-text-tertiary"), font: {family: "Inter", size: 12}}},
-                y: {beginAtZero: true, border: {display: false}, grid: {color: cssVar("--pantau-border-default")}, ticks: {color: cssVar("--pantau-text-tertiary"), font: {family: "Inter", size: 12}, callback: fmt}},
+                y: {beginAtZero: true, border: {display: false}, grid: {color: cssVar("--pantau-border-default")}, ticks: {color: cssVar("--pantau-text-tertiary"), font: {family: "Inter", size: 12}, callback: fmt, precision: money ? undefined : 0}},
             },
         },
     });
@@ -947,22 +947,6 @@ function lineChart(canvas, {labels, series, money = true}) {
         chart.update();
     };
     return chart;
-}
-// Grafik batang berkelompok (satu seri per jenis); legenda lewat chartLegend.
-function barChart(canvas, {labels, series}) {
-    const axis = {color: cssVar("--pantau-text-tertiary"), font: {family: "Inter", size: 12}};
-    return new Chart(canvas, {
-        type: "bar",
-        data: {labels, datasets: series.map(s => ({label: s.label, data: s.data, backgroundColor: cssVar(s.color), borderRadius: 2, maxBarThickness: 24, hidden: s.hidden}))},
-        options: {
-            responsive: true, maintainAspectRatio: false, interaction: {mode: "index", intersect: false},
-            plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => `${c.dataset.label}: ${formatNumber(c.parsed.y)}`}}},
-            scales: {
-                x: {grid: {display: false}, ticks: axis},
-                y: {beginAtZero: true, border: {display: false}, grid: {color: cssVar("--pantau-border-default")}, ticks: {...axis, precision: 0}},
-            },
-        },
-    });
 }
 function chartLegend(chart, series) {
     const el = document.createElement("div");

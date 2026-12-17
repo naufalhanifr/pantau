@@ -5,6 +5,8 @@ const AKT = {
     skk: {title: "SKK", desc: "BU diundang ke kegiatan khusus bersama kejaksaan.", hasil: ["Hadir", "Tidak hadir"], hasilLabel: "Kehadiran"},
     lapse: {title: "Lapse", desc: "Pengajuan penutupan BU. Satu BU bisa diajukan lebih dari sekali dalam setahun."},
 };
+// Ikon per jenis aktivitas: menu pantau dan kartu Monitoring Aktivitas.
+const AKT_ICON = {lapangan: "map-pin", kantor: "briefcase", skk: "building-skk", lapse: "building-lapse"};
 // Pilihan jam per 30 menit (Pemeriksaan Kantor).
 const JAM = Array.from({length: 25}, (_, i) => `${String(6 + Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
 const AktState = {bulan: {}};
@@ -297,8 +299,7 @@ function aktLogModal() {
 }
 
 // ---------- Monitoring Aktivitas (GET /api/aktivitas/monitoring) ----------
-const AKT_MON_COLOR = {lapangan: "--pantau-chart-tagihan", kantor: "--pantau-chart-pembayaran", skk: "--pantau-chart-sisa", lapse: "--pantau-ink-500"};
-const AKT_MON_ICON = {lapangan: "clipboard", kantor: "building", skk: "building-skk", lapse: "building-lapse"};
+const AKT_MON_COLOR = {lapangan: "--pantau-chart-tagihan", kantor: "--pantau-chart-pembayaran", skk: "--pantau-chart-sisa", lapse: "--pantau-chart-lapse"};
 
 function renderAktivitasMonitoring(content) {
     let from, to, data, chart;
@@ -309,7 +310,7 @@ function renderAktivitasMonitoring(content) {
     const get = latestRequest();
     async function load() {
         clean();
-        body.replaceChildren(metricCards(Object.keys(AKT).map(j => ({icon: AKT_MON_ICON[j], label: ""}))), skeletonCard(""));
+        body.replaceChildren(metricCards(Object.keys(AKT).map(j => ({icon: AKT_ICON[j], label: ""}))), skeletonCard(""));
         try { data = await get("/api/aktivitas/monitoring", {query: {tahun: App.year, dari: from, sampai: to}}); }
         catch (e) { if (!isAbort(e)) body.replaceChildren(errorState(e, load)); return; }
         if (!from) {
@@ -330,7 +331,17 @@ function renderAktivitasMonitoring(content) {
         clean();
         const note = `Rentang ${periodShort(from, to, App.year)}`, jenis = Object.keys(AKT);
         const section = (title, ...kids) => { const el = Object.assign(document.createElement("section"), {className: "p-section"}); el.append(Object.assign(document.createElement("h3"), {className: "p-section-title", textContent: title}), ...kids); return el; };
-        body.replaceChildren(metricCards(jenis.map(j => ({icon: AKT_MON_ICON[j], label: AKT[j].title, value: formatNumber(data.per_jenis?.[j]), note}))));
+        body.replaceChildren(metricCards(jenis.map(j => ({icon: AKT_ICON[j], label: AKT[j].title, value: formatNumber(data.per_jenis?.[j]), note}))));
+        const h = data.hasil || {}, L = h.lapangan || {}, K = h.kantor || {}, R = data.rencana || {};
+        body.append(
+            section("Hasil Pemeriksaan",
+                group("Pemeriksaan Lapangan", [["check-circle", "Ya", L.ya, "success"], ["x-circle", "Tidak", L.tidak], ["hourglass", "Belum diisi", L.belum, "warning"]]),
+                group("Pemeriksaan Kantor", [["user-check", "Hadir", K.hadir, "success"], ["user-alert", "Tidak hadir", K.tidak_hadir], ["hourglass", "Belum diisi", K.belum, "warning"]])),
+            section("Rencana vs Realisasi", metricCards([
+                {icon: "calendar", label: "Total Rencana", value: formatNumber(R.total), note},
+                {icon: "check-circle", tone: "success", label: "Sudah Diperiksa", value: formatNumber(R.sudah), note: "Punya minimal satu aktivitas"},
+                {icon: "hourglass", tone: "warning", label: "Belum Diperiksa", value: formatNumber(R.belum), note: "Belum punya aktivitas"}])));
+        // Grafik paling bawah: semua kartu angka di atas.
         const canvas = document.createElement("canvas");
         canvas.setAttribute("role", "img"); canvas.setAttribute("aria-label", "Jumlah Aktivitas per Bulan");
         const box = Object.assign(document.createElement("div"), {className: "p-chart"}), cb = Object.assign(document.createElement("div"), {className: "p-card-body"});
@@ -341,18 +352,9 @@ function renderAktivitasMonitoring(content) {
         else {
             box.append(canvas); cb.append(box);
             const series = jenis.map(j => ({label: AKT[j].title, color: AKT_MON_COLOR[j], data: rows.map(r => r[j] || 0)}));
-            chart = barChart(canvas, {labels: rows.map(r => r.bulan.slice(0, 3)), series});
+            chart = lineChart(canvas, {labels: rows.map(r => r.bulan.slice(0, 3)), series, money: false});
             cb.append(chartLegend(chart, series));
         }
-        const h = data.hasil || {}, L = h.lapangan || {}, K = h.kantor || {}, R = data.rencana || {};
-        body.append(
-            section("Hasil Pemeriksaan",
-                group("Pemeriksaan Lapangan", [["check-circle", "Ya", L.ya, "success"], ["x-circle", "Tidak", L.tidak], ["hourglass", "Belum diisi", L.belum, "warning"]]),
-                group("Pemeriksaan Kantor", [["user-check", "Hadir", K.hadir, "success"], ["user-alert", "Tidak hadir", K.tidak_hadir], ["hourglass", "Belum diisi", K.belum, "warning"]])),
-            section("Rencana vs Realisasi", metricCards([
-                {icon: "calendar", label: "Total Rencana", value: formatNumber(R.total), note},
-                {icon: "check-circle", tone: "success", label: "Sudah Diperiksa", value: formatNumber(R.sudah), note: "Punya minimal satu aktivitas"},
-                {icon: "hourglass", tone: "warning", label: "Belum Diperiksa", value: formatNumber(R.belum), note: "Belum punya aktivitas"}])));
     }
     load();
     return clean;
