@@ -144,7 +144,7 @@ function renderBuList(level) {
             {key: "kode_bu", label: "Kode BU", width: 110},
             {key: "nama_bu", label: "Nama BU", min: 150},
             {key: "bulan", label: "Bulan Tagih", width: 132},
-            {key: "sisa_piutang", label: "Sisa Piutang", num: true, width: 148, render: r => formatRupiah(r.sisa_piutang)},
+            {key: "sisa_piutang", label: "Sisa Piutang", num: true, width: 160, render: r => formatRupiah(r.sisa_piutang)},
             {key: "status", label: "Status", width: 140, render: r => statusBadge(r.status, r.status === "Lunas" ? "success" : "warning")},
             {key: "aktivitas", label: "Jumlah Aktivitas", num: true, width: 166, render: r => formatNumber(r.aktivitas)},
         ] : [

@@ -16,15 +16,15 @@ async function renderKaryawanBu(content, params) {
     const metrics = document.createElement("div");
     metrics.append(metricCards([{icon: "check-circle", tone: "success", label: "Total Peserta Bayar"}, {icon: "progress", tone: "warning", label: "Total Peserta Nyicil"}, {icon: "x-circle", tone: "error", label: "Total Peserta Belum Bayar"}]));
     const f = {bulan: params.bulan || "", q: params.q || "", bu: params.bu || "", status: "", bayar: ""};
-    const table = dataTable({pageSize: 10, sort: "", lazy: true, fetch: ({page, size, sort, dir, signal}) => api("/api/karyawan/search", {signal, method: "POST", body: {tahun: App.year, bulan: f.bulan, q: f.q, status: f.status, bu: isBu ? "" : f.bu, bayar: f.bayar, sort: sort || "", dir, page, size}}),
+    const table = dataTable({pageSize: 10, sort: "", lazy: true, noWidth: 52, fetch: ({page, size, sort, dir, signal}) => api("/api/karyawan/search", {signal, method: "POST", body: {tahun: App.year, bulan: f.bulan, q: f.q, status: f.status, bu: isBu ? "" : f.bu, bayar: f.bayar, sort: sort || "", dir, page, size}}),
         columns: [
-            !isBu && {key: "nama_bu", label: "Badan Usaha", min: 140},
-            {key: "nama_keluarga", label: "Peserta", min: 140},
-            {key: "status", label: "Status Peserta", width: 163},
-            {key: "nominal_tagihan", label: "Tagihan", num: true, width: 122, render: r => formatRupiah(r.nominal_tagihan)},
-            {key: "jumlah_bayar", label: "Dibayar", num: true, width: 122, render: r => r.tanggal_bayar || r.jumlah_bayar ? formatRupiah(r.jumlah_bayar) : "-"},
-            {key: "status_bayar", label: "Status Bayar", width: 148, render: r => statusBadge(...(BAYAR[r.status_bayar] || [r.status_bayar, "brand"]))},
-            {key: "_aksi", label: "Aksi", center: true, width: 72, sortable: false, render: () => rowActions([{label: "Lihat detail", icon: "eye"}]), mount: (td, r) => bindRowActions(td, [{label: "Lihat detail", onClick: () => karyawanBuDetail(r, f.bulan)}])},
+            !isBu && {key: "nama_bu", label: "Badan Usaha", min: 120},
+            {key: "nama_keluarga", label: "Peserta", min: 120},
+            {key: "status", label: "Status Peserta", width: 154},
+            {key: "nominal_tagihan", label: "Tagihan", num: true, width: 160, render: r => formatRupiah(r.nominal_tagihan)},
+            {key: "jumlah_bayar", label: "Dibayar", num: true, width: 160, render: r => r.tanggal_bayar || r.jumlah_bayar ? formatRupiah(r.jumlah_bayar) : "-"},
+            {key: "status_bayar", label: "Status Bayar", width: 140, render: r => statusBadge(...(BAYAR[r.status_bayar] || [r.status_bayar, "brand"]))},
+            {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false, render: () => rowActions([{label: "Lihat detail", icon: "eye"}]), mount: (td, r) => bindRowActions(td, [{label: "Lihat detail", onClick: () => karyawanBuDetail(r, f.bulan)}])},
         ].filter(Boolean)});
     const reload = () => table.reload();
     const buField = !isBu && combobox({label: "Badan Usaha", value: f.bu, allLabel: "Semua badan usaha", placeholder: "Semua badan usaha", onChange: v => { f.bu = v; reload(); }});

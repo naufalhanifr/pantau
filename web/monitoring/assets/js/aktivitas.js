@@ -48,12 +48,12 @@ function renderAktivitas(jenis) {
         const base = [
             {key: "kode_bu", label: "Kode BU", width: 110},
             {key: "nama_bu", label: "Nama BU"},
-            {key: "kategori", label: "Kategori", width: 96, sortable: false, render: r => kategoriBadges(r.kategori)},
+            {key: "kategori", label: "Kategori", width: 100, sortable: false, render: r => kategoriBadges(r.kategori)},
         ];
         const check = r => html`<input type="checkbox" class="p-check-input" data-id="${r.aktivitas_terakhir_id}" aria-label="Pilih ${r.nama_bu}"${sel?.has(r) ? raw(" checked") : ""}>`;
         const cols = grouped ? [
             bulk && {key: "_pick", label: raw('<input type="checkbox" class="p-check-input" data-all aria-label="Pilih semua di halaman ini">'), width: 44, sortable: false, render: check},
-            ...base.map(c => c.key === "kode_bu" ? {...c, width: 104} : c.key === "kategori" ? {...c, width: 88} : c), // sempit: kolom centang + tanggal panjang + "Perlu diisi" harus muat di 1280
+            ...base.map(c => c.key === "kode_bu" ? {...c, width: 104} : c.key === "kategori" ? {...c, width: 100} : c), // sempit: kolom centang + tanggal panjang + "Perlu diisi" harus muat di 1280
             {key: "hasil", label: A.hasilLabel, width: 136, render: r => hasilBadge({jenis, hasil: r.hasil_terakhir, perlu_diisi: r.perlu_diisi})},
             {key: "tanggal", label: "Tanggal Terakhir", width: 300, render: r => html`${formatDateLong(r.tanggal_terakhir)}${r.perlu_diisi ? html` <span class="p-badge p-badge-warning" title="Ada pemeriksaan yang hasilnya belum diisi">Perlu diisi</span>` : ""}`},
             {key: "_aksi", label: "Aksi", center: true, width: 56, sortable: false, render: r => rowActions(lihat(r)), mount: (td, r) => bindRowActions(td, lihat(r))},

@@ -9,7 +9,7 @@ function renderRiwayat(content, jenis) {
         {key: "created_at", label: "Waktu (WIB)", width: 188, render: r => formatDateTime(r.created_at)},
         {key: "action", label: "Sumber", width: 100, render: r => html`<span title="${r.source || ""}">${SUMBER[r.action] || r.action || "-"}</span>`},
         {key: "source", label: "Nama File", min: 100, render: r => html`<span class="p-truncate" title="${r.action === "upload" ? r.source || "" : ""}">${r.action === "upload" ? r.source || "-" : "-"}</span>`},
-        {key: "jenis", label: "Jenis", width: 100, render: r => JENIS_LOG[r.jenis] || r.jenis || "-"},
+        {key: "jenis", label: "Jenis", width: 108, render: r => html`<span class="p-truncate" title="${JENIS_LOG[r.jenis] || r.jenis || ""}">${JENIS_LOG[r.jenis] || r.jenis || "-"}</span>`},
         {key: "bulan", label: "Bulan", width: 136, render: r => r.bulan ? `${r.bulan} ${r.tahun || App.year}` : "-"},
         {key: "rows_written", label: "Baris Disimpan", num: true, width: 146, render: r => formatNumber(r.rows_written)},
         {key: "rows_deleted", label: "Baris Dihapus", num: true, width: 138, render: r => formatNumber(r.rows_deleted)},

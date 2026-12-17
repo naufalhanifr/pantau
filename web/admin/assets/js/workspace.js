@@ -19,8 +19,8 @@ const WS_KARYAWAN = {
         {title: "Kode BU", field: "kode_bu", width: 110},
         {title: "Nama BU", field: "nama_bu", minWidth: 220},
         numberColumn("Bulan Menunggak", "bulan_menunggak", {width: 150}),
-        numberColumn("Jumlah Bayar (0 + tanggal kosong = belum bayar)", "jumlah_bayar", {width: 300}),
-        {title: "Tanggal Bayar (dd/mm/yyyy)", field: "tanggal_bayar", width: 190},
+        numberColumn("Jumlah Bayar", "jumlah_bayar", {width: 150, headerTooltip: "Jumlah Bayar (0 + tanggal kosong = belum bayar)"}),
+        {title: "Tgl Bayar", field: "tanggal_bayar", width: 140, headerTooltip: "Tanggal Bayar (dd/mm/yyyy)"},
         numberColumn("Sisa Tagihan Aktif", "nominal_tagihan", {width: 170}),
         // Ikut dikirim saat simpan; tanpa kolom ini server mengganti "Januari 2026" menjadi "Januari".
         {title: "Bulan Tagih", field: "periode", width: 150},
@@ -30,7 +30,7 @@ const WS_KARYAWAN = {
 // BU L2 (per bulan) dan BU L3 (per tahun): kolom sama dengan Excel. Sisa Piutang (dan Status L2) dihitung server; di grid ikut dihitung
 // dari sel yang diubah supaya terlihat langsung, tetapi tidak dibaca sebagai perubahan.
 const WS_KEPATUHAN = ["Dalam Pemantauan", "Lunas"], WS_KONDISI = ["Ditemukan", "Tidak Ditemukan"];
-const wsDate = (title, field) => ({title, field, width: 190, mutator: v => {
+const wsDate = (title, field, tip) => ({title, field, width: 150, headerTooltip: tip, mutator: v => {
     const m = /^\s*(\d{1,2})[/-](\d{1,2})[/-](\d{4})\s*$/.exec(v ?? "");
     return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : String(v ?? "").trim();
 }});
@@ -45,11 +45,11 @@ const WS_L2 = {
     columns: () => [
         {title: "Kode BU", field: "kode_bu", width: 130, frozen: true},
         {title: "Nama BU", field: "nama_bu", widthGrow: 3, minWidth: 220},
-        numberColumn("Jml Bulan Menunggak", "jml_bulan_menunggak", {width: 170}),
+        numberColumn("Jml Bulan Menunggak", "jml_bulan_menunggak", {width: 200}),
         numberColumn("Total Piutang", "total_piutang", {minWidth: 150}),
         numberColumn("Jumlah Bayar", "jumlah_bayar", {minWidth: 150}),
         {...numberColumn("Sisa Piutang", "sisa_piutang", {minWidth: 150}), editor: false, cssClass: "ws-computed"},
-        wsDate("Tanggal Bayar (yyyy-mm-dd)", "tanggal_bayar"),
+        wsDate("Tgl Bayar", "tanggal_bayar", "Tanggal Bayar (yyyy-mm-dd)"),
         computed("Status", "status", {width: 130}),
     ],
 };
@@ -59,10 +59,10 @@ const WS_L3 = {
     columns: () => [
         {title: "Kode BU", field: "kode_bu", width: 130, frozen: true},
         {title: "Nama BU", field: "nama_bu", widthGrow: 3, minWidth: 220},
-        numberColumn("Jml Bulan Menunggak", "jml_bulan_menunggak", {width: 170}),
+        numberColumn("Jml Bulan Menunggak", "jml_bulan_menunggak", {width: 200}),
         numberColumn("Nilai Piutang", "nilai_piutang", {minWidth: 150}),
         numberColumn("Piutang Terbayar", "piutang_terbayar", {minWidth: 150}),
-        wsDate("Tgl Terakhir Bayar (yyyy-mm-dd)", "tanggal_terakhir_bayar"),
+        wsDate("Tgl Terakhir Bayar", "tanggal_terakhir_bayar", "Tgl Terakhir Bayar (yyyy-mm-dd)"),
         {...numberColumn("Sisa Piutang", "sisa_piutang", {minWidth: 150}), editor: false, cssClass: "ws-computed"},
         wsList("Status Kepatuhan", "status_kepatuhan", WS_KEPATUHAN),
         wsList("Kondisi BU", "kondisi_bu", WS_KONDISI),

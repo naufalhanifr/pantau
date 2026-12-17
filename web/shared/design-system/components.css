@@ -269,6 +269,7 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .p-radio-group { margin: 0; padding: 0; border: 0; min-width: 0; }
 .p-radio-row { display: flex; flex-wrap: wrap; gap: 8px 24px; min-height: 24px; align-items: center; }
 .p-badges { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.p-table .p-badges { flex-wrap: nowrap; }
 .p-inline-form { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; }
 .p-inline-form > .p-field { width: 200px; }
 .p-inline-form > .p-btn { margin-top: 26px; }
