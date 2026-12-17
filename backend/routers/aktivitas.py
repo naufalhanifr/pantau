@@ -60,6 +60,21 @@ def month_list(jenis: Jenis, bulan: str = "", tahun: int = Depends(year), q: QTe
         return aktivitas.month_page(conn, jenis, tahun, MONTHS.index(bulan) + 1 if bulan else 0, q.strip(), sort, dir == "desc", page, size, kategori, hasil)
 
 
+@api.get("/monitoring")
+def monitoring(tahun: int = Depends(year), dari: str = "", sampai: str = "", _: dict = Depends(allow("aktivitas"))):
+    """Monitoring Aktivitas. Rentang bulan bawaan: bulan pertama sampai terakhir yang punya aktivitas atau rencana di tahun itu (tanpa data: Januari-Desember)."""
+    for name in (dari, sampai):
+        if name:
+            check_month(name)
+    with connect() as conn:
+        months = aktivitas.data_months(conn, tahun)
+        dari = dari or (months[0] if months else MONTHS[0])
+        sampai = sampai or (months[-1] if months else MONTHS[-1])
+        if MONTHS.index(dari) > MONTHS.index(sampai):
+            raise HTTPException(status_code=422, detail="Dari bulan harus sebelum atau sama dengan s.d. bulan.")
+        return {"months": months, "dari": dari, "sampai": sampai, **aktivitas.monitoring(conn, tahun, MONTHS.index(dari) + 1, MONTHS.index(sampai) + 1)}
+
+
 @api.get("/rincian")
 def detail(jenis: Jenis, kode_bu: str, tahun: int = Depends(year), _: dict = Depends(allow("aktivitas"))):
     with connect() as conn:

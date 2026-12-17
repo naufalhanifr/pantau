@@ -74,6 +74,36 @@ def month_page(conn: Any, jenis: str, tahun: int, bulan_index: int, q: str, sort
     return {"total": total, "page": page, "rows": found}
 
 
+def data_months(conn: Any, tahun: int) -> list[str]:
+    """Bulan di tahun itu yang punya aktivitas atau Rencana Pemeriksaan, urut kalender (pilihan filter Monitoring Aktivitas)."""
+    found = {r["m"] for r in conn.execute(
+        "SELECT DISTINCT EXTRACT(MONTH FROM tanggal)::int AS m FROM aktivitas WHERE tanggal >= make_date(%(tahun)s, 1, 1) AND tanggal < make_date(%(tahun)s + 1, 1, 1) "
+        "UNION SELECT array_position(%(months)s::text[], bulan) FROM rencana WHERE tahun = %(tahun)s", {"tahun": tahun, "months": list(MONTHS)})}
+    return [bulan for i, bulan in enumerate(MONTHS, start=1) if i in found]
+
+
+def monitoring(conn: Any, tahun: int, first: int, last: int) -> dict[str, Any]:
+    """Monitoring Aktivitas bulan first..last (1-12): jumlah aktivitas per jenis dan per bulan, hasil pemeriksaan, dan Rencana vs realisasi.
+    Dihitung per aktivitas dari semua aktivitas (penyaring Lapse BU L2/L3 tidak berlaku)."""
+    mulai, akhir = date(tahun, first, 1), date(tahun + 1, 1, 1) if last == 12 else date(tahun, last + 1, 1)
+    per_bulan = {i: {"bulan": MONTHS[i - 1], **dict.fromkeys(JENIS, 0)} for i in range(first, last + 1)}
+    hasil = {"lapangan": {"ya": 0, "tidak": 0}, "kantor": {"hadir": 0, "tidak_hadir": 0}}
+    for r in conn.execute(
+            "SELECT EXTRACT(MONTH FROM tanggal)::int AS m, jenis, hasil, COUNT(*) AS n FROM aktivitas WHERE tanggal >= %s AND tanggal < %s GROUP BY 1, 2, 3", (mulai, akhir)):
+        per_bulan[r["m"]][r["jenis"]] += r["n"]
+        key = {"Ya": "ya", "Tidak": "tidak", "Hadir": "hadir", "Tidak hadir": "tidak_hadir"}.get(r["hasil"])
+        if r["jenis"] in hasil and key in hasil[r["jenis"]]:
+            hasil[r["jenis"]][key] += r["n"]
+    per_jenis = {jenis: sum(month[jenis] for month in per_bulan.values()) for jenis in JENIS}
+    for jenis in hasil:   # belum diisi = sisanya, jadi jumlah ketiganya selalu sama dengan jumlah aktivitas jenis itu
+        hasil[jenis]["belum"] = per_jenis[jenis] - sum(hasil[jenis].values())
+    plan = conn.execute(
+        "SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM aktivitas a WHERE a.rencana_id = r.id)) AS sudah FROM rencana r "
+        "WHERE r.tahun = %s AND array_position(%s::text[], r.bulan) BETWEEN %s AND %s", (tahun, list(MONTHS), first, last)).fetchone()
+    return {"per_jenis": per_jenis, "per_bulan": list(per_bulan.values()), "hasil": hasil,
+            "rencana": {"total": plan["total"], "sudah": plan["sudah"], "belum": plan["total"] - plan["sudah"]}}
+
+
 def history(conn: Any, kode_bu: str) -> list[dict[str, Any]]:
     """Semua aktivitas satu BU (semua jenis dan tahun), terbaru dulu, untuk Riwayat Pemeriksaan di modal Detail BU. Semester = urutan SKK BU itu di tahunnya."""
     return conn.execute(
