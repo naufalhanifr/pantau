@@ -51,12 +51,12 @@ function renderUsers(content) {
         button("Buat akun luar", {kind: "secondary", onClick: () => externalModal()}),
         button("Tambah akun internal", {onClick: () => internalModal()}),
     ] : []));
-    const table = dataTable({sort: null, emptyDesc: "Ubah kata kunci atau jenis akun.", columns: [
+    const table = dataTable({sort: null, noWidth: 52, emptyDesc: "Ubah kata kunci atau jenis akun.", columns: [
         {key: "nama", label: "Nama / Username", render: u => { const s = u.nama && u.nama !== u.username ? `${u.nama} · ${u.username}` : u.username; return html`<span class="p-truncate" title="${s}">${u.nama || u.username}${u.nama && u.nama !== u.username ? html` · <span class="p-hint">${u.username}</span>` : ""}</span>`; }},
         {key: "jenis", label: "Jenis", width: 140, render: u => html`<span class="p-badge p-badge-dot${["superadmin", "pegawai"].includes(u.jenis) ? " p-badge-brand" : ""}">${JENIS_AKUN[u.jenis] || u.jenis}</span>`},
         {key: "hak", label: "Hak Akses", sortable: false, render: u => { const s = hakSummary(u); return html`<span class="p-truncate" title="${s}">${s}</span>`; }},
-        {key: "aktif", label: "Status", width: 160, render: u => u.aktif ? statusBadge("Aktif", "success") : html`<span class="p-badge p-badge-dot">Nonaktif</span>`},
-        {key: "_aksi", label: "Aksi", center: true, width: 80, sortable: false,
+        {key: "aktif", label: "Status", width: 112, render: u => u.aktif ? statusBadge("Aktif", "success") : html`<span class="p-badge p-badge-dot">Nonaktif</span>`},
+        {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false,
             render: u => rowActions(actionsFor(u)), mount: (td, u) => bindRowActions(td, actionsFor(u))},
     ]});
     const search = searchField({placeholder: "Cari nama atau username", onInput: v => { q = v; load(); }});

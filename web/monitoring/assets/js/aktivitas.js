@@ -48,26 +48,26 @@ function renderAktivitas(jenis) {
         const base = [
             {key: "kode_bu", label: "Kode BU", width: 110},
             {key: "nama_bu", label: "Nama BU"},
-            {key: "kategori", label: "Kategori", width: 120, sortable: false, render: r => kategoriBadges(r.kategori)},
+            {key: "kategori", label: "Kategori", width: 96, sortable: false, render: r => kategoriBadges(r.kategori)},
         ];
         const check = r => html`<input type="checkbox" class="p-check-input" data-id="${r.aktivitas_terakhir_id}" aria-label="Pilih ${r.nama_bu}"${sel?.has(r) ? raw(" checked") : ""}>`;
         const cols = grouped ? [
             bulk && {key: "_pick", label: raw('<input type="checkbox" class="p-check-input" data-all aria-label="Pilih semua di halaman ini">'), width: 44, sortable: false, render: check},
-            ...base.map(c => c.key === "kode_bu" ? {...c, width: 104} : c.key === "kategori" ? {...c, width: 100} : c), // sempit: kolom centang + tanggal panjang + "Perlu diisi" harus muat di 1280
+            ...base.map(c => c.key === "kode_bu" ? {...c, width: 104} : c.key === "kategori" ? {...c, width: 88} : c), // sempit: kolom centang + tanggal panjang + "Perlu diisi" harus muat di 1280
             {key: "hasil", label: A.hasilLabel, width: 136, render: r => hasilBadge({jenis, hasil: r.hasil_terakhir, perlu_diisi: r.perlu_diisi})},
             {key: "tanggal", label: "Tanggal Terakhir", width: 300, render: r => html`${formatDateLong(r.tanggal_terakhir)}${r.perlu_diisi ? html` <span class="p-badge p-badge-warning" title="Ada pemeriksaan yang hasilnya belum diisi">Perlu diisi</span>` : ""}`},
             {key: "_aksi", label: "Aksi", center: true, width: 56, sortable: false, render: r => rowActions(lihat(r)), mount: (td, r) => bindRowActions(td, lihat(r))},
         ].filter(Boolean) : jenis === "skk" ? [...base,
             {key: "semester", label: "Kegiatan", width: 112, sortable: false, render: r => `Semester ${r.semester}`},
-            {key: "tanggal", label: "Tanggal Kegiatan", width: 216, render: r => formatDateLong(r.tanggal)},
+            {key: "tanggal", label: "Tanggal Kegiatan", width: 224, render: r => formatDateLong(r.tanggal)},
             {key: "hasil", label: "Kehadiran", width: 130, sortable: false, render: r => hasilBadge(r)},
             {key: "_aksi", label: "Aksi", center: true, width: 72, sortable: false, render: r => rowActions(lihat(r)), mount: (td, r) => bindRowActions(td, lihat(r))},
         ] : [...base,
-            {key: "tanggal", label: "Tanggal", width: 216, render: r => formatDateLong(r.tanggal)},
+            {key: "tanggal", label: "Tanggal", width: 224, render: r => formatDateLong(r.tanggal)},
             {key: "catatan", label: "Catatan", sortable: false, render: r => html`<span class="p-truncate" title="${r.catatan || ""}">${r.catatan || "-"}</span>`},
             {key: "_aksi", label: "Aksi", center: true, width: 72, sortable: false, render: r => rowActions(lapseActs(r)), mount: (td, r) => bindRowActions(td, lapseActs(r))},
         ];
-        const table = dataTable({columns: cols, sort: "tanggal", dir: "desc", lazy: true,
+        const table = dataTable({columns: cols, noWidth: 52, sort: "tanggal", dir: "desc", lazy: true,
             emptyTitle: () => q || kategori || hasil ? "Tidak ada data yang cocok" : `Belum ada ${A.title} ${bulan ? "di bulan ini" : `di ${App.year}`}`,
             emptyDesc: () => q || kategori || hasil ? "Ubah kata kunci atau filter." : "Pilih bulan lain atau ubah kata kunci.",
             fetch: async ({page, size, sort, dir, signal}) => {
@@ -152,7 +152,7 @@ function aktRincianModal(jenis, bu, onChange) {
         canH && {label: "Hapus", danger: true, onClick: () => aktDelete(r, refresh)},
     ].filter(Boolean);
     const t = dataTable({pageSize: 10, sizes: [10], sort: "tanggal", columns: [
-        {key: "tanggal", label: "Tanggal", width: 216, render: r => formatDateLong(r.tanggal)},
+        {key: "tanggal", label: "Tanggal", width: 224, render: r => formatDateLong(r.tanggal)},
         jenis === "skk" && {key: "semester", label: "Kegiatan", width: 110, render: r => `Semester ${r.semester}`},
         A.jam && {key: "jam_mulai", label: "Waktu", width: 120, render: r => waktuText(r)},
         {key: "hasil", label: A.hasilLabel, width: 144, sortable: false, render: r => hasilBadge(r)},

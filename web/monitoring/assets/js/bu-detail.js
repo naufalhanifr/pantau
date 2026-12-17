@@ -42,8 +42,8 @@ function buDetailModal({kode_bu, kategori, tahun = App.year, bulan_tagih, dari, 
         ].filter(Boolean);
     };
     const riwayat = dataTable({pageSize: 10, sizes: [10], sort: "tanggal", columns: [
-        {key: "tanggal", label: "Tanggal", width: 216, render: x => formatDateLong(x.tanggal)},
-        {key: "jenis", label: "Jenis", width: 190, render: x => jenisLabel(x.jenis)},
+        {key: "tanggal", label: "Tanggal", width: 224, render: x => formatDateLong(x.tanggal)},
+        {key: "jenis", label: "Jenis", width: 176, render: x => jenisLabel(x.jenis)},
         {key: "hasil", label: "Hasil", width: 136, sortable: false, render: x => hasilBadge(x)},
         {key: "catatan", label: "Catatan", sortable: false, render: x => html`<span class="p-truncate" title="${x.catatan || ""}">${x.catatan || "-"}</span>`},
         (canL || canU || canH) && {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false, render: x => rowActions(acts(x)), mount: (td, x) => bindRowActions(td, acts(x))},

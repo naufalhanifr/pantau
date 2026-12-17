@@ -45,13 +45,13 @@ async function suratBuat(body, jenis, st) {
     const nomor = new Map();
     let rows = [];
     const check = (r) => html`<input type="checkbox" class="p-check-input" data-id="${r.aktivitas_id}" aria-label="Pilih ${r.nama_bu} ${formatDate(r.tanggal)}"${r.surat ? raw(' disabled title="Surat untuk aktivitas ini masih aktif."') : ""}${sel.has(r) ? raw(" checked") : ""}>`;
-    const table = dataTable({pageSize: 20, sizes: [20, 50, 100], sort: "tanggal", dir: "asc", rowNo: true, columns: [
+    const table = dataTable({pageSize: 20, sizes: [20, 50, 100], sort: "tanggal", dir: "asc", rowNo: true, noWidth: 52, columns: [
         {key: "_pick", label: raw('<input type="checkbox" class="p-check-input" data-all aria-label="Pilih semua aktivitas yang belum punya surat">'), width: 48, sortable: false, render: check},
-        {key: "tanggal", label: "Tgl Pemeriksaan", width: 166, render: r => formatDateShort(r.tanggal)},
+        {key: "tanggal", label: "Tgl Pemeriksaan", width: 164, render: r => formatDateShort(r.tanggal)},
         jenis === "riktor" && {key: "jam_mulai", label: "Waktu", width: 130, render: r => waktuText(r)},
         {key: "kode_bu", label: "Kode BU", width: 110},
         {key: "nama_bu", label: "Nama BU"},
-        {key: "surat", label: "Status Surat", width: 250, sortable: false, render: r => r.surat ? html`<span class="p-badge p-badge-success" title="${r.surat.nomor}">Sudah dibuat · ${r.surat.nomor}</span>` : html`<span class="p-badge">Belum dibuat</span>`},
+        {key: "surat", label: "Status Surat", width: 242, sortable: false, render: r => r.surat ? html`<span class="p-badge p-badge-success" title="${r.surat.nomor}">Sudah dibuat · ${r.surat.nomor}</span>` : html`<span class="p-badge">Belum dibuat</span>`},
     ].filter(Boolean), emptyTitle: `Belum ada ${S.sumber} pada rentang ini`, emptyDesc: `Jadwalkan dulu lewat Aktivitas → ${S.sumber} → Tambah aktivitas, atau ubah rentang bulan.`});
     // Centang bertahan saat urut/halaman berganti; lepas hanya setelah surat dibuat atau lewat "Hapus pilihan". Header hanya mengubah baris di halaman yang tampil.
     const clearBtn = button("Hapus pilihan", {kind: "secondary", onClick: () => sel.clear()});
@@ -153,11 +153,11 @@ async function suratRiwayat(body, jenis, st) {
     const table = dataTable({sort: "dibuat_at", dir: "desc", noWidth: 52, columns: [
         {key: "_pick", label: raw('<input type="checkbox" class="p-check-input" data-all aria-label="Pilih semua surat aktif">'), width: 40, sortable: false,
             render: r => html`<input type="checkbox" class="p-check-input" data-id="${r.id}" aria-label="Pilih surat ${r.nomor}"${r.status !== "aktif" ? raw(" disabled") : ""}${sel.has(r) ? raw(" checked") : ""}>`},
-        {key: "dibuat_at", label: "Tgl Dibuat", width: 112, render: r => formatDateShort(String(r.dibuat_at).slice(0, 10))},
+        {key: "dibuat_at", label: "Tgl Dibuat", width: 114, render: r => formatDateShort(String(r.dibuat_at).slice(0, 10))},
         {key: "nomor", label: "Nomor", width: 148},
         {key: "nama_bu", label: "BU", min: 170, render: r => html`<span class="p-truncate" title="${r.kode_bu} · ${r.nama_bu}">${r.nama_bu}</span>`},
-        {key: "tanggal_pemeriksaan", label: "Tgl Pemeriksaan", width: 154, render: r => formatDateShort(r.tanggal_pemeriksaan)},
-        {key: "dibuat_oleh", label: "Dibuat oleh", width: 150, render: r => html`<span class="p-truncate" title="${r.dibuat_oleh}">${r.dibuat_oleh}</span>`},
+        {key: "tanggal_pemeriksaan", label: "Tgl Pemeriksaan", width: 156, render: r => formatDateShort(r.tanggal_pemeriksaan)},
+        {key: "dibuat_oleh", label: "Dibuat oleh", width: 130, render: r => html`<span class="p-truncate" title="${r.dibuat_oleh}">${r.dibuat_oleh}</span>`},
         {key: "status", label: "Status", width: 102, render: r => r.status === "aktif" ? statusBadge("Aktif", "success") : html`<span class="p-badge p-badge-error" title="Dibatalkan ${r.dibatalkan_oleh || ""} ${r.dibatalkan_at ? formatDateTime(r.dibatalkan_at) : ""}">Dibatalkan</span>`},
         {key: "_aksi", label: "Aksi", center: true, width: 56, sortable: false,
             render: r => acts(r).length ? html`<button type="button" class="p-icon-btn" title="Aksi" aria-label="Aksi surat ${r.nomor}" aria-haspopup="menu" aria-expanded="false">${icon("more-vertical")}</button>` : "-",

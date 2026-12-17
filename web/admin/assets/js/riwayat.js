@@ -11,8 +11,8 @@ function renderRiwayat(content, jenis) {
         {key: "source", label: "Nama File", min: 100, render: r => html`<span class="p-truncate" title="${r.action === "upload" ? r.source || "" : ""}">${r.action === "upload" ? r.source || "-" : "-"}</span>`},
         {key: "jenis", label: "Jenis", width: 100, render: r => JENIS_LOG[r.jenis] || r.jenis || "-"},
         {key: "bulan", label: "Bulan", width: 136, render: r => r.bulan ? `${r.bulan} ${r.tahun || App.year}` : "-"},
-        {key: "rows_written", label: "Baris Disimpan", num: true, width: 144, render: r => formatNumber(r.rows_written)},
-        {key: "rows_deleted", label: "Baris Dihapus", num: true, width: 136, render: r => formatNumber(r.rows_deleted)},
+        {key: "rows_written", label: "Baris Disimpan", num: true, width: 146, render: r => formatNumber(r.rows_written)},
+        {key: "rows_deleted", label: "Baris Dihapus", num: true, width: 138, render: r => formatNumber(r.rows_deleted)},
     ]});
     $(".p-table", table).classList.add("p-table-tight");
     content.append(card({title: "Log Perubahan", body: table}));

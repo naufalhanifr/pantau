@@ -1,10 +1,10 @@
 // Alih Segmen → Monitoring. Pegawai: tab PPU BU dan PPU PN sesuai hak Lihat. Akun BU/SKPD/Satker: tanpa tab, hanya data sendiri.
 const BU_COLUMNS = [
-    {key: "kode_bu", label: "Kode BU", width: 120},
+    {key: "kode_bu", label: "Kode BU", width: 112},
     {key: "nama_bu", label: "Nama Badan Usaha"},
-    {key: "tagihan", label: "Tagihan", num: true, width: 170, render: r => formatRupiah(r.tagihan)},
-    {key: "bayar", label: "Pembayaran", num: true, width: 170, render: r => formatRupiah(r.bayar)},
-    {key: "sisa", label: "Sisa Tagihan", num: true, width: 170, render: r => formatRupiah(r.sisa)},
+    {key: "tagihan", label: "Tagihan", num: true, width: 160, render: r => formatRupiah(r.tagihan)},
+    {key: "bayar", label: "Pembayaran", num: true, width: 160, render: r => formatRupiah(r.bayar)},
+    {key: "sisa", label: "Sisa Tagihan", num: true, width: 160, render: r => formatRupiah(r.sisa)},
 ];
 const TREND_SERIES = [
     {key: "tagihan", label: "Tagihan", color: "--pantau-chart-tagihan"},

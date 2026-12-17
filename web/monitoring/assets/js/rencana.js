@@ -59,10 +59,10 @@ function renderRencana(content, params) {
         (canT || canU) && {key: "_pick", label: raw('<input type="checkbox" class="p-check-input" data-all aria-label="Pilih semua rencana">'), width: 40, sortable: false, render: check},
         {key: "kode_bu", label: "Kode BU", width: 104},
         {key: "nama_bu", label: "Nama BU", min: 100, render: r => html`<span class="p-truncate" title="${r.nama_bu}">${r.nama_bu}</span>`},
-        {key: "kategori", label: "Kategori", width: 102, render: r => html`<span class="p-badge">${RENCANA_KAT[r.kategori]}</span>`},
-        {key: "sisa_piutang", label: "Sisa Piutang", num: true, width: 154, render: r => rupiahOrDash(r.sisa_piutang)},
-        {key: "tanggal", label: "Tgl Pemeriksaan", width: 146, sortable: false, render: rencanaTanggalCell},
-        {key: "status", label: "Pemeriksaan", width: 158, sortable: false, render: rencanaStatus},
+        {key: "kategori", label: "Kategori", width: 104, render: r => html`<span class="p-badge">${RENCANA_KAT[r.kategori]}</span>`},
+        {key: "sisa_piutang", label: "Sisa Piutang", num: true, width: 148, render: r => rupiahOrDash(r.sisa_piutang)},
+        {key: "tanggal", label: "Tgl Pemeriksaan", width: 148, sortable: false, render: rencanaTanggalCell},
+        {key: "status", label: "Pemeriksaan", width: 157, sortable: false, render: rencanaStatus},
         {key: "_aksi", label: "Aksi", center: true, width: 56, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))},
     ].filter(Boolean), emptyTitle: () => q || kategori || status ? "Tidak ada data yang cocok" : "Belum ada rencana di bulan ini", emptyDesc: () => q || kategori || status ? "Ubah kata cari, Kategori, atau Status." : "Pilih bulan lain atau tambah BU ke rencana."});
     $(".p-table", table).classList.add("p-table-tight"); // 12px sisi sel: tujuh kolom harus muat di 1280 tanpa gulir

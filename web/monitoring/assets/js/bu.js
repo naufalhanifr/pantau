@@ -100,7 +100,7 @@ function renderBuMonitoring(content, params) {
             {key: "nama_bu", label: "Nama Badan Usaha"},
             {key: "kategori", label: "Kategori", width: 130, sortable: false, render: r => kategoriBadges(r.kategori)},
             {key: "tunggakan", label: "Total Tunggakan", num: true, width: 170, render: r => formatRupiah(r.tunggakan)},
-            {key: "terakhir", label: "Aktivitas Terakhir", width: 220, sortable: false, render: r => r.terakhir || "-"},
+            {key: "terakhir", label: "Aktivitas Terakhir", width: 188, sortable: false, render: r => r.terakhir || "-"},
             ...lihatColumn(tab === "l3" || (tab !== "l2" && !Session.can("bu_l2")) ? "bu_l3" : "bu_l2", r => buDetailModal({kode_bu: r.kode_bu, kategori: buDetailKategori(tab, r), dari: from, sampai: to, onChange: load})),
         ], emptyTitle: "Belum ada data pada periode ini"});
         body.append(card({title: `10 ${name} dengan Total Tunggakan Tertinggi`, body: top}));
@@ -143,17 +143,17 @@ function renderBuList(level) {
         const cols = level === "l2" ? [
             {key: "kode_bu", label: "Kode BU", width: 110},
             {key: "nama_bu", label: "Nama BU", min: 150},
-            {key: "bulan", label: "Bulan Tagih", width: 130},
-            {key: "sisa_piutang", label: "Sisa Piutang", num: true, width: 160, render: r => formatRupiah(r.sisa_piutang)},
+            {key: "bulan", label: "Bulan Tagih", width: 132},
+            {key: "sisa_piutang", label: "Sisa Piutang", num: true, width: 148, render: r => formatRupiah(r.sisa_piutang)},
             {key: "status", label: "Status", width: 140, render: r => statusBadge(r.status, r.status === "Lunas" ? "success" : "warning")},
-            {key: "aktivitas", label: "Jumlah Aktivitas", num: true, width: 164, render: r => formatNumber(r.aktivitas)},
+            {key: "aktivitas", label: "Jumlah Aktivitas", num: true, width: 166, render: r => formatNumber(r.aktivitas)},
         ] : [
             {key: "kode_bu", label: "Kode BU", width: 112},
             {key: "nama_bu", label: "Nama BU"},
             {key: "sisa_piutang", label: "Sisa Piutang", num: true, width: 180, render: r => formatRupiah(r.sisa_piutang)},
             {key: "status_kepatuhan", label: "Status Kepatuhan", width: 200, render: r => r.status_kepatuhan ? statusBadge(r.status_kepatuhan, r.status_kepatuhan === "Lunas" ? "success" : "brand") : "-"},
         ];
-        const table = dataTable({sort: "sisa_piutang", columns: [...cols,
+        const table = dataTable({sort: "sisa_piutang", noWidth: 52, columns: [...cols,
             {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))}],
             emptyTitle: "Tidak ada BU yang cocok", emptyDesc: "Ubah rentang bulan, kata kunci, atau filter."});
         table.setLoading();
