@@ -47,7 +47,7 @@ async function suratBuat(body, jenis, st) {
     const check = (r) => html`<input type="checkbox" class="p-check-input" data-id="${r.aktivitas_id}" aria-label="Pilih ${r.nama_bu} ${formatDate(r.tanggal)}"${r.surat ? raw(' disabled title="Surat untuk aktivitas ini masih aktif."') : ""}${sel.has(r) ? raw(" checked") : ""}>`;
     const table = dataTable({pageSize: 20, sizes: [20, 50, 100], sort: "tanggal", dir: "asc", rowNo: true, columns: [
         {key: "_pick", label: raw('<input type="checkbox" class="p-check-input" data-all aria-label="Pilih semua aktivitas yang belum punya surat">'), width: 48, sortable: false, render: check},
-        {key: "tanggal", label: "Tanggal Pemeriksaan", width: 200, render: r => formatDate(r.tanggal)},
+        {key: "tanggal", label: "Tanggal Pemeriksaan", width: 150, render: r => formatDateShort(r.tanggal)},
         jenis === "riktor" && {key: "jam_mulai", label: "Waktu", width: 130, render: r => waktuText(r)},
         {key: "kode_bu", label: "Kode BU", width: 110},
         {key: "nama_bu", label: "Nama BU"},
@@ -55,6 +55,7 @@ async function suratBuat(body, jenis, st) {
     ].filter(Boolean), emptyTitle: `Belum ada ${S.sumber} pada rentang ini`, emptyDesc: `Jadwalkan dulu lewat Aktivitas → ${S.sumber} → Tambah aktivitas, atau ubah rentang bulan.`});
     // Centang bertahan saat urut/halaman berganti; lepas hanya setelah surat dibuat atau lewat "Hapus pilihan". Header hanya mengubah baris di halaman yang tampil.
     const clearBtn = button("Hapus pilihan", {kind: "secondary", onClick: () => sel.clear()});
+    $(".p-table", table).classList.add("p-table-headwrap");
     const kandidat = card({title: `Aktivitas ${S.sumber}`, right: clearBtn, body: table});
     const sel = rowSelection({root: table, rows: () => rows, keyOf: r => r.aktivitas_id, onChange: s => { clearBtn.disabled = !s.size; drawPreview(); }});
 
@@ -86,7 +87,7 @@ async function suratBuat(body, jenis, st) {
         $("span", buat).textContent = `Buat surat (${sel.length})`;
         buat.disabled = !sel.length;
         if (!sel.length) { prevBody.replaceChildren(emptyState({title: "Belum ada aktivitas dipilih", desc: "Centang aktivitas di tabel di atas."})); return; }
-        prevBody.innerHTML = html`<div class="p-table-wrap"><table class="p-table" style="min-width:760px"><colgroup><col style="width:64px"><col><col style="width:240px"><col style="width:200px"></colgroup><thead><tr><th scope="col">No</th><th scope="col">Nama BU</th><th scope="col">Nomor Urut</th><th scope="col">Nomor Lengkap</th></tr></thead><tbody>${sel.map((r, i) => html`<tr><td>${i + 1}</td><td>${r.nama_bu}<span class="p-hint" style="display:block;font-weight:400">${formatDate(r.tanggal)}</span></td><td><div class="p-field${errors[r.aktivitas_id] ? " p-field-error" : ""}"><div class="p-control"><input type="number" min="1" step="1" inputmode="numeric" data-nomor="${r.aktivitas_id}" aria-label="Nomor urut ${r.nama_bu}" value="${nomor.get(r.aktivitas_id) || ""}" placeholder="Isi nomor urut"></div>${errors[r.aktivitas_id] ? html`<p class="p-hint" role="alert">${errors[r.aktivitas_id]}</p>` : ""}</div></td><td data-lengkap="${r.aktivitas_id}">${nomorLengkap(nomor.get(r.aktivitas_id), tgl)}</td></tr>`)}</tbody></table></div>`;
+        prevBody.innerHTML = html`<div class="p-table-wrap"><table class="p-table" style="min-width:760px"><colgroup><col style="width:64px"><col><col style="width:240px"><col style="width:200px"></colgroup><thead><tr><th scope="col">No</th><th scope="col">Nama BU</th><th scope="col">Nomor Urut</th><th scope="col">Nomor Lengkap</th></tr></thead><tbody>${sel.map((r, i) => html`<tr><td>${i + 1}</td><td>${r.nama_bu}<span class="p-hint" style="display:block;font-weight:400">${formatDateShort(r.tanggal)}</span></td><td><div class="p-field${errors[r.aktivitas_id] ? " p-field-error" : ""}"><div class="p-control"><input type="number" min="1" step="1" inputmode="numeric" data-nomor="${r.aktivitas_id}" aria-label="Nomor urut ${r.nama_bu}" value="${nomor.get(r.aktivitas_id) || ""}" placeholder="Isi nomor urut"></div>${errors[r.aktivitas_id] ? html`<p class="p-hint" role="alert">${errors[r.aktivitas_id]}</p>` : ""}</div></td><td data-lengkap="${r.aktivitas_id}">${nomorLengkap(nomor.get(r.aktivitas_id), tgl)}</td></tr>`)}</tbody></table></div>`;
     }
     prevBody.addEventListener("input", e => {
         const id = Number(e.target.dataset.nomor); if (!id) return;
@@ -151,11 +152,11 @@ async function suratRiwayat(body, jenis, st) {
     const table = dataTable({sort: "dibuat_at", dir: "desc", noWidth: 52, columns: [
         {key: "_pick", label: raw('<input type="checkbox" class="p-check-input" data-all aria-label="Pilih semua surat aktif">'), width: 40, sortable: false,
             render: r => html`<input type="checkbox" class="p-check-input" data-id="${r.id}" aria-label="Pilih surat ${r.nomor}"${r.status !== "aktif" ? raw(" disabled") : ""}${sel.has(r) ? raw(" checked") : ""}>`},
-        {key: "dibuat_at", label: "Tanggal Dibuat", width: 164, render: r => formatDate(String(r.dibuat_at).slice(0, 10))},
+        {key: "dibuat_at", label: "Tanggal Dibuat", width: 120, render: r => formatDateShort(String(r.dibuat_at).slice(0, 10))},
         {key: "nomor", label: "Nomor", width: 148},
-        {key: "nama_bu", label: "BU", min: 110, render: r => html`<span class="p-truncate" title="${r.kode_bu} · ${r.nama_bu}">${r.nama_bu}</span>`},
-        {key: "tanggal_pemeriksaan", label: "Tanggal Pemeriksaan", width: 164, render: r => formatDate(r.tanggal_pemeriksaan)},
-        {key: "dibuat_oleh", label: "Dibuat oleh", width: 144, render: r => html`<span class="p-truncate" title="${r.dibuat_oleh}">${r.dibuat_oleh}</span>`},
+        {key: "nama_bu", label: "BU", min: 220, render: r => html`<span class="p-truncate" title="${r.kode_bu} · ${r.nama_bu}">${r.nama_bu}</span>`},
+        {key: "tanggal_pemeriksaan", label: "Tanggal Pemeriksaan", width: 128, render: r => formatDateShort(r.tanggal_pemeriksaan)},
+        {key: "dibuat_oleh", label: "Dibuat oleh", width: 120, render: r => html`<span class="p-truncate" title="${r.dibuat_oleh}">${r.dibuat_oleh}</span>`},
         {key: "status", label: "Status", width: 104, render: r => r.status === "aktif" ? statusBadge("Aktif", "success") : html`<span class="p-badge p-badge-error" title="Dibatalkan ${r.dibatalkan_oleh || ""} ${r.dibatalkan_at ? formatDateTime(r.dibatalkan_at) : ""}">Dibatalkan</span>`},
         {key: "_aksi", label: "Aksi", center: true, width: 56, sortable: false,
             render: r => acts(r).length ? html`<button type="button" class="p-icon-btn" title="Aksi" aria-label="Aksi surat ${r.nomor}" aria-haspopup="menu" aria-expanded="false">${icon("more-vertical")}</button>` : "-",
