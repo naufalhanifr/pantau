@@ -21,7 +21,7 @@ function hakSummary(u) {
 function hakMatrix(value, limit, label) {
     const wrap = document.createElement("table");
     wrap.className = "a-hak";
-    wrap.innerHTML = html`<caption class="p-sr">${label}</caption><thead><tr><th scope="col" style="width:56px">No</th><th scope="col">Menu</th>${HAK_AKSI.map(([, l]) => html`<th scope="col" class="is-center" style="width:96px">${l}</th>`)}</tr></thead><tbody>${HAK_MENUS.map(([m, ml], i) => html`<tr><td>${i + 1}</td><th scope="row">${ml}</th>${HAK_AKSI.map(([a, al]) => {
+    wrap.innerHTML = html`<caption class="p-sr">${label}</caption><thead><tr><th scope="col" class="a-hak-no">No</th><th scope="col">Menu</th>${HAK_AKSI.map(([, l]) => html`<th scope="col" class="is-center a-hak-aksi">${l}</th>`)}</tr></thead><tbody>${HAK_MENUS.map(([m, ml], i) => html`<tr><td>${i + 1}</td><th scope="row">${ml}</th>${HAK_AKSI.map(([a, al]) => {
         const blocked = limit && !limit[m]?.[a];
         return html`<td class="is-center"><input type="checkbox" class="p-check-input" data-m="${m}" data-a="${a}" aria-label="${al} ${ml}"${value?.[m]?.[a] ? raw(" checked") : ""}${blocked ? raw(' disabled title="Di luar batas hak Anda"') : ""}></td>`;
     })}</tr>`)}</tbody>`;

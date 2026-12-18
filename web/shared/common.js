@@ -683,6 +683,8 @@ function errorState(err, retry) {
 // ---------- Tabel data: kolom No, sort per kolom, pagination 10/20/50/100, state memuat/kosong/gagal ----------
 // columns: [{key, label, num, center, width (kolom tanpa width = fleksibel, min = lebar cadangan), sortable=true, render(row,i) → html}]
 // Mode klien: setRows(rows). Mode server: fetch({page,size,sort,dir}) → {total, rows}.
+let measureCtx;
+function textWidth(t, font) { measureCtx ||= document.createElement("canvas").getContext("2d"); measureCtx.font = font; return measureCtx.measureText(String(t)).width; }
 function dataTable({columns, pageSize = 10, sizes = [10, 20, 50, 100], fetch: fetcher, sort = null, dir = "desc", emptyTitle, emptyDesc, rowNo = true, noWidth = 64, pagination = true, lazy = false, skeletonRows}) {
     const root = document.createElement("div");
     const state = {rows: [], total: 0, page: 1, size: pageSize, sort, dir, loading: true, error: null};
@@ -690,7 +692,9 @@ function dataTable({columns, pageSize = 10, sizes = [10, 20, 50, 100], fetch: fe
     let shown = false, ctl = null, retry = null, anchor = null;
     const cols = rowNo ? [{key: "_no", label: "No", width: noWidth, sortable: false}, ...columns] : columns;
     // Fixed layout squeezes auto columns to 0 on narrow screens; reserve 160px each so the wrap scrolls instead.
-    const minW = cols.reduce((n, c) => n + (c.width || c.min || 160), 0);
+    // Di HP (<1024px) kolom fleksibel minimal 160px dan cukup lebar untuk judul + ikon sort (ukuran teks diukur, tombol sort tidak keluar sel).
+    const phone = innerWidth < 1024, flexMin = phone ? Math.max(160, ...cols.filter(c => !c.width).map(c => c.min || 0), ...cols.filter(c => !c.width).map(c => Math.ceil(textWidth(c.label, "600 14px Inter")) + (c.sortable === false ? 0 : 20) + 32)) : 0;
+    const minW = cols.reduce((n, c) => n + (c.width || (phone ? flexMin : c.min || 160)), 0);
     root.innerHTML = html`<div class="p-table-wrap"><table class="p-table" style="min-width:${minW}px"><colgroup>${cols.map(c => html`<col${c.width ? raw(` style="width:${c.width}px"`) : ""}>`)}</colgroup><thead><tr>${cols.map(c => html`<th scope="col" class="${c.num ? "is-num" : c.center ? "is-center" : ""}">${c.sortable === false ? c.label : html`<button type="button" class="p-sort" data-key="${c.key}">${c.label}${icon("sort", "p-icon-16")}</button>`}</th>`)}</tr></thead><tbody></tbody></table></div>${pagination ? raw('<div class="p-pagination"></div>') : ""}`;
     const tbody = $("tbody", root), pag = $(".p-pagination", root), wrap = $(".p-table-wrap", root);
     // Ganti halaman: tinggi daftar baris dikunci setinggi tertinggi yang pernah tampil, jadi halaman terakhir yang lebih pendek tidak memendekkan dokumen

@@ -57,7 +57,9 @@
 .a-hak tr:last-child td { border-bottom: 0; }
 .a-hak th { color: var(--pantau-text-secondary); font-weight: 500; font-size: var(--pantau-font-size-text-sm); }
 .a-hak .is-center { text-align: center; }
-@media (max-width: 560px) { .a-hak th, .a-hak td { padding-inline: 8px; } }
+.a-hak-no { width: 56px; }
+.a-hak-aksi { width: 96px; }
+@media (max-width: 560px) { .a-hak th, .a-hak td { padding-inline: 4px; } .a-hak-no { width: 32px; } .a-hak-aksi { width: 56px; } }
 .a-pick { max-height: 320px; overflow: auto; border: 1px solid var(--pantau-border-default); border-radius: var(--pantau-radius-md); }
 .a-pick label { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--pantau-border-default); }
 .a-pick label:last-child { border-bottom: 0; }
