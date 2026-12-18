@@ -1,6 +1,6 @@
 /* Kerangka aplikasi: Sidebar 240 (Nav section, Nav item), Top bar 72, Content 24, Page head; halaman login. */
-.p-app { display: flex; min-height: 100vh; background: var(--pantau-bg-primary); }
-.p-sidebar { position: sticky; top: 0; flex: none; display: flex; flex-direction: column; gap: 4px; width: var(--pantau-sidebar-width); height: 100vh; padding: 0 12px 16px; overflow-y: auto; scroll-padding-block: 8px; background: var(--pantau-bg-primary); border-right: 1px solid var(--pantau-border-default); }
+.p-app { display: flex; min-height: 100vh; min-height: 100dvh; background: var(--pantau-bg-primary); }
+.p-sidebar { position: sticky; top: 0; flex: none; display: flex; flex-direction: column; gap: 4px; width: var(--pantau-sidebar-width); height: 100vh; height: 100dvh; padding: 0 12px 16px; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scroll-padding-block: 8px; background: var(--pantau-bg-primary); border-right: 1px solid var(--pantau-border-default); }
 /* Header logo setinggi Top bar; garis bawah selebar Sidebar, sejajar garis bawah Top bar (Figma: Header line). */
 .p-sidebar-brand { flex: none; display: flex; align-items: flex-start; height: var(--pantau-topbar-height); margin: 0 -12px; padding: 16px 24px 0; border-bottom: 1px solid var(--pantau-border-default); }
 .p-sidebar-brand img { display: block; width: 86px; height: 40px; }
@@ -38,7 +38,8 @@
 .p-topbar-toggle { color: var(--pantau-text-brand); }
 .p-topbar-toggle .p-icon { color: var(--pantau-fg-brand); }
 .p-topbar-clock { flex: 1; min-width: 0; color: var(--pantau-text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.p-topbar-year { width: 140px; }
+.p-topbar-year { flex: 0 1 140px; width: 140px; min-width: 0; }
+@media (max-width: 1023px) { .p-topbar-year { flex-basis: 152px; width: 152px; } }
 .p-topbar-divider { width: 1px; height: 24px; background: var(--pantau-border-default); }
 .p-avatar { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; border: 1px solid var(--pantau-bg-brand-soft-hover); border-radius: var(--pantau-radius-full); background: var(--pantau-bg-brand-soft); color: var(--pantau-text-brand); font-size: var(--pantau-font-size-text-xs); line-height: var(--pantau-line-height-text-xs); font-weight: 600; }
 .p-user { display: flex; align-items: center; gap: 8px; padding: 4px; border: 0; border-radius: var(--pantau-radius-md); background: none; text-align: left; }
@@ -55,42 +56,47 @@
 .p-page-title { font-size: var(--pantau-font-size-display-xs); line-height: var(--pantau-line-height-display-xs); font-weight: 600; color: var(--pantau-text-primary); }
 .p-page-desc { font-size: var(--pantau-font-size-text-md); line-height: var(--pantau-line-height-text-md); color: var(--pantau-text-secondary); }
 .p-page-actions { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
-.p-page-actions > .p-field { width: 160px; }
-.p-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+.p-page-actions > .p-field { width: min(160px, 100%); }
+.p-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 16px; }
 
-/* Sidebar ciut 68px (desktop): hanya ikon, logo Mark 40x40; sub menu disembunyikan, label tetap terbaca pembaca layar.
-   Ciut/lebar dianimasikan 200ms: lebar sidebar (konten bergeser mengikuti), label dan logo memudar, tidak ada display:none yang membuat lompat. */
-@media (min-width: 1024px) {
-  .p-sidebar { overflow-x: hidden; transition: width .2s ease-out; }
-  .p-sidebar-brand { position: relative; transition: margin-bottom .2s ease-out; }
-  .p-sidebar-brand .p-brand-full { flex: none; transition: opacity .2s ease-out; }
-  .p-sidebar-brand .p-brand-mark { display: block; position: absolute; top: 16px; left: 14px; opacity: 0; pointer-events: none; transition: opacity .2s ease-out; }
-  .p-app.is-nav-collapsed .p-sidebar { width: 68px; }
-  .p-app.is-nav-collapsed .p-sidebar-brand { margin-bottom: 12px; }
-  .p-app.is-nav-collapsed .p-brand-full { opacity: 0; }
-  .p-app.is-nav-collapsed .p-sidebar-brand .p-brand-mark { opacity: 1; }
-  .p-app.is-nav-collapsed .p-nav-section { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; }
-  .p-app.is-nav-collapsed .p-nav-chevron { opacity: 0; }
-  .p-app.is-nav-collapsed .p-nav-item > span { opacity: 0; }
-  .p-app.is-nav-collapsed .p-nav-group > .p-nav-sub { grid-template-rows: 0fr; margin-top: 0; visibility: hidden; transition: grid-template-rows .2s ease-out, margin-top .2s ease-out, visibility 0s linear .2s; }
-}
-/* Layar sempit: sidebar menjadi laci di atas konten. */
+/* Sidebar ciut 68px ("rail", kelas is-rail dari common.js syncNav): hanya ikon, logo Mark 40x40; sub menu disembunyikan, label tetap terbaca pembaca layar.
+   Desktop: rail = ciut (disimpan). Layar sempit: rail = laci tertutup. Ciut/lebar dianimasikan 200ms: lebar sidebar, label dan logo memudar, tidak ada display:none yang membuat lompat. */
+.p-sidebar { transition: width .2s ease-out; }
+.p-sidebar-brand { position: relative; transition: margin-bottom .2s ease-out; }
+.p-sidebar-brand .p-brand-full { flex: none; transition: opacity .2s ease-out; }
+.p-sidebar-brand .p-brand-mark { display: block; position: absolute; top: 16px; left: 14px; opacity: 0; pointer-events: none; transition: opacity .2s ease-out; }
+.p-app.is-rail .p-sidebar { width: var(--pantau-sidebar-collapsed); }
+.p-app.is-rail .p-sidebar-brand { margin-bottom: 12px; }
+.p-app.is-rail .p-brand-full { opacity: 0; }
+.p-app.is-rail .p-sidebar-brand .p-brand-mark { opacity: 1; }
+.p-app.is-rail .p-nav-section { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; }
+.p-app.is-rail .p-nav-chevron { opacity: 0; }
+.p-app.is-rail .p-nav-item > span { opacity: 0; }
+.p-app.is-rail .p-nav-group > .p-nav-sub { grid-template-rows: 0fr; margin-top: 0; visibility: hidden; transition: grid-template-rows .2s ease-out, margin-top .2s ease-out, visibility 0s linear .2s; }
+.p-nav-backdrop, .p-sidebar-close { display: none; }
+/* Layar sempit (<1024px): rail 68px selalu tampak di kiri dan konten di sebelahnya (lebar = layar - 68); "Tampilkan" atau ikon grup membuka sidebar 240px sebagai lapisan di atas konten dengan latar gelap. Tidak disimpan ke localStorage. */
 @media (max-width: 1023px) {
-  .p-sidebar { position: fixed; left: 0; z-index: 40; box-shadow: var(--pantau-shadow-lg); }
-  /* Laci: geser lewat transform; visibility menjaga menu tertutup tak bisa difokus. */
-  .p-sidebar { transform: translateX(-100%); visibility: hidden; transition: transform .18s ease-out, visibility 0s linear .18s; }
-  .p-app.is-nav-open .p-sidebar { transform: none; visibility: visible; transition: transform .18s ease-out; }
-  .p-topbar { padding: 16px; gap: 12px; }
-  .p-topbar-clock, .p-topbar-divider-clock { display: none; }
+  .p-sidebar { position: fixed; left: 0; z-index: 40; padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+  /* Ruang kosong di bawah menu terakhir agar bisa digulir ke atas bilah alat Safari. */
+  .p-sidebar nav { padding-bottom: 48px; }
+  .p-app:not(.is-rail) .p-sidebar { box-shadow: var(--pantau-shadow-lg); }
+  /* Tombol topbar tertutup sidebar saat terbuka: tombol Sembunyikan ada di header sidebar. */
+  .p-app:not(.is-rail) .p-sidebar-close { display: inline-flex; position: absolute; top: 16px; right: 12px; width: 40px; padding: 0; }
+  .p-main { margin-left: var(--pantau-sidebar-collapsed); }
+  .p-nav-backdrop { display: block; position: fixed; inset: 0; z-index: 30; background: var(--pantau-bg-overlay); opacity: 0; visibility: hidden; transition: opacity .2s ease-out, visibility 0s linear .2s; }
+  .p-app:not(.is-rail) .p-nav-backdrop { opacity: 1; visibility: visible; transition: opacity .2s ease-out; }
+  .p-topbar { padding: 16px 12px; gap: 8px; }
+  .p-topbar-clock, .p-topbar-divider { display: none; }
+  .p-topbar-toggle { margin-right: auto; }
   .p-user-text { display: none; }
   .p-content { padding: 16px; }
 }
 
 /* Label tombol sidebar tidak muat di layar sangat sempit: ikon saja, aria-label tetap. */
-@media (max-width: 479px) { .p-topbar-toggle-text { display: none; } }
+@media (max-width: 479px) { .p-topbar-toggle-text { display: none; } .p-topbar-toggle { width: 40px; padding: 0; } }
 
 /* Login dan ganti kata sandi */
-.p-login { display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 24px 16px; background: var(--pantau-bg-primary); }
+.p-login { display: flex; align-items: center; justify-content: center; min-height: 100vh; min-height: 100dvh; padding: 24px 16px; background: var(--pantau-bg-primary); }
 .p-login-card { display: flex; flex-direction: column; gap: 24px; width: min(480px, 100%); padding: 32px; border: 1px solid var(--pantau-border-default); border-radius: var(--pantau-radius-md); background: var(--pantau-bg-primary); }
 .p-login-card img { width: 86px; height: 40px; }
 .p-login-card h1 { font-size: var(--pantau-font-size-display-xs); line-height: var(--pantau-line-height-display-xs); font-weight: 600; color: var(--pantau-text-primary); }
