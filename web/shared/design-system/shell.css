@@ -39,8 +39,7 @@
 .p-topbar-toggle { color: var(--pantau-text-brand); }
 .p-topbar-toggle .p-icon { color: var(--pantau-fg-brand); }
 .p-topbar-clock { flex: 1; min-width: 0; color: var(--pantau-text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.p-topbar-year { flex: 0 1 140px; width: 140px; min-width: 0; }
-@media (max-width: 1023px) { .p-topbar-year { flex-basis: 152px; width: 152px; } }
+.p-topbar-year { flex: 0 1 104px; width: 104px; min-width: 0; }
 .p-topbar-divider { width: 1px; height: 24px; background: var(--pantau-border-default); }
 .p-avatar { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; border: 1px solid var(--pantau-bg-brand-soft-hover); border-radius: var(--pantau-radius-full); background: var(--pantau-bg-brand-soft); color: var(--pantau-text-brand); font-size: var(--pantau-font-size-text-xs); line-height: var(--pantau-line-height-text-xs); font-weight: 600; }
 .p-user { display: flex; align-items: center; gap: 8px; padding: 4px; border: 0; border-radius: var(--pantau-radius-md); background: none; text-align: left; }
