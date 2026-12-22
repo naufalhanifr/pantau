@@ -1,7 +1,7 @@
-// Badan Usaha → Aktivitas (Pemeriksaan Lapangan, Pemeriksaan Kantor, SKK, Lapse). Daftar dikelompokkan dan dipaging di server.
+// Badan Usaha → Aktivitas (Pemeriksaan Kantor, Pemeriksaan Lapangan, SKK, Lapse). Daftar dikelompokkan dan dipaging di server.
 const AKT = {
-    lapangan: {title: "Pemeriksaan Lapangan", desc: "Petugas datang ke kantor BU untuk memeriksa kepatuhannya.", hasil: ["Ditemukan", "Tidak ditemukan"], hasilLabel: "Ditemukan", filter: [["ya", "Ditemukan"], ["tidak", "Tidak ditemukan"]], surat: true},
     kantor: {title: "Pemeriksaan Kantor", desc: "BU diundang ke kantor BPJS Kesehatan untuk diperiksa kepatuhannya.", hasil: ["Hadir", "Tidak hadir"], hasilLabel: "Kehadiran", filter: [["hadir", "Hadir"], ["tidak_hadir", "Tidak hadir"]], surat: true, jam: true},
+    lapangan: {title: "Pemeriksaan Lapangan", desc: "Petugas datang ke kantor BU untuk memeriksa kepatuhannya.", hasil: ["Ditemukan", "Tidak ditemukan"], hasilLabel: "Ditemukan", filter: [["ya", "Ditemukan"], ["tidak", "Tidak ditemukan"]], surat: true},
     skk: {title: "SKK", desc: "BU diundang ke kegiatan khusus bersama kejaksaan.", hasil: ["Hadir", "Tidak hadir"], hasilLabel: "Kehadiran"},
     lapse: {title: "Lapse", desc: "Pengajuan penutupan BU. Satu BU bisa diajukan lebih dari sekali dalam setahun."},
 };
@@ -28,11 +28,16 @@ function renderAktivitas(jenis) {
         const canU = Session.can("aktivitas", "ubah"), canH = Session.can("aktivitas", "hapus");
         const grouped = jenis === "lapangan" || jenis === "kantor";
         const bulk = grouped && canU;
-        // Selalu tampil (nonaktif bila belum ada centang) supaya halaman tidak bergeser saat mencentang.
-        const isiBtn = bulk && button("", {kind: "secondary", onClick: () => aktBulanModal(jenis, "hasil", sel.keys.map(Number), afterBulk)});
-        const jadwalBtn = bulk && button("", {kind: "secondary", onClick: () => aktBulanModal(jenis, "jadwal", sel.keys.map(Number), afterBulk)});
-        const clearBtn = bulk && button("Hapus pilihan", {kind: "secondary", onClick: () => sel.clear()});
         const afterBulk = () => { sel.clear(); table.reload(false); };
+        // Selalu tampil (item nonaktif bila belum ada centang) supaya halaman tidak bergeser saat mencentang.
+        const aksi = bulk && aksiButton(() => {
+            const n = sel.size, c = t => n ? `${t} (${n})` : t;
+            return [
+                {label: c(`Isi ${A.hasilLabel}`), disabled: !n, onClick: () => aktBulanModal(jenis, "hasil", sel.keys.map(Number), afterBulk)},
+                {label: c("Ubah Jadwal"), disabled: !n, onClick: () => aktBulanModal(jenis, "jadwal", sel.keys.map(Number), afterBulk)},
+                {label: "Hapus pilihan", disabled: !n, onClick: () => sel.clear()},
+            ];
+        });
         const head = pageHead(A.title, A.desc, [
             Session.user.jenis === "superadmin" && button("Catatan perubahan", {kind: "secondary", iconName: "history", onClick: () => aktLogModal()}),
             Session.can("aktivitas", "tambah") && button("Tambah aktivitas", {onClick: () => aktForm(jenis, null, reload)}),
@@ -76,17 +81,14 @@ function renderAktivitas(jenis) {
                 return r;
             }});
         if (grouped) $(".p-table", table).classList.add("p-table-tight");
-        const sel = bulk ? rowSelection({root: table, rows: () => rows, keyOf: r => r.aktivitas_terakhir_id, onChange: s => {
-            [[isiBtn, `Isi ${A.hasilLabel}`], [jadwalBtn, "Ubah Jadwal"]].forEach(([b, t]) => { b.disabled = !s.size; $("span", b).textContent = s.size ? `${t} (${s.size})` : t; });
-            clearBtn.disabled = !s.size;
-        }}) : null;
+        const sel = bulk ? rowSelection({root: table, rows: () => rows, keyOf: r => r.aktivitas_terakhir_id}) : null;
         const search = searchField({placeholder: "Cari nama BU atau Kode BU", value: q, onInput: v => { q = v; refilter(); }});
         let kategori = "";
         const katSel = selectField({label: "Kategori", options: ["L2", "L3", "Lainnya"], placeholder: "Semua kategori", onChange: v => { kategori = v; refilter(); }});
         // Filter hasil terakhir tiap BU (Lapangan: Ditemukan, Kantor: Kehadiran).
         const hasilSel = grouped && selectField({label: A.hasilLabel, options: [...A.filter, ["belum", "Belum diisi"]].map(([value, label]) => ({value, label})), placeholder: "Semua", onChange: v => { hasil = v; refilter(); }});
-        const bar = toolbar([search, bulanSel, katSel, hasilSel], bulk ? [isiBtn, jadwalBtn, clearBtn] : []);
-        if (bulk) $(".p-toolbar-actions", bar).style.marginLeft = "auto"; // tombol di kanan; baris sendiri bila filter sudah penuh
+        const bar = toolbar([search, bulanSel, katSel, hasilSel], bulk ? [aksi] : []);
+        if (bulk) bar.classList.add("p-toolbar-aksi");
         content.append(head, card({title: `Daftar ${A.title}`, toolbar: bar, body: table}));
         sel?.sync();
         table.reload();
@@ -335,8 +337,8 @@ function renderAktivitasMonitoring(content) {
         const h = data.hasil || {}, L = h.lapangan || {}, K = h.kantor || {}, R = data.rencana || {};
         body.append(
             section("Hasil Pemeriksaan",
-                group("Pemeriksaan Lapangan", [["check-circle", "Ditemukan", L.ya, "success"], ["x-circle", "Tidak ditemukan", L.tidak], ["hourglass", "Belum diisi", L.belum, "warning"]]),
-                group("Pemeriksaan Kantor", [["user-check", "Hadir", K.hadir, "success"], ["user-alert", "Tidak hadir", K.tidak_hadir], ["hourglass", "Belum diisi", K.belum, "warning"]])),
+                group("Pemeriksaan Kantor", [["user-check", "Hadir", K.hadir, "success"], ["user-alert", "Tidak hadir", K.tidak_hadir], ["hourglass", "Belum diisi", K.belum, "warning"]]),
+                group("Pemeriksaan Lapangan", [["check-circle", "Ditemukan", L.ya, "success"], ["x-circle", "Tidak ditemukan", L.tidak], ["hourglass", "Belum diisi", L.belum, "warning"]])),
             section("Rencana vs Realisasi", metricCards([
                 {icon: "calendar", label: "Total Rencana", value: formatNumber(R.total), note},
                 {icon: "check-circle", tone: "success", label: "Sudah Diperiksa", value: formatNumber(R.sudah), note: "Punya minimal satu aktivitas"},

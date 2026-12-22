@@ -1,7 +1,7 @@
 // Badan Usaha → Monitoring BU (tab L2, L3, SKK, Lapse), BU L2, BU L3. Data dan agregat dari server (/api/bu/*).
 const JENIS_AKTIVITAS = [
-    {value: "lapangan", label: "Pemeriksaan Lapangan"},
     {value: "kantor", label: "Pemeriksaan Kantor"},
+    {value: "lapangan", label: "Pemeriksaan Lapangan"},
     {value: "skk", label: "SKK"},
     {value: "lapse", label: "Lapse"},
 ];

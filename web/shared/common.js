@@ -358,18 +358,19 @@ function openMenu(trigger, items) {
     items.forEach(it => {
         const b = document.createElement("button");
         b.type = "button"; b.className = "p-menu-item" + (it.danger ? " is-danger" : ""); b.setAttribute("role", "menuitem"); b.textContent = it.label;
+        if (it.disabled) { b.disabled = true; b.setAttribute("aria-disabled", "true"); }
         b.addEventListener("click", () => { closeMenu(); it.onClick?.(); });
         menu.append(b);
     });
     placeMenu(menu, trigger, false);
     trigger.setAttribute("aria-expanded", "true");
-    openMenuEl = menu; menu.querySelector("button")?.focus();
+    openMenuEl = menu; menu.querySelector("button:not(:disabled)")?.focus();
 }
 // composedPath dihitung saat klik terjadi: menu yang menggambar ulang isinya sendiri (kalender: tombol bulan berikutnya) tidak dianggap klik di luar.
 document.addEventListener("click", e => { if (!openMenuEl) return; const path = e.composedPath(); if (!path.includes(openMenuEl) && !path.includes(openMenuEl._trigger)) closeMenu(); });
 document.addEventListener("keydown", e => {
     if (!openMenuEl) return;
-    const items = $$(".p-menu-item", openMenuEl), i = items.indexOf(document.activeElement);
+    const items = $$(".p-menu-item:not(:disabled)", openMenuEl), i = items.indexOf(document.activeElement);
     if (e.key === "Escape") { const t = openMenuEl._trigger; closeMenu(); t.focus(); }
     else if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length]?.focus(); }
     else if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length]?.focus(); }
@@ -882,6 +883,13 @@ function button(label, {kind = "primary", iconName, onClick, size} = {}) {
     b.type = "button"; b.className = `p-btn p-btn-${kind}${size ? " p-btn-" + size : ""}`;
     b.innerHTML = html`${iconName ? icon(iconName) : ""}<span>${label}</span>`;
     if (onClick) b.addEventListener("click", onClick);
+    return b;
+}
+// Tombol "Aksi" di toolbar: sekunder + chevron, membuka menu yang sama dengan ikon ⋮ di tabel. items() dihitung saat dibuka (jumlah terpilih terbaru).
+function aksiButton(items) {
+    const b = button("", {kind: "secondary"});
+    b.innerHTML = html`<span>Aksi</span>${icon("chevron-down")}`; b.setAttribute("aria-haspopup", "menu"); b.setAttribute("aria-expanded", "false");
+    b.addEventListener("click", () => openMenu(b, items()));
     return b;
 }
 // Ikon aksi tabel: satu aksi = ikon langsung; lebih dari satu = ikon more + menu teks.

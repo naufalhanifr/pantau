@@ -2,8 +2,8 @@
 // Satu baris = satu BU di satu Bulan Rencana; Periksa mengubahnya menjadi draft atau langsung membuat aktivitas.
 const RENCANA_KAT = Object.fromEntries(AKT_KATEGORI.map(k => [k.value, k.label]));
 const RENCANA_JENIS = [
-    {value: "lapangan", label: "Pemeriksaan Lapangan"},
     {value: "kantor", label: "Pemeriksaan Kantor"},
+    {value: "lapangan", label: "Pemeriksaan Lapangan"},
     {value: "skk", label: "SKK"},
     {value: "lapse", label: "Lapse"},
 ];
@@ -41,11 +41,14 @@ function renderRencana(content, params) {
     const get = latestRequest();
 
     // Centang bertahan saat cari/filter/halaman berganti; lepas hanya setelah Periksa berhasil, "Hapus pilihan", atau Bulan Rencana berganti.
-    const periksaBtn = button("Periksa terpilih", {kind: "secondary", onClick: () => rencanaPeriksa(sel.rows, () => { sel.clear(); load(); })});
-    const clearBtn = button("Hapus pilihan", {kind: "secondary", onClick: () => sel.clear()});
+    const aksi = (canT || canU) && aksiButton(() => {
+        const n = sel.size;
+        return [
+            {label: n ? `Periksa terpilih (${n})` : "Periksa terpilih", disabled: !n, onClick: () => rencanaPeriksa(sel.rows, () => { sel.clear(); load(); })},
+            {label: "Hapus pilihan", disabled: !n, onClick: () => sel.clear()},
+        ];
+    });
     const head = pageHead("Rencana Pemeriksaan", "BU yang direncanakan diperiksa pada Bulan Rencana, sebelum jenis pemeriksaan dan tanggalnya pasti.", [
-        (canT || canU) && clearBtn,
-        (canT || canU) && periksaBtn,
         canT && button("Tambah BU", {onClick: () => rencanaTambah(bulan, load)}),
     ]);
     const acts = r => [
@@ -66,11 +69,7 @@ function renderRencana(content, params) {
         {key: "_aksi", label: "Aksi", center: true, width: 56, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))},
     ].filter(Boolean), emptyTitle: () => q || kategori || status ? "Tidak ada data yang cocok" : "Belum ada rencana di bulan ini", emptyDesc: () => q || kategori || status ? "Ubah kata cari, Kategori, atau Status." : "Pilih bulan lain atau tambah BU ke rencana."});
     $(".p-table", table).classList.add("p-table-tight"); // 12px sisi sel: tujuh kolom harus muat di 1280 tanpa gulir
-    const sel = rowSelection({root: table, rows: () => rows, keyOf: r => r.id, onChange: s => {
-        periksaBtn.disabled = !s.size;
-        $("span", periksaBtn).textContent = s.size ? `Periksa terpilih (${s.size})` : "Periksa terpilih";
-        clearBtn.disabled = !s.size;
-    }});
+    const sel = rowSelection({root: table, rows: () => rows, keyOf: r => r.id});
 
     async function load() {
         table.setLoading();
@@ -83,7 +82,7 @@ function renderRencana(content, params) {
     const bulanSel = selectField({label: "Bulan Rencana", options: MONTHS, value: bulan, onChange: v => { bulan = AktState.bulan[App.year] = v; sel.clear(); load(); }});
     const katSel = selectField({label: "Kategori", options: AKT_KATEGORI, placeholder: "Semua kategori", onChange: v => { kategori = v; load(); }});
     const statusSel = selectField({label: "Status", options: [{value: "belum", label: "Belum Direncanakan"}, {value: "draft", label: "Draft"}, {value: "dijadwalkan", label: "Dijadwalkan"}], placeholder: "Semua status", onChange: v => { status = v; load(); }});
-    content.append(head, card({title: "Daftar Rencana Pemeriksaan", toolbar: toolbar([search, bulanSel, katSel, statusSel]), body: table}));
+    content.append(head, card({title: "Daftar Rencana Pemeriksaan", toolbar: Object.assign(toolbar([search, bulanSel, katSel, statusSel], aksi ? [aksi] : []), aksi && {className: "p-toolbar p-toolbar-aksi"}), body: table}));
     sel.sync();
     load();
 }

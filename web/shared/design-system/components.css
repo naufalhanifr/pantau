@@ -155,6 +155,13 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .p-toolbar-filters > .p-field { flex: 0 1 220px; }
 .p-toolbar-filters > .p-field-search { flex: 1 1 240px; }
 .p-toolbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* Toolbar dengan tombol Aksi: satu baris di desktop (field menyusut, tombol tetap di kanan); di bawah 1024px boleh membungkus. */
+.p-toolbar-aksi > .p-toolbar-actions { margin-left: auto; flex: none; }
+@media (min-width: 1024px) {
+    .p-toolbar-aksi, .p-toolbar-aksi > .p-toolbar-filters { flex-wrap: nowrap; }
+    .p-toolbar-aksi > .p-toolbar-filters > .p-field { flex: 0 1 180px; min-width: 140px; }
+    .p-toolbar-aksi > .p-toolbar-filters > .p-field-search { flex: 1 1 200px; min-width: 160px; }
+}
 
 /* ---------- Table ---------- */
 .p-table-wrap { overflow-x: auto; container-type: inline-size; }
