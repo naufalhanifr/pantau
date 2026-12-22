@@ -129,8 +129,10 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .p-section-title { font-size: var(--pantau-font-size-text-md, 16px); line-height: 24px; font-weight: 600; color: var(--pantau-text-primary); }
 .p-card-title { font-size: var(--pantau-font-size-text-lg); line-height: var(--pantau-line-height-text-lg); font-weight: 600; color: var(--pantau-text-primary); }
 .p-card-desc { color: var(--pantau-text-tertiary); }
-.p-card-header > div:first-child { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.p-card-header > div:first-child { flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .p-card-header .p-control { width: 280px; min-width: min(200px, 100%); }
+/* Judul tidak menyusut di bawah 240px: kontrol turun ke baris kedua, selebar penuh di layar kecil. */
+@media (max-width: 1023px) { .p-card-header > .p-control { flex: 1 1 280px; width: auto; } }
 .p-card-body { padding: 16px; }
 .p-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 16px; }
 .p-metric { display: flex; flex-direction: column; gap: 16px; padding: 20px; background: var(--pantau-bg-primary); border: 1px solid var(--pantau-border-default); border-radius: var(--pantau-radius-md); min-width: 0; container-type: inline-size; }
