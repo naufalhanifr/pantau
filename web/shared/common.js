@@ -1031,7 +1031,12 @@ const App = {
         $$(".p-nav-item[data-route]").forEach(a => a.toggleAttribute("aria-current", false));
         const link = $(`.p-nav-item[data-route="${path}"]`);
         if (link) link.setAttribute("aria-current", "page");
-        $$(".p-nav-group").forEach(g => { const has = !!g.querySelector('[aria-current="page"]'); g.classList.toggle("has-active", has); g.dataset.open = String(has); g.firstElementChild.setAttribute("aria-expanded", String(has)); });
+        $$(".p-nav-group").forEach(g => {
+            const has = !!g.querySelector('[aria-current="page"]'), sec = g.classList.contains("is-section");
+            if (sec && !has) return; // section lain tetap sesuai pilihan pengguna
+            if (!sec) g.classList.toggle("has-active", has);
+            g.dataset.open = String(has); g.firstElementChild.setAttribute("aria-expanded", String(has));
+        });
         $(".p-app")?.classList.remove("is-nav-open"); this.syncNav?.();
         this.cleanup?.(); this.cleanup = null;
         const content = $("#pContent");
@@ -1075,7 +1080,9 @@ const App = {
         };
         const navHtml = this.nav.map(sec => {
             const items = sec.items.map(it => item(it, 0)).join("");
-            return items ? html`${sec.label ? html`<p class="p-nav-section">${sec.label}</p>` : ""}${raw(items)}` : "";
+            if (!items) return "";
+            // Section berlabel = grup yang sama dengan p-nav-group (data-open, p-nav-sub); tanpa label tetap datar.
+            return sec.label ? html`<div class="p-nav-group is-section" data-open="false"><button type="button" class="p-nav-section" aria-expanded="false">${sec.label}${icon("chevron-down", "p-nav-chevron")}</button><div class="p-nav-sub"><div class="p-nav-sub-in">${raw(items)}</div></div></div>` : html`${raw(items)}`;
         }).join("");
         document.body.innerHTML = html`<a class="p-sr" href="#pContent">Lewati ke konten</a><div class="p-app is-nav-init"><aside class="p-sidebar" id="pSidebar" aria-label="Menu utama"><div class="p-sidebar-brand"><img class="p-brand-full" src="/shared/brand/logo-full.svg" alt="Pantau${this.web === "admin" ? " Admin" : ""}" width="86" height="40"><img class="p-brand-mark" src="/shared/brand/logo-mark.svg" alt="Pantau${this.web === "admin" ? " Admin" : ""}" width="40" height="40"><button type="button" class="p-btn p-btn-tertiary p-sidebar-close" aria-controls="pSidebar" aria-label="Sembunyikan menu">${icon("sidebar")}</button></div><nav>${raw(navHtml)}</nav></aside><div class="p-nav-backdrop" aria-hidden="true"></div><div class="p-main"><header class="p-topbar"><button type="button" class="p-btn p-btn-tertiary p-topbar-toggle" aria-controls="pSidebar" aria-expanded="true">${icon("sidebar")}<span class="p-topbar-toggle-text"></span></button><span class="p-topbar-divider p-topbar-divider-clock" aria-hidden="true"></span><p class="p-topbar-clock" data-clock></p><div class="p-control p-select p-topbar-year"><select aria-label="Tahun data">${(u.years?.length ? u.years : [this.year]).map(y => html`<option value="${y}">Tahun ${y}</option>`)}</select></div><span class="p-topbar-divider" aria-hidden="true"></span><button type="button" class="p-user" aria-haspopup="menu" aria-expanded="false"><span class="p-avatar" aria-hidden="true">${initials(u.nama || u.username)}</span><span class="p-user-text"><span class="p-user-name">${u.nama || u.username}</span><span class="p-user-role">${role}</span></span>${icon("chevron-down")}</button></header><main class="p-content" id="pContent" tabindex="-1"></main></div></div>`;
         const yearSel = enhanceSelect($(".p-topbar-year select"));
@@ -1103,9 +1110,11 @@ const App = {
         this.navKey = e => { if (e.key === "Escape" && narrow() && app.classList.contains("is-nav-open") && !document.querySelector("dialog[open], .p-menu")) { setOpen(false); toggle.focus(); } };
         document.addEventListener("keydown", this.navKey);
         $("nav", app).addEventListener("click", e => { if (narrow() && e.target.closest("a.p-nav-item")) setOpen(false); });
+        const toggleGroup = (g, open) => { g.dataset.open = String(open); g.firstElementChild.setAttribute("aria-expanded", String(open)); };
+        $$(".p-nav-section").forEach(b => b.addEventListener("click", () => toggleGroup(b.parentElement, b.parentElement.dataset.open !== "true")));
         $$(".p-nav-group > .p-nav-item").forEach(b => b.addEventListener("click", () => {
             const g = b.parentElement;
-            if (app.classList.contains("is-rail")) { if (narrow()) setOpen(true); else setCollapsed(false); g.dataset.open = "true"; b.setAttribute("aria-expanded", "true"); return; }
+            if (app.classList.contains("is-rail")) { if (narrow()) setOpen(true); else setCollapsed(false); g.dataset.open = "true"; b.setAttribute("aria-expanded", "true"); const sec = g.closest(".is-section"); if (sec) toggleGroup(sec, true); return; }
             const open = g.dataset.open !== "true";
             g.dataset.open = String(open); b.setAttribute("aria-expanded", String(open));
         }));

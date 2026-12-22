@@ -5,7 +5,8 @@
 .p-sidebar-brand { flex: none; display: flex; align-items: flex-start; height: var(--pantau-topbar-height); margin: 0 -12px; padding: 16px 24px 0; border-bottom: 1px solid var(--pantau-border-default); }
 .p-sidebar-brand img { display: block; width: 86px; height: 40px; }
 .p-sidebar-brand .p-brand-mark { display: none; width: 40px; }
-.p-nav-section { padding: 12px 12px 4px; font-size: var(--pantau-font-size-text-xs); line-height: var(--pantau-line-height-text-xs); font-weight: 600; color: var(--pantau-text-tertiary); max-height: 40px; overflow: hidden; white-space: nowrap; transition: opacity .2s ease-out, max-height .2s ease-out, padding .2s ease-out; }
+.p-nav-section { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 10px 12px 6px; border: 0; border-radius: var(--pantau-radius-md); background: none; font-size: var(--pantau-font-size-text-xs); line-height: var(--pantau-line-height-text-xs); font-weight: 600; color: var(--pantau-text-tertiary); text-align: left; max-height: 40px; overflow: hidden; white-space: nowrap; transition: opacity .2s ease-out, max-height .2s ease-out, padding .2s ease-out, color .15s ease-out; }
+.p-nav-section:hover { color: var(--pantau-text-secondary); }
 .p-nav-item { transition: background-color .15s ease-out, color .15s ease-out; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 0 12px; border: 0; border-radius: var(--pantau-radius-md); background: none; color: var(--pantau-text-secondary); font-weight: 400; text-align: left; text-decoration: none; }
 .p-nav-item:hover { background: var(--pantau-bg-hover); }
 .p-nav-item:active { background: var(--pantau-bg-tertiary); }
@@ -22,7 +23,7 @@
 .p-nav-group.has-active > .p-nav-item { color: var(--pantau-fg-brand); font-weight: 400; }
 .p-nav-group.has-active > .p-nav-item > .p-icon { color: var(--pantau-fg-brand); }
 .p-nav-chevron { flex: none; width: 16px; height: 16px; color: var(--pantau-fg-secondary); transition: transform .2s ease-out, opacity .2s ease-out; }
-.p-nav-group[data-open="false"] .p-nav-chevron { transform: rotate(-90deg); }
+.p-nav-group[data-open="false"] > .p-nav-item > .p-nav-chevron, .p-nav-group[data-open="false"] > .p-nav-section > .p-nav-chevron { transform: rotate(-90deg); }
 /* Jarak antar item 4px. Sub item tingkat 1 selebar dan sekiri menu induk, teksnya sejajar teks induk (44px); semua tingkat sub memakai 44px, hierarki ditunjukkan chevron grup. */
 .p-sidebar nav { display: flex; flex-direction: column; gap: 4px; }
 /* Buka-tutup grup: tinggi dianimasikan lewat grid-template-rows 0fr/1fr; visibility menjaga grup tertutup tak bisa difokus. Padding 4px di dalam (margin -4px, sama dengan tebal cincin fokus 4px) agar cincin tidak terpotong. */
@@ -75,7 +76,9 @@
 .p-app.is-rail .p-sidebar-brand { margin-bottom: 12px; }
 .p-app.is-rail .p-brand-full { opacity: 0; }
 .p-app.is-rail .p-sidebar-brand .p-brand-mark { opacity: 1; }
-.p-app.is-rail .p-nav-section { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; }
+.p-app.is-rail .p-nav-section { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; visibility: hidden; transition: opacity .2s ease-out, max-height .2s ease-out, padding .2s ease-out, visibility 0s linear .2s; }
+/* Rail: label section tak tampil, jadi semua ikon tetap tampil walau section tertutup. */
+.p-app.is-rail .p-nav-group.is-section > .p-nav-sub { grid-template-rows: 1fr; margin-top: 0; visibility: visible; }
 .p-app.is-rail .p-nav-chevron { opacity: 0; }
 .p-app.is-rail .p-nav-item > span { opacity: 0; }
 .p-app.is-rail .p-nav-group > .p-nav-sub { grid-template-rows: 0fr; margin-top: 0; visibility: hidden; transition: grid-template-rows .2s ease-out, margin-top .2s ease-out, visibility 0s linear .2s; }
