@@ -13,6 +13,8 @@ function kategoriBadges(k) {
 const kategoriText = k => (k?.length ? k.join(", ") : "Lainnya");
 // Periode Dari s.d. bulan dibagi antarhalaman Badan Usaha; bawaan dari server (bulan awal-akhir data L2).
 function buPeriod(r) { return Period.get("badan", r.months || [], [r.dari, r.sampai]); }
+// BU L2/L3: satu bulan (dari=sampai), state sendiri agar Monitoring BU tetap rentang; bawaan bulan akhir data.
+function buBulan(r) { return Period.get("bulan-bu", r.months || [], [r.sampai, r.sampai]); }
 
 // ---------- Monitoring BU ----------
 const BU_TABS = [
@@ -120,7 +122,7 @@ function buDetailKategori(tab, r) {
 // ---------- BU L2 dan BU L3 ----------
 const BU_LEVEL = {
     l2: {menu: "bu_l2", title: "BU L2", desc: "BU yang menunggak di bulan berjalan sampai jumlah bulan menunggaknya 24."},
-    l3: {menu: "bu_l3", title: "BU L3", desc: "BU yang menunggak di tahun sebelumnya. Filter periode hanya menyaring jumlah aktivitas."},
+    l3: {menu: "bu_l3", title: "BU L3", desc: "BU yang menunggak di tahun sebelumnya. Filter bulan hanya menyaring jumlah aktivitas."},
 };
 
 function renderBuList(level) {
@@ -155,7 +157,7 @@ function renderBuList(level) {
         ];
         const table = dataTable({sort: "sisa_piutang", noWidth: 52, columns: [...cols,
             {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))}],
-            emptyTitle: "Tidak ada BU yang cocok", emptyDesc: "Ubah rentang bulan, kata kunci, atau filter."});
+            emptyTitle: "Tidak ada BU yang cocok", emptyDesc: "Ubah bulan, kata kunci, atau filter."});
         table.setLoading();
         content.append(head, card({title: `Daftar ${L.title}`, toolbar: toolbar(filters), body: table}));
         let seq = 0;
@@ -167,11 +169,11 @@ function renderBuList(level) {
             catch (e) { if (my === seq) table.setError(e, load); return; }
             if (my !== seq) return;
             if (!from) {
-                [from, to] = buPeriod(r);
+                [from, to] = buBulan(r);
                 if (from !== r.dari || to !== r.sampai) return load();
             }
             if (!$(".p-page-actions", head)) {
-                head.append(periodFilter({months: r.months?.length ? r.months : MONTHS, from, to, onChange: (a, b) => { from = a; to = b; Period.set("badan", a, b); load(); }}));
+                head.append(monthFilter({months: r.months?.length ? r.months : MONTHS, value: from, onChange: m => { from = to = m; Period.set("bulan-bu", m, m); load(); }}));
             }
             table.setRows((r.rows || []).map(x => ({...x, sisa_piutang: Number(x.sisa_piutang) || 0, aktivitas: Number(x.aktivitas) || 0, jml_bulan_menunggak: Number(x.jml_bulan_menunggak) || 0})));
         }

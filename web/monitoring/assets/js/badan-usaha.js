@@ -1,6 +1,6 @@
-// PPU BU → Badan Usaha: daftar BU pada rentang bulan, cari, dan popup Detail Badan Usaha.
+// PPU BU → Badan Usaha: daftar BU pada satu bulan (state "bulan-ppubu", terpisah dari rentang Monitoring), cari, dan popup Detail Badan Usaha.
 async function renderBadanUsaha(content, params) {
-    const head = pageHead("Badan Usaha", "Tagihan dan pembayaran per badan usaha pada rentang bulan terpilih.");
+    const head = pageHead("Badan Usaha", "Tagihan dan pembayaran per badan usaha pada bulan terpilih.");
     let q = params.q || "";
     const search = Object.assign(document.createElement("div"), {className: "p-control"});
     search.innerHTML = html`${icon("search")}<input type="search" aria-label="Cari badan usaha atau kode BU" placeholder="Cari badan usaha atau kode BU">`;
@@ -16,15 +16,16 @@ async function renderBadanUsaha(content, params) {
     let all;
     try { all = await BuData.load(); } catch (e) { table.setError(e, () => { content.replaceChildren(); renderBadanUsaha(content, params); }); return; }
     const months = BuData.months(all);
-    [from, to] = Period.get("bu", months, BuData.defaultRange(all));
+    const last = months.at(-1) || BuData.defaultRange(all)[1];
+    [from, to] = Period.get("bulan-ppubu", months, [last, last]);
     const draw = () => {
-        Period.set("bu", from, to);
+        Period.set("bulan-ppubu", from, to);
         const term = q.toLowerCase();
         rows = BuData.aggregate(all, from, to);
         table.setRows(rows.filter(r => !term || String(r.nama_bu).toLowerCase().includes(term) || String(r.kode_bu).includes(term)));
     };
     input.addEventListener("input", debounce(() => { q = input.value.trim(); draw(); }));
-    head.append(periodFilter({months: months.length ? months : MONTHS, from, to, onChange: (a, b) => { from = a; to = b; draw(); }}));
+    head.append(monthFilter({months: months.length ? months : MONTHS, value: from, onChange: m => { from = to = m; draw(); }}));
     draw();
 }
 

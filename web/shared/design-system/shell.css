@@ -57,6 +57,12 @@
 .p-page-desc { font-size: var(--pantau-font-size-text-md); line-height: var(--pantau-line-height-text-md); color: var(--pantau-text-secondary); }
 .p-page-actions { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 .p-page-actions > .p-field { width: min(160px, 100%); }
+/* Filter bulan (periodFilter/monthFilter): field selalu satu baris dan berbagi lebar (maks 160px), termasuk di 360px. */
+.p-period { flex-wrap: nowrap; width: 332px; max-width: 100%; min-width: 0; }
+.p-period.is-single { width: 160px; }
+/* Layar ≤379px (360): dua field berbagi ±124px; padding dan jarak dirapatkan agar nama bulan terpanjang (September) tidak terpotong. */
+@media (max-width: 379px) { .p-period .p-control { padding-inline: 8px; gap: 4px; } .p-period .p-select-trigger { margin-inline: -8px; padding-inline: 8px; gap: 4px; } .p-period .p-select-trigger, .p-period .p-combo-value { font-size: 14px; } }
+.p-period > .p-field { flex: 1 1 0; width: auto; min-width: 0; max-width: 160px; }
 .p-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 16px; }
 
 /* Sidebar ciut 68px ("rail", kelas is-rail dari common.js syncNav): hanya ikon, logo Mark 40x40; sub menu disembunyikan, label tetap terbaca pembaca layar.

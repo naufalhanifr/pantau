@@ -1,4 +1,4 @@
-// PPU PN → SKPD, Satker, Karyawan. Angka = posisi bulan akhir rentang (saldo tunggakan sudah kumulatif).
+// PPU PN → SKPD, Satker, Karyawan. Satu bulan; angka = posisi bulan itu (saldo tunggakan sudah kumulatif).
 async function pnPeriodPage(content, key, title, descFn, build) {
     const head = pageHead(title, "");
     const holder = document.createElement("div");
@@ -8,13 +8,13 @@ async function pnPeriodPage(content, key, title, descFn, build) {
     try { first = await PnData.satker(); } catch (e) { holder.append(errorState(e, () => App.route())); return; }
     const months = first.months || [];
     if (!months.length) { holder.append(emptyState({title: "Belum ada data PPU PN", desc: `Data PPU PN tahun ${App.year} belum diupload.`})); return; }
-    let [from, to] = Period.get("pn", months, [months[0], months.at(-1)]);
+    let [from, to] = Period.get("bulan-ppupn", months, [months.at(-1), months.at(-1)]);
     const draw = async () => {
-        Period.set("pn", from, to);
+        Period.set("bulan-ppupn", from, to);
         setHeadDesc(head, descFn(to));
         try { build(holder, await PnData.satker(to), to); } catch (e) { holder.replaceChildren(errorState(e, draw)); }
     };
-    head.append(periodFilter({months, from, to, onChange: (a, b) => { from = a; to = b; draw(); }}));
+    head.append(monthFilter({months, value: from, onChange: m => { from = to = m; draw(); }}));
     draw();
 }
 

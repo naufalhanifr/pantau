@@ -1211,7 +1211,7 @@ function bindPasswordForm(form, onDone, onCancel) {
 // Filter periode di Page head: Dari bulan s.d. bulan (nama bulan saja; tahun dari Top bar).
 function periodFilter({months, from, to, onChange}) {
     const wrap = document.createElement("div");
-    wrap.className = "p-page-actions";
+    wrap.className = "p-page-actions p-period";
     const list = months?.length ? months : MONTHS;
     const a = selectField({label: "Dari Bulan", options: list, value: from});
     const b = selectField({label: "Sampai Dengan", options: list, value: to});
@@ -1222,6 +1222,15 @@ function periodFilter({months, from, to, onChange}) {
     };
     sa.addEventListener("change", () => fire("a")); sb.addEventListener("change", () => fire("b"));
     wrap.append(a, b);
+    return wrap;
+}
+// Filter satu bulan (BU L2/L3, PPU BU, PPU PN): label "Bulan", onChange(bulan). Perilaku = rentang dari=sampai=bulan itu.
+function monthFilter({months, value, onChange}) {
+    const wrap = document.createElement("div");
+    wrap.className = "p-page-actions p-period is-single";
+    const f = selectField({label: "Bulan", options: months?.length ? months : MONTHS, value});
+    $("select", f).addEventListener("change", e => onChange(e.target.value));
+    wrap.append(f);
     return wrap;
 }
 function pageHead(title, desc, actions = []) {
