@@ -152,7 +152,7 @@ def history(jenis: Jenis | None = None, dari: date | None = None, sampai: date |
             {"jenis": jenis, "dari": dari, "sampai": sampai}).fetchall()
     for row in rows:
         row["tanggal_pemeriksaan"] = row.pop("tanggal")
-        del row["jam_mulai"], row["jam_selesai"]
+        del row["jam_mulai"], row["jam_selesai"], row["jenis"], row["nomor_urut"], row["tanggal_surat"]   # tidak dipakai tabel riwayat
     return {"rows": rows}
 
 

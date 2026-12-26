@@ -272,7 +272,8 @@ with TestClient(app) as client:
     history = client.get("/api/surat/riwayat?jenis=riktor", headers=pelihat).json()["rows"]
     assert [(r["nomor"], r["nama_bu"], r["status"], r["dibuat_oleh"]) for r in history] == [
         ("12/V-03/0226", "PT EMPAT", "aktif", "root"), ("13/V-03/0126", "PT DUA", "aktif", "pembuat"), ("12/V-03/0126", "PT SATU", "aktif", "pembuat")]
-    assert history[2]["tanggal_pemeriksaan"] == "2026-01-14" and history[2]["tanggal_surat"] == "2026-01-05"
+    assert history[2]["tanggal_pemeriksaan"] == "2026-01-14"
+    assert set(history[0]) == {"id", "dibuat_at", "nomor", "kode_bu", "nama_bu", "tanggal_pemeriksaan", "dibuat_oleh", "status", "dibatalkan_oleh", "dibatalkan_at"}
     assert client.get("/api/surat/riwayat?dari=2000-01-01&sampai=2000-12-31", headers=pelihat).json()["rows"] == []
     first, second = history[2]["id"], history[1]["id"]
     with connect() as conn:
