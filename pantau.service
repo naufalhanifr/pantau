@@ -1,21 +1,44 @@
 # Salinan /etc/systemd/system/pantau.service di produksi. Rahasia dan env ada di /etc/pantau.env (hanya root).
+# Dikunci seperti deploy/pantau-staging.service: user tanpa sudo, kode milik root dan hanya-baca bagi service,
+# satu-satunya folder tulis adalah /var/lib/pantau (backup). PostgreSQL lewat socket peer sebagai role `pantau`.
 [Unit]
 Description=PANTAU - Monitoring Pembayaran Iuran BPJS Kesehatan KC Bekasi
-After=network.target
+After=network.target postgresql.service
 
 [Service]
 Type=simple
-User=evorastudio
-Group=evorastudio
+User=pantau
+Group=pantau
 WorkingDirectory=/var/www/pantau
 EnvironmentFile=/etc/pantau.env
+Environment=HOME=/tmp
 # soffice lewat wrapper tanpa jaringan (deploy/soffice-nonet); app sendiri hanya loopback (nginx -> 127.0.0.1:8000, PostgreSQL via socket).
 Environment=PATH=/usr/local/lib/pantau/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-IPAddressDeny=any
-IPAddressAllow=localhost
+# Backup (PANTAU_BACKUP_DIR=/var/lib/pantau/backups di /etc/pantau.env, dipakai juga cron dan deploy.sh): dibuat systemd, pemilik pantau, 700.
+StateDirectory=pantau
+StateDirectoryMode=0700
 ExecStart=/var/www/pantau/.venv/bin/uvicorn backend.main:app --host 127.0.0.1 --port 8000 --no-server-header
 Restart=on-failure
 RestartSec=5
+
+MemoryMax=3G
+MemorySwapMax=0
+TasksMax=512
+LimitNOFILE=4096
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+# Folder proyek lain di /var/www, /srv dan /opt tidak terlihat; kode PANTAU hanya-baca.
+TemporaryFileSystem=/var/www /srv /opt
+BindReadOnlyPaths=/var/www/pantau
+IPAddressDeny=any
+IPAddressAllow=localhost
 
 [Install]
 WantedBy=multi-user.target

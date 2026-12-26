@@ -53,17 +53,17 @@ Semua error memakai pesan berbahasa Indonesia yang menyebut langkah berikutnya, 
 
 ## Deploy
 
-Produksi: `evorastudio@103.196.152.16` (Ubuntu 24.04), app di `/var/www/pantau`, service `pantau` berjalan sebagai `evorastudio`, PostgreSQL 16 lokal di server.
+Produksi: `evorastudio@103.196.152.16` (Ubuntu 24.04), app di `/var/www/pantau`, service `pantau` berjalan sebagai user sistem `pantau` (tanpa sudo; unit dikunci seperti staging: `pantau.service`, `NoNewPrivileges`, `ProtectSystem=strict`), kode milik root dan hanya-baca bagi service, PostgreSQL 16 lokal (role `pantau`, socket peer). Satu-satunya folder tulis service adalah `/var/lib/pantau` (backup, `PANTAU_BACKUP_DIR` di `/etc/pantau.env`). Pemindahan dari `evorastudio` dicatat di `deploy/m2.sh`.
 
 `./deploy.sh` berjalan berurutan dan berhenti di langkah pertama yang gagal (server tetap di versi lama sampai kode dikirim):
 
 1. Periksa server: `/etc/pantau.env` berisi `PANTAU_DATABASE_URL`, `PANTAU_SECRET_KEY`, `PANTAU_YEAR`; `pg_dump` dan `soffice` terpasang; database bisa dibuka dan sudah berisi data PANTAU.
 2. Pasang paket Python dari `requirements.txt`.
-3. Backup `pg_dump` ke `backups/pantau-sebelum-deploy-*.dump` (10 terakhir disimpan), karena start pertama versi baru menjalankan migrasi skema.
-4. Kirim kode: hanya `backend/`, `web/`, `requirements.txt`, `run.sh`. Folder alat bantu/agent AI, test, dan dokumentasi tidak ikut, dan sisa kiriman lama di server dihapus.
+3. Backup `pg_dump` ke `/var/lib/pantau/backups/pantau-sebelum-deploy-*.dump` (10 terakhir disimpan), karena start pertama versi baru menjalankan migrasi skema.
+4. Kirim kode (lewat `sudo rsync`, hasilnya milik root; `.pyc` dikompilasi di server): hanya `backend/`, `web/`, `requirements.txt`, `run.sh`. Folder alat bantu/agent AI, test, dan dokumentasi tidak ikut, dan sisa kiriman lama di server dihapus.
 5. Restart service, cek `/api/health`, pasang backup harian (`/etc/cron.d/pantau-backup`), pasang `nginx-main.conf`/`nginx-admin.conf` bila beda dengan server (diff dicetak, `nginx -t`, dikembalikan bila gagal), dan tulis `PERINGATAN` bila belum ada superadmin atau `server.env` masih ada di server.
 
-Perintah di server yang butuh env service memakai `sudo systemd-run --uid=evorastudio --gid=evorastudio -p EnvironmentFile=/etc/pantau.env ...`, karena `/etc/pantau.env` hanya bisa dibaca root. Waktu di Riwayat Perubahan selalu WIB, apa pun zona waktu server.
+Perintah di server yang butuh env service memakai `sudo systemd-run --uid=pantau --gid=pantau -p EnvironmentFile=/etc/pantau.env ...`, karena `/etc/pantau.env` hanya bisa dibaca root. Waktu di Riwayat Perubahan selalu WIB, apa pun zona waktu server.
 
 ### Pindah dari SQLite (sekali, sebelum deploy pertama versi PostgreSQL)
 

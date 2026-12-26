@@ -32,12 +32,14 @@ fi
 REMOTE
 
 # 2. Paket Python dipasang sebelum kode dikirim.
-rsync -az -e "$RSH" requirements.txt "$HOST:$APP/requirements.txt"
+# Kode milik root dan hanya-baca bagi service (user pantau): sudo rsync tanpa -o/-g (berkas baru dimiliki root, bukan uid laptop).
+ROOT_RSYNC=(--rsync-path="sudo -n rsync" --chmod=u=rwX,go=rX)
+rsync -rltz "${ROOT_RSYNC[@]}" -e "$RSH" requirements.txt "$HOST:$APP/requirements.txt"
 remote <<'REMOTE'
 set -euo pipefail
 cd "$1"
-[ -d .venv ] || python3 -m venv .venv
-.venv/bin/pip install -q -r requirements.txt
+[ -d .venv ] || sudo -n python3 -m venv .venv
+sudo -n .venv/bin/pip install -q -r requirements.txt
 REMOTE
 
 # 3. Backup database sebelum kode baru (dan migrasinya) jalan. Gagal = deploy berhenti di sini, kode lama tetap terpasang.
@@ -49,16 +51,16 @@ user=$(systemctl show -p User --value pantau)
 sudo -n systemd-run --uid="$user" --gid="$user" -p EnvironmentFile=/etc/pantau.env -p WorkingDirectory="$APP" --pipe --wait --quiet /bin/sh -c '
   set -e
   dir=${PANTAU_BACKUP_DIR:-backups}; mkdir -p -m 700 "$dir"
-  file="$dir/pantau-sebelum-deploy-$(date +%Y%m%d-%H%M%S).dump"
+  file="$(realpath -m "$dir")/pantau-sebelum-deploy-$(date +%Y%m%d-%H%M%S).dump"
   pg_dump --format=custom --no-owner --no-acl --dbname="$PANTAU_DATABASE_URL" --file="$file"
   chmod 600 "$file"; pg_restore --list "$file" >/dev/null
   ls -t "$dir"/pantau-sebelum-deploy-*.dump | tail -n +11 | xargs -r rm --
-  echo "Backup: $PWD/$file"'
+  echo "Backup: $file"'
 REMOTE
 
 # 4. Kirim kode. Daftar putih: hanya yang dibutuhkan aplikasi saat jalan; folder alat bantu/agent AI, test, dan dokumentasi tidak ikut.
 INCLUDES=(--include "/backend/***" --include "/web/***" --include /requirements.txt --include /run.sh)
-rsync -az --delete --exclude __pycache__ --exclude .DS_Store "${INCLUDES[@]}" --exclude "*" -e "$RSH" ./ "$HOST:$APP/"
+rsync -rltz --delete "${ROOT_RSYNC[@]}" --exclude __pycache__ --exclude .DS_Store "${INCLUDES[@]}" --exclude "*" -e "$RSH" ./ "$HOST:$APP/"
 
 # Config nginx dikirim ke ~/pantau-nginx (dipasang di langkah 5). Tanpa \r: berkas repo memakai CRLF.
 $RSH "$HOST" 'mkdir -p -m 700 ~/pantau-nginx'
@@ -72,10 +74,12 @@ remote <<'REMOTE'
 set -euo pipefail
 APP=$1; cd "$APP"
 # Sisa kiriman versi lama di luar daftar putih (tidak dihapus rsync karena dikecualikan).
-rm -rf .agents .augment .claude .cline .codebuddy .codewhale .codex .continue .cursor .factory .gemini .github .hermes .kilocode \
+sudo -n rm -rf .agents .augment .claude .cline .codebuddy .codewhale .codex .continue .cursor .factory .gemini .github .hermes .kilocode \
   .kiro .opencode .qoder .roo .trae .warp .windsurf AGENTS.md CLAUDE.md DESIGN.md README.md deploy.sh tailwind.config.js tests _backup \
   nginx-admin.conf nginx-main.conf pantau.service requirements-dev.txt
 # soffice tanpa jaringan (wrapper + profil AppArmor) dan unit; wrapper diuji sebagai user service sebelum restart.
+# .pyc dibuat saat deploy: kode hanya-baca bagi service, jadi Python tidak bisa menulisnya sendiri.
+sudo -n .venv/bin/python -m compileall -q backend
 sudo -n install -d -m 755 /usr/local/lib/pantau/bin
 sudo -n install -m 755 -o root -g root ~/pantau-nginx/soffice-nonet /usr/local/lib/pantau/bin/soffice
 sudo -n install -m 644 -o root -g root ~/pantau-nginx/apparmor-pantau-soffice /etc/apparmor.d/pantau-soffice
