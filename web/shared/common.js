@@ -16,8 +16,8 @@ function formatRupiah(value) { return "Rp " + Math.round(Number(value) || 0).toL
 function formatNumber(value) { return (Number(value) || 0).toLocaleString("id-ID"); }
 function formatDate(value) {
     if (!value) return "-";
-    const d = new Date(String(value).length === 10 ? value + "T00:00:00" : value);
-    return isNaN(d) ? String(value) : d.toLocaleDateString("id-ID", {day: "2-digit", month: "long", year: "numeric", timeZone: "Asia/Jakarta"});
+    const d = new Date(String(value).length === 10 ? value + "T00:00:00+07:00" : value);
+    return isNaN(d) ? String(value) : d.toLocaleDateString("id-ID", {day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Jakarta"});
 }
 // Grid label–nilai dua kolom (Description item): pasangan [label, nilai, lebar-penuh-boleh-wrap?]; nilai satu baris ellipsis + title.
 function descGrid(pairs) { return html`<dl class="p-dl-grid">${pairs.map(([k, v, wide]) => html`<div${wide ? raw(' class="is-wide"') : ""}><dt>${k}</dt>${v instanceof RawHtml ? html`<dd>${v}</dd>` : html`<dd title="${v}">${v}</dd>`}</div>`)}</dl>`; }
