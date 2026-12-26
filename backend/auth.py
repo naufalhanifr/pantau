@@ -8,7 +8,9 @@ import time
 
 from fastapi import Depends, Header, HTTPException, Request
 
-from .config import LOGIN_IP_MAX_FAILURES, LOGIN_LOCK_SECONDS, LOGIN_MAX_FAILURES, SECRET_KEY, SESSION_IDLE_SECONDS
+from .config import (
+    LOGIN_IP_MAX_FAILURES, LOGIN_LOCK_SECONDS, LOGIN_MAX_FAILURES, LOGIN_USER_MAX_FAILURES, SECRET_KEY, SESSION_IDLE_SECONDS,
+)
 from .db import connect
 
 
@@ -57,7 +59,7 @@ def hak_codes(value: dict) -> list[str]:
     codes = [f"{menu}:{aksi}" for menu, actions in value.items() for aksi, on in (actions or {}).items() if on]
     unknown = [code for code in codes if code not in ALL_HAK]
     if unknown:
-        raise HTTPException(status_code=422, detail=f"Hak tidak dikenal: {', '.join(unknown)}")
+        raise HTTPException(status_code=422, detail="Ada hak yang tidak dikenal.")
     return sorted(codes)
 
 
@@ -77,6 +79,7 @@ def need(user: dict, menu: str, *aksi: str) -> None:
 _failed_logins: dict[tuple[str, str], list[float]] = {}
 # Endpoint sync berjalan paralel di threadpool: tanpa kunci, percobaan serentak saling menimpa hitungan.
 _login_lock = threading.Lock()
+Slot = tuple[tuple[tuple[str, str], tuple[str, str], tuple[str, str]], float]
 
 
 def _failures(key: tuple[str, str], now: float) -> list[float]:
@@ -87,28 +90,30 @@ def _failures(key: tuple[str, str], now: float) -> list[float]:
 _DUMMY_HASH = hash_password("tidak-dipakai")
 
 
-def check_lock(request: Request, name: str) -> tuple[tuple[tuple[str, str], tuple[str, str]], float]:
-    """Pesan satu slot percobaan untuk akun ini dan IP ini sebelum kata sandi diperiksa (scrypt lambat): percobaan serentak tidak bisa
-    melewati batas. 429 bila akun sudah LOGIN_MAX_FAILURES slot, atau IP sudah LOGIN_IP_MAX_FAILURES slot, dalam LOGIN_LOCK_SECONDS.
-    Kunci akun memakai username apa adanya (tanpa beda huruf), ada atau tidak ada akunnya, jadi 429 tidak membocorkan daftar akun.
+def check_lock(request: Request, name: str) -> Slot:
+    """Pesan satu slot percobaan sebelum kata sandi diperiksa (scrypt lambat): percobaan serentak tidak bisa melewati batas.
+    429 bila salah satu batas penuh dalam LOGIN_LOCK_SECONDS: pasangan (username, IP) LOGIN_MAX_FAILURES, IP LOGIN_IP_MAX_FAILURES,
+    atau username dari semua IP LOGIN_USER_MAX_FAILURES (menahan tebakan terdistribusi). Kunci utama per pasangan, jadi orang luar tidak
+    bisa mengunci akun dari IP lain. Username apa adanya (tanpa beda huruf), ada atau tidak ada akunnya: 429 tidak membocorkan daftar akun.
     Slot dilepas release() bila kata sandinya benar."""
-    keys = (("user", name.strip().lower()[:100]), ("ip", request.client.host if request.client else ""))
+    name, ip = name.strip().lower()[:100], request.client.host if request.client else ""
+    keys = (("pair", f"{ip}|{name}"), ("ip", ip), ("user", name))
     now = time.time()
     with _login_lock:
         # Kunci yang berhenti mencoba tidak menumpuk di memori.
         for stale in [k for k, times in _failed_logins.items() if not times or now - times[-1] >= LOGIN_LOCK_SECONDS]:
             del _failed_logins[stale]
-        for key, limit in zip(keys, (LOGIN_MAX_FAILURES, LOGIN_IP_MAX_FAILURES)):
+        for key, limit in zip(keys, (LOGIN_MAX_FAILURES, LOGIN_IP_MAX_FAILURES, LOGIN_USER_MAX_FAILURES)):
             if len(_failures(key, now)) >= limit:
-                log.warning("kata sandi ditolak (terkunci %s) user=%r ip=%s", key[0], name, keys[1][1])
+                log.warning("kata sandi ditolak (terkunci %s) user=%r ip=%s", key[0], name, ip)
                 raise HTTPException(status_code=429, detail="Terlalu banyak percobaan. Coba lagi dalam 15 menit.")
         for key in keys:
             _failed_logins[key] = [*_failures(key, now), now]
     return keys, now
 
 
-def release(slot: tuple[tuple[tuple[str, str], tuple[str, str]], float], reset: bool = False) -> None:
-    """Kata sandi benar: slot tidak dihitung sebagai gagal. reset (login sukses) juga menghapus semua gagal akun itu."""
+def release(slot: Slot, reset: bool = False) -> None:
+    """Kata sandi benar: slot tidak dihitung sebagai gagal. reset (login sukses) juga menghapus gagal pasangan (username, IP) itu."""
     keys, stamp = slot
     with _login_lock:
         for key in keys:
@@ -118,7 +123,7 @@ def release(slot: tuple[tuple[tuple[str, str], tuple[str, str]], float], reset: 
             _failed_logins.pop(keys[0], None)
 
 
-def record_failure(slot: tuple[tuple[tuple[str, str], tuple[str, str]], float], name: str) -> None:
+def record_failure(slot: Slot, name: str) -> None:
     """Kata sandi salah: slot yang dipesan check_lock tetap terhitung."""
     log.warning("kata sandi salah user=%r ip=%s", name, slot[0][1][1])
 
@@ -154,7 +159,10 @@ def _fingerprint(user: dict) -> str:
 
 def _parse(authorization: str) -> list[str]:
     """Header "Bearer <token>" -> [user, kedaluwarsa, nonce, waktu login, cap sandi, tanda tangan]; ValueError bila bentuknya salah."""
-    parts = base64.urlsafe_b64decode(authorization.removeprefix("Bearer ").strip().encode()).decode().split(":")
+    token = authorization.removeprefix("Bearer ")
+    if token == authorization or not token or token != token.strip():   # tepat "Bearer <token>", satu spasi
+        raise ValueError("header")
+    parts = base64.urlsafe_b64decode(token.encode()).decode().split(":")
     if len(parts) != 6:
         raise ValueError("token")
     return parts

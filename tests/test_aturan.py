@@ -55,6 +55,10 @@ conn.execute("UPDATE users SET aktif = FALSE WHERE id = %s", (nonaktif["id"],))
 assert session_user(f"Bearer {issue_token(pegawai)}")["username"] == "pegawai@contoh.id"
 assert status(lambda: session_user(f"Bearer {issue_token(pegawai, ttl=-1)}")) == 401
 assert status(lambda: session_user(f"Bearer {issue_token(nonaktif)}")) == 401
+# Header Authorization hanya "Bearer <token>" persis satu spasi: dua spasi, spasi di ujung, tanpa skema, atau skema lain ditolak.
+token = issue_token(pegawai)
+for header in (token, f"Bearer  {token}", f"Bearer {token} ", f" Bearer {token}", f"bearer {token}", f"Basic {token}", f"Bearer\t{token}", "Bearer ", "Bearer", ""):
+    assert status(lambda: session_user(header)) == 401, header
 assert status(lambda: session_user("Bearer bukan-token")) == 401
 forged = base64.urlsafe_b64encode(f"u{pegawai['id']}:9999999999:abc:1:xx:é".encode()).decode()   # signature non-ASCII: 401, bukan 500
 assert status(lambda: session_user(f"Bearer {forged}")) == 401
@@ -68,7 +72,7 @@ conn.execute("UPDATE users SET password_hash = %s WHERE id = %s", (pegawai["pass
 tua = issue_token(pegawai, born=int(time.time()) - 13 * 3600)
 assert session_user(f"Bearer {tua}")["username"] == "pegawai@contoh.id"
 diperpanjang = auth.refresh_token(pegawai, f"Bearer {tua}")
-assert abs(int(auth._parse(diperpanjang)[1]) - (time.time() + SESSION_IDLE_SECONDS)) < 5 and int(auth._parse(diperpanjang)[3]) == int(auth._parse(tua)[3])
+assert abs(int(auth._parse(f"Bearer {diperpanjang}")[1]) - (time.time() + SESSION_IDLE_SECONDS)) < 5 and int(auth._parse(f"Bearer {diperpanjang}")[3]) == int(auth._parse(f"Bearer {tua}")[3])
 assert session_user(f"Bearer {diperpanjang}")["username"] == "pegawai@contoh.id"
 for _ in range(3):   # diperpanjang berkali-kali sampai 40 jam sejak login tetap sah selama aktif
     tua = auth.refresh_token(pegawai, f"Bearer {issue_token(pegawai, born=int(time.time()) - 40 * 3600)}")
@@ -87,20 +91,22 @@ assert status(lambda: need({**pegawai, "jenis": "superadmin"}, "surat", "hapus")
 assert hak_codes(hak_dict({"ppu_bu:lihat", "surat:ubah"})) == ["ppu_bu:lihat", "surat:ubah"]
 assert status(lambda: hak_codes({"lain": {"lihat": True}})) == 422
 
-# Kunci per akun (username tanpa beda huruf): 10x salah mengunci akun itu, kata sandi benar pun ditolak, dari IP mana pun.
+# Kunci utama per pasangan (username tanpa beda huruf, IP): 10x salah mengunci pasangan itu, kata sandi benar pun ditolak.
 request = SimpleNamespace(client=SimpleNamespace(host="10.0.0.1"))
 other_ip = SimpleNamespace(client=SimpleNamespace(host="10.0.0.2"))
 for _ in range(10):
     assert status(lambda: login_user(request, "pegawai@contoh.id", "salah")) == 401
 assert status(lambda: login_user(request, "pegawai@contoh.id", "rahasia-uji")) == 429
-assert status(lambda: login_user(other_ip, "PEGAWAI@contoh.id", "rahasia-uji")) == 429   # tanpa beda huruf, IP lain pun ditolak
+assert status(lambda: login_user(request, "PEGAWAI@contoh.id", "rahasia-uji")) == 429   # tanpa beda huruf
+# Orang luar tidak bisa mengunci akun orang lain: dari IP lain akun yang sama tetap bisa masuk.
+assert login_user(other_ip, "PEGAWAI@contoh.id", "rahasia-uji")["id"] == pegawai["id"]
 # Akun A terkunci tidak mengunci akun B dari IP yang sama.
 assert login_user(request, "00000001", "rahasia-uji")["id"] == bu["id"]
 # Username yang tidak ada diperlakukan sama: 10 gagal lalu 429, jadi 429 tidak membocorkan ada/tidaknya akun.
 for _ in range(10):
     assert status(lambda: login_user(request, "Tidak-Ada", "salah")) == 401
 assert status(lambda: login_user(request, "tidak-ada", "salah")) == 429
-# Login sukses mereset hitungan gagal akun itu: 9 gagal, sukses, lalu 9 gagal lagi masih 401 (bukan 429).
+# Login sukses mereset hitungan gagal pasangan itu: 9 gagal, sukses, lalu 9 gagal lagi masih 401 (bukan 429).
 auth._failed_logins.clear()
 for _ in range(9):
     assert status(lambda: login_user(request, "pegawai@contoh.id", "salah")) == 401
@@ -108,6 +114,14 @@ assert login_user(request, "pegawai@contoh.id", "rahasia-uji")["id"] == pegawai[
 for _ in range(9):
     assert status(lambda: login_user(request, "pegawai@contoh.id", "salah")) == 401
 assert login_user(request, "pegawai@contoh.id", "rahasia-uji")["id"] == pegawai["id"]
+# Sukses hanya mereset pasangannya: gagal dari IP lain untuk akun yang sama tetap terhitung.
+auth._failed_logins.clear()
+for _ in range(3):
+    assert status(lambda: login_user(request, "pegawai@contoh.id", "salah")) == 401
+    assert status(lambda: login_user(other_ip, "pegawai@contoh.id", "salah")) == 401
+assert login_user(request, "pegawai@contoh.id", "rahasia-uji")["id"] == pegawai["id"]
+assert not auth._failed_logins.get(("pair", "10.0.0.1|pegawai@contoh.id")) and len(auth._failed_logins[("pair", "10.0.0.2|pegawai@contoh.id")]) == 3
+assert len(auth._failed_logins[("user", "pegawai@contoh.id")]) == 6   # hitungan global akun tidak ikut direset
 # Per IP: batas longgar (50) menahan tebakan ke banyak akun; akun lain dari IP lain tidak terpengaruh.
 auth._failed_logins.clear()
 for index in range(50):
@@ -118,6 +132,15 @@ assert status(lambda: login_user(other_ip, "pegawai@contoh.id", "rahasia-uji")) 
 auth._failed_logins.clear()
 assert status(lambda: login_user(other_ip, "pegawai@contoh.id", "rahasia-uji")) is None
 assert status(lambda: login_user(other_ip, "nonaktif", "rahasia-uji")) == 403
+# Global per username: 100 gagal dari banyak IP (tiap IP hanya sekali) mengunci akun itu dari IP mana pun; akun lain tidak ikut.
+auth._failed_logins.clear()
+for index in range(100):
+    spread = SimpleNamespace(client=SimpleNamespace(host=f"10.9.{index // 50}.{index % 50}"))
+    assert status(lambda: login_user(spread, "pegawai@contoh.id", "salah")) == 401
+assert status(lambda: login_user(other_ip, "pegawai@contoh.id", "rahasia-uji")) == 429
+assert status(lambda: login_user(other_ip, "PEGAWAI@contoh.id", "salah")) == 429
+assert login_user(other_ip, "00000001", "rahasia-uji")["id"] == bu["id"]
+auth._failed_logins.clear()
 
 # Akun luar tanpa lingkup ditolak (bukan melihat semua data); database juga menolak akun luar baru tanpa lingkup.
 assert status(lambda: current_user({**bu, "kode_bu": ""})) == 403
@@ -132,7 +155,7 @@ for jenis, scope in (("bu", {}), ("skpd", {}), ("satker", {"skpd": "DINAS A"})):
 
 # Hitungan gagal yang sudah kedaluwarsa dibuang, jadi IP yang berhenti mencoba tidak menumpuk di memori.
 # Kunci login bisa diatur lewat env (staging); default 10x / 15 menit; nilai bukan bilangan bulat positif ditolak saat start.
-assert (config.LOGIN_MAX_FAILURES, config.LOGIN_IP_MAX_FAILURES, config.LOGIN_LOCK_SECONDS) == (10, 50, 900)
+assert (config.LOGIN_MAX_FAILURES, config.LOGIN_IP_MAX_FAILURES, config.LOGIN_USER_MAX_FAILURES, config.LOGIN_LOCK_SECONDS) == (10, 50, 100, 900)
 os.environ.update(PANTAU_LOGIN_MAX_FAILURES=" 3 ", PANTAU_LOGIN_LOCK_SECONDS="")
 assert config.positive_int("PANTAU_LOGIN_MAX_FAILURES", 10) == 3 and config.positive_int("PANTAU_LOGIN_LOCK_SECONDS", 900) == 900
 for wrong in ("0", "-5", "1.5", "abc"):
@@ -158,7 +181,7 @@ assert (codes.count(401), codes.count(429)) == (10, 20), codes
 auth._failed_logins.clear()
 for _ in range(12):
     login_user(burst, "pegawai@contoh.id", "rahasia-uji")
-assert auth._failed_logins.get(("ip", "10.2.0.1"), []) == [] and auth._failed_logins.get(("user", "pegawai@contoh.id"), []) == []
+assert not any(auth._failed_logins.values())
 # Token yang sama dicabut serentak (refresh paralel): hanya satu pemanggil yang berhasil mencabut.
 token = f"Bearer {issue_token(pegawai)}"
 with ThreadPoolExecutor(10) as pool:

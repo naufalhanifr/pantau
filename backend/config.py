@@ -44,9 +44,11 @@ def positive_int(name: str, default: int) -> int:
     return int(value)
 
 
-# Per akun (username tanpa beda huruf, termasuk yang tidak ada) dan, lebih longgar, per IP untuk menahan tebakan ke banyak akun.
+# Per pasangan (username tanpa beda huruf, termasuk yang tidak ada; IP); lebih longgar: per IP (tebakan ke banyak akun) dan per username
+# dari semua IP (tebakan terdistribusi).
 LOGIN_MAX_FAILURES = positive_int("PANTAU_LOGIN_MAX_FAILURES", 10)
 LOGIN_IP_MAX_FAILURES = positive_int("PANTAU_LOGIN_IP_MAX_FAILURES", 50)
+LOGIN_USER_MAX_FAILURES = positive_int("PANTAU_LOGIN_USER_MAX_FAILURES", 100)
 LOGIN_LOCK_SECONDS = positive_int("PANTAU_LOGIN_LOCK_SECONDS", 15 * 60)
 # Per statement: impor terbesar (karyawan setahun, 195 rb baris) total 6-7 dtk, statement terlamanya jauh di bawah ini.
 STATEMENT_TIMEOUT_SECONDS = positive_int("PANTAU_STATEMENT_TIMEOUT_SECONDS", 30)
