@@ -3,6 +3,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import zipfile
 from datetime import date
 from html import unescape
@@ -55,6 +56,10 @@ MAIL_MERGE_MESSAGE = ("Template masih memakai mail merge Word (sumber data Excel
 
 class SuratError(Exception):
     pass
+
+
+class SuratBusy(SuratError):
+    """Semua slot LibreOffice terpakai terlalu lama; permintaan diminta mengulang (503)."""
 
 
 def periode(tanggal_surat: date) -> str:
@@ -263,6 +268,12 @@ def _mail_merge(source: zipfile.ZipFile) -> bool:
     return False
 
 
+# Makro VBA (bin + relasi) dan altChunk (dokumen/HTML lain yang disisipkan) tidak dibutuhkan surat; hyperlink luar tetap boleh (02 ARD).
+MACRO_RELATIONS = ("/vbaProject", "/vbaProjectSignature", "/vbaData")
+MACRO_MESSAGE = "Template memuat makro (VBA). Simpan ulang dari Word sebagai .docx biasa tanpa makro, lalu unggah lagi."
+CHUNK_MESSAGE = "Template menyisipkan dokumen lain (altChunk). Hapus isi sisipannya, simpan ulang dari Word sebagai .docx, lalu unggah lagi."
+
+
 def _check(name: str, raw: bytes) -> None:
     """Satu part XML: tanpa DTD/entitas, relasi luar hanya hyperlink, tanpa field penarik isi (kapital apa pun, terpecah di beberapa run)."""
     try:
@@ -275,9 +286,15 @@ def _check(name: str, raw: bytes) -> None:
                 continue
             target, kind = rel.get("Target", ""), rel.get("Type", "")
             external = rel.get("TargetMode", "Internal") != "Internal" or re.match(r"[a-z][a-z0-9+.-]*:", target, re.I)
+            if kind.endswith(MACRO_RELATIONS):
+                raise SuratError(MACRO_MESSAGE)
+            if kind.endswith("/aFChunk"):
+                raise SuratError(CHUNK_MESSAGE)
             if external and not kind.endswith("/hyperlink"):
                 raise SuratError("Template memuat tautan ke gambar atau berkas di luar dokumen. Hapus tautannya (sisipkan gambar langsung), lalu unggah lagi.")
         return
+    if any(_local(element.tag) == "altChunk" for element in root.iter()):
+        raise SuratError(CHUNK_MESSAGE)
     if _FIELD.search(_instructions(root)):
         raise SuratError("Template memakai field INCLUDETEXT, INCLUDEPICTURE, atau LINK yang menarik isi dari luar. Hapus field itu, lalu unggah lagi.")
 
@@ -296,6 +313,11 @@ def _parts(content: bytes) -> zipfile.ZipFile:
     buffer = BytesIO()
     with source, zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as target:
         for info in source.infolist():
+            lowered = info.filename.lower()
+            if "vbaproject" in lowered or lowered == "word/vbadata.xml":
+                raise SuratError(MACRO_MESSAGE)
+            if lowered.startswith("word/afchunk"):
+                raise SuratError(CHUNK_MESSAGE)
             raw = _detach(info.filename, source.read(info))
             if info.filename.endswith((".xml", ".rels")):
                 _check(info.filename, raw)
@@ -357,11 +379,24 @@ def soffice() -> str | None:
     return shutil.which("soffice") or shutil.which("libreoffice")
 
 
+# Satu proses LibreOffice memakan ratusan MB: permintaan PDF serentak antre di sini (menunggu paling lama WAIT detik, lalu 503).
+SOFFICE_SLOTS, SOFFICE_WAIT = threading.BoundedSemaphore(2), 30
+
+
 def to_pdf(documents: list[bytes]) -> list[bytes]:
     """Semua .docx diubah dalam satu panggilan LibreOffice; profil sementara agar permintaan serentak tidak saling mengunci."""
     program = soffice()
     if not program:
         raise SuratError("LibreOffice (soffice) belum terpasang di server; PDF tidak bisa dibuat.")
+    if not SOFFICE_SLOTS.acquire(timeout=SOFFICE_WAIT):
+        raise SuratBusy("Server sedang membuat PDF untuk permintaan lain. Coba lagi sebentar lagi.")
+    try:
+        return _convert(program, documents)
+    finally:
+        SOFFICE_SLOTS.release()
+
+
+def _convert(program: str, documents: list[bytes]) -> list[bytes]:
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
         paths = [folder / f"{i}.docx" for i in range(len(documents))]

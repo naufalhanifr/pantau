@@ -66,7 +66,7 @@ def _pdfs(conn, rows: list[dict]) -> list[tuple[str, bytes]]:
     try:
         pdfs = surat.to_pdf(documents)
     except SuratError as error:
-        raise HTTPException(status_code=503 if not surat.soffice() else 422, detail=str(error))
+        raise HTTPException(status_code=503 if isinstance(error, surat.SuratBusy) or not surat.soffice() else 422, detail=str(error))
     return [(surat.file_name(row), pdf) for row, pdf in zip(rows, pdfs)]
 
 

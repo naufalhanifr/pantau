@@ -84,6 +84,22 @@ def rejected(content: bytes) -> bool:
 external = with_part(template, "word/_rels/document.xml.rels", rels("image", "file:///etc/hostname"))
 included = docx('<w:p><w:r><w:instrText xml:space="preserve"> INCLUDETEXT "file:///etc/hostname" </w:instrText></w:r></w:p>')
 assert rejected(external) and rejected(included) and not rejected(with_part(template, "word/_rels/document.xml.rels", rels("hyperlink", "https://contoh.id")))
+# Makro VBA (bin atau relasinya) dan altChunk ditolak; hyperlink luar tetap boleh.
+RELS = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r8" Type="{}" Target="{}"/></Relationships>'
+macro_bin = with_part(template, "word/vbaProject.bin", "bukan vba sungguhan")
+macro_rel = with_part(template, "word/_rels/document.xml.rels", RELS.format("http://schemas.microsoft.com/office/2006/relationships/vbaProject", "vbaProject.bin"))
+macro_sig = with_part(template, "word/_rels/document.xml.rels", RELS.format("http://schemas.microsoft.com/office/2006/relationships/vbaProjectSignature", "vbaProjectSignature.bin"))
+chunk_rel = with_part(template, "word/_rels/document.xml.rels", RELS.format("http://schemas.openxmlformats.org/officeDocument/2006/relationships/aFChunk", "afchunk.html"))
+chunk_part = with_part(template, "word/afchunk.html", "<html><body>x</body></html>")
+chunk_tag = docx('<w:altChunk r:id="rId9" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/>')
+for blocked in (macro_bin, macro_rel, macro_sig, chunk_rel, chunk_part, chunk_tag):
+    assert rejected(blocked)
+for message, content in (("makro", macro_bin), ("makro", macro_rel), ("altChunk", chunk_tag), ("altChunk", chunk_rel)):
+    try:
+        surat.scan(content)
+    except surat.SuratError as error:
+        assert message in str(error), str(error)
+assert not rejected(template) and not rejected(with_part(template, "word/_rels/document.xml.rels", rels("hyperlink", "https://contoh.id")))
 # Surat dari templat kantor (attachedTemplate) boleh diupload; tautannya dibuang sebelum ke LibreOffice.
 attached = with_part(with_part(template, "word/_rels/settings.xml.rels", rels("attachedTemplate", "file:///C:/Templates/Kop.dotm")),
                      "word/settings.xml", '<w:settings xmlns:w="x"><w:attachedTemplate r:id="r9"/></w:settings>')
@@ -345,5 +361,43 @@ for odd in (with_part(letter(), "word/document.xml", text(letter()).replace('<w:
             letter(after=para(run("<w:t>L</w:t>"), "<w:framePr/>"))):
     original = text(odd)
     assert text(surat.fill(odd, values)).replace(' xml:space="preserve"', "") == original.replace("{nama_bu}", escape(values["nama_bu"])).replace("{nomor}", values["nomor"]), original[-600:]
+
+# LibreOffice dibatasi dua proses sekaligus; yang menunggu terlalu lama mendapat SuratBusy (router: 503).
+import threading
+import time
+
+running, peak, lock = 0, 0, threading.Lock()
+
+
+def slow_convert(program, documents):
+    global running, peak
+    with lock:
+        running += 1
+        peak = max(peak, running)
+    time.sleep(0.3)
+    with lock:
+        running -= 1
+    return [b"%PDF" for _ in documents]
+
+
+real_convert, real_soffice = surat._convert, surat.soffice
+surat._convert, surat.soffice = slow_convert, lambda: "/bin/true"
+try:
+    outcomes = []
+    pool = [threading.Thread(target=lambda: outcomes.append(real_pdf([b"x"]))) for _ in range(6)]
+    [t.start() for t in pool]
+    [t.join() for t in pool]
+    assert len(outcomes) == 6 and peak == 2, peak   # semua selesai, tidak pernah lebih dari dua bersamaan
+    slots, wait = surat.SOFFICE_SLOTS, surat.SOFFICE_WAIT
+    surat.SOFFICE_SLOTS, surat.SOFFICE_WAIT = threading.BoundedSemaphore(0), 0.1   # semua slot terpakai
+    try:
+        real_pdf([b"x"])
+        raise AssertionError("harus SuratBusy")
+    except surat.SuratBusy as error:
+        assert "Coba lagi" in str(error)
+    finally:
+        surat.SOFFICE_SLOTS, surat.SOFFICE_WAIT = slots, wait
+finally:
+    surat._convert, surat.soffice = real_convert, real_soffice
 
 print("ok")
