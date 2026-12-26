@@ -63,9 +63,13 @@ def hak_codes(value: dict) -> list[str]:
     return sorted(codes)
 
 
+# Menu yang punya halaman di admin-pantau (Aktivitas tidak: ditulis dari pantau).
+ADMIN_MENUS = ("ppu_bu", "ppu_pn", "bu_l2", "bu_l3", "surat", "user")
+
+
 def can_admin(user: dict) -> bool:
-    """admin-pantau hanya untuk akun yang punya hak Tambah/Ubah/Hapus di salah satu menu."""
-    return any(not code.endswith(":lihat") for code in rights(user))
+    """admin-pantau hanya untuk akun yang punya hak Tambah/Ubah/Hapus di salah satu menu ADMIN_MENUS."""
+    return any(f"{menu}:{aksi}" in rights(user) for menu in ADMIN_MENUS for aksi in ("tambah", "ubah", "hapus"))
 
 
 def need(user: dict, menu: str, *aksi: str) -> None:

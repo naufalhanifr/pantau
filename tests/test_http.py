@@ -72,6 +72,9 @@ make_user("lihat-bu", hak=["ppu_bu:lihat"])
 make_user("lihat-pn", hak=["ppu_pn:lihat"])
 make_user("admin-data", hak=TUH)
 make_user("tambah-bu", hak=["ppu_bu:tambah"])
+make_user("hanya-aktivitas", hak=["aktivitas:tambah", "aktivitas:ubah", "aktivitas:hapus", "ppu_bu:lihat"])
+for _name, _hak in (("admin-surat", "surat:ubah"), ("admin-user", "user:tambah"), ("admin-l2", "bu_l2:hapus")):
+    make_user(_name, hak=[_hak])
 make_user("00000001", "bu", kode_bu="00000001")
 make_user("skpd-a", "skpd", skpd="DINAS A")
 
@@ -96,8 +99,12 @@ with TestClient(app) as client:
     root = login("root@contoh.id", web="admin")
 
     # admin-pantau hanya untuk akun dengan hak Tambah/Ubah/Hapus; akun luar tidak pernah.
-    for name in ("lihat-bu", "00000001", "skpd-a"):
-        assert client.post("/api/auth/login", json={"username": name, "password": "sandi-uji-1", "web": "admin"}).status_code == 403, name
+    for name in ("lihat-bu", "00000001", "skpd-a", "hanya-aktivitas"):   # Aktivitas tidak punya halaman admin
+        denied = client.post("/api/auth/login", json={"username": name, "password": "sandi-uji-1", "web": "admin"})
+        assert denied.status_code == 403 and denied.json()["detail"] == "Akun ini tidak punya akses ke admin PANTAU.", name
+    for name in ("admin-surat", "admin-user", "admin-l2"):
+        assert client.post("/api/auth/login", json={"username": name, "password": "sandi-uji-1", "web": "admin"}).status_code == 200, name
+    assert login("hanya-aktivitas")   # tetap bisa masuk pantau
     assert client.post("/api/auth/login", json={"username": "lihat-bu", "password": "salah"}).status_code == 401
 
     # /me: hak per menu, lingkup akun luar, tahun tersedia.
