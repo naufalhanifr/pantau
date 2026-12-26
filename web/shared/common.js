@@ -107,6 +107,7 @@ function applyFieldErrors(e, fields) {
 // ---------- Sesi akun ----------
 // Token disimpan di sessionStorage per tab: muat ulang tetap masuk, tutup tab = keluar. Token berumur 30 menit, diperpanjang lewat refresh selama pengguna aktif; keluar otomatis hanya bila diam 25 menit.
 const IDLE_MS = 25 * 60 * 1000, WARN_MS = 23 * 60 * 1000, REFRESH_MS = 10 * 60 * 1000;
+const ADMIN_MENUS = ["ppu_bu", "ppu_pn", "bu_l2", "bu_l3", "surat", "user"];
 const Session = {
     web: "pantau", user: null, lastActivity: Date.now(), timer: null, warning: null, listening: false,
     get key() { return `pantau.${this.web}.token`; },
@@ -116,6 +117,8 @@ const Session = {
     get tokenAge() { try { return Date.now() - (Number(sessionStorage.getItem(this.key + ".at")) || 0); } catch { return Infinity; } },
     can(menu, aksi = "lihat") { return !!this.user?.hak?.[menu]?.[aksi]; },
     canEdit(menu) { return ["tambah", "ubah", "hapus"].some(a => this.can(menu, a)); },
+    // Akun internal yang punya Tambah/Ubah/Hapus di menu yang punya halaman admin (Aktivitas tidak termasuk). Samakan dengan can_admin di backend/auth.py.
+    get canAdmin() { return this.internal && ADMIN_MENUS.some(m => this.canEdit(m)); },
     get internal() { return ["superadmin", "pegawai"].includes(this.user?.jenis); },
     // Tanda pengguna aktif; pointermove dibatasi 30 detik. Aktivitas membatalkan peringatan diam.
     touch(e) {
@@ -1094,7 +1097,7 @@ const App = {
         this.settle = check;
     },
     renderForbidden() {
-        $("#pContent").replaceChildren(emptyState({title: "Tidak ada menu untuk akun ini", desc: "Akun Anda belum diberi hak Lihat di menu mana pun. Hubungi pengelola user PANTAU.", error: true}));
+        $("#pContent").replaceChildren(emptyState({title: "Tidak ada menu untuk akun ini", desc: this.web === "admin" ? "Akun ini tidak punya menu di admin PANTAU. Hubungi pengelola user PANTAU." : "Akun Anda belum diberi hak Lihat di menu mana pun. Hubungi pengelola user PANTAU.", error: true}));
     },
     renderShell() {
         const u = Session.user;
@@ -1151,7 +1154,7 @@ const App = {
         }));
         $(".p-user").addEventListener("click", e => openMenu(e.currentTarget, [
             {label: "Ganti Kata Sandi", onClick: () => this.changePasswordModal()},
-            this.web === "pantau" && Session.internal && Object.keys(u.hak || {}).some(m => Session.canEdit(m)) ? {label: "Buka admin-pantau", onClick: () => { location.href = APP_URL.admin; }} : null,
+            this.web === "pantau" && Session.canAdmin ? {label: "Buka admin-pantau", onClick: () => { location.href = APP_URL.admin; }} : null,
             this.web === "admin" ? {label: "Buka pantau", onClick: () => { location.href = APP_URL.pantau; }} : null,
             {label: "Keluar", danger: true, onClick: () => this.logout()},
         ].filter(Boolean)));

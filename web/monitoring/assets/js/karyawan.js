@@ -29,7 +29,7 @@ async function renderKaryawanBu(content, params) {
     const reload = () => table.reload();
     const buField = !isBu && combobox({label: "Badan Usaha", value: f.bu, allLabel: "Semua badan usaha", placeholder: "Semua badan usaha", onChange: v => { f.bu = v; reload(); }});
     const filters = toolbar([
-        searchField({label: "Cari", placeholder: "Cari nama peserta atau keluarga", value: f.q, onInput: v => { f.q = v; reload(); }}),
+        searchField({label: "Cari", placeholder: "Cari peserta, keluarga, BU", value: f.q, onInput: v => { f.q = v; reload(); }}),
         buField,
         selectField({label: "Status Peserta", options: STATUS_PESERTA, placeholder: "Semua status", onChange: v => { f.status = v; reload(); }}),
         selectField({label: "Status Bayar", options: Object.entries(BAYAR).map(([value, [label]]) => ({value, label})), placeholder: "Semua status bayar", onChange: v => { f.bayar = v; reload(); }}),
