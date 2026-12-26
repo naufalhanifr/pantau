@@ -90,6 +90,13 @@ function pantauErrorMessage(status, bodyText) {
     return PANTAU_ERROR_MESSAGES[status] || PANTAU_ERROR_MESSAGES[status >= 500 ? 500 : 400];
 }
 
+// 422 bergaya FastAPI (detail: [{loc, msg}]): pasang pesan di kolom yang namanya sama dengan elemen terakhir loc. fields: {nama_field: kolom}. true bila ada yang terpasang.
+function applyFieldErrors(e, fields) {
+    let hit = false;
+    for (const d of Array.isArray(e?.detail) ? e.detail : []) { const f = fields[d?.loc?.[d.loc.length - 1]]; if (f?.error && d.msg) { f.error(d.msg); hit = true; } }
+    return hit;
+}
+
 // ---------- Sesi akun ----------
 // Token disimpan di sessionStorage per tab: muat ulang tetap masuk, tutup tab = keluar. Token berumur 30 menit, diperpanjang lewat refresh selama pengguna aktif; keluar otomatis hanya bila diam 25 menit.
 const IDLE_MS = 25 * 60 * 1000, WARN_MS = 23 * 60 * 1000, REFRESH_MS = 10 * 60 * 1000;

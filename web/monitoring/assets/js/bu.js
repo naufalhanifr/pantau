@@ -193,14 +193,16 @@ function hasilBadge(r) {
 
 // Angka dari isian (kosong → 0); NaN bila bukan angka.
 const numVal = f => { const v = f.input.value.trim(); return v === "" ? 0 : Number(v); };
-function moneyField(label, value) { const f = textField(label, value ?? 0, {type: "number"}); f.input.min = "0"; f.input.step = "1"; f.input.inputMode = "numeric"; return f; }
+// Batas sama dengan server (backend/routers/bu.py): jumlah uang <= 10^15, Jml Bulan Menunggak <= 999.
+const BU_MAX_UANG = 10 ** 15, BU_MAX_BULAN = 999;
+function moneyField(label, value) { const f = textField(label, value ?? 0, {type: "number"}); f.input.min = "0"; f.input.max = String(BU_MAX_UANG); f.input.step = "1"; f.input.inputMode = "numeric"; return f; }
 
 function buEditModal(level, r, done) {
     const form = document.createElement("div");
     form.className = "p-form-grid";
     const kode = textField("Kode BU", r.kode_bu, {disabled: true});
     const nama = textField("Nama BU", r.nama_bu);
-    const jml = textField("Jml Bulan Menunggak", r.jml_bulan_menunggak, {type: "number"}); jml.input.min = "0";
+    const jml = textField("Jml Bulan Menunggak", r.jml_bulan_menunggak, {type: "number"}); jml.input.min = "0"; jml.input.max = String(BU_MAX_BULAN);
     let f;
     if (level === "l2") {
         f = {total: moneyField("Total Piutang", r.total_piutang), bayar: moneyField("Jumlah Bayar", r.jumlah_bayar),
@@ -220,10 +222,14 @@ function buEditModal(level, r, done) {
     openModal({title: `Ubah ${BU_LEVEL[level].title}`, size: "md", body: form, footer: [
         {label: "Batal", kind: "secondary"},
         {label: "Simpan", onClick: async () => {
-            [nama, jml, f.total, f.bayar].forEach(x => x.error(""));
+            [nama, jml, f.total, f.bayar, f.tgl].forEach(x => x.error(""));
             let bad = false;
             if (!nama.input.value.trim()) { nama.error("Nama BU wajib diisi."); bad = true; }
-            [jml, f.total, f.bayar].forEach(x => { const v = numVal(x); if (isNaN(v) || v < 0 || !Number.isInteger(v)) { x.error("Isi bilangan bulat 0 atau lebih."); bad = true; } });
+            [[jml, BU_MAX_BULAN], [f.total, BU_MAX_UANG], [f.bayar, BU_MAX_UANG]].forEach(([x, max]) => {
+                const v = numVal(x);
+                if (isNaN(v) || v < 0 || !Number.isInteger(v)) { x.error("Isi bilangan bulat 0 atau lebih."); bad = true; }
+                else if (v > max) { x.error(`Maksimal ${formatNumber(max)}.`); bad = true; }
+            });
             if (!bad && numVal(f.bayar) > numVal(f.total)) { f.bayar.error(`${level === "l2" ? "Jumlah Bayar" : "Piutang Terbayar"} tidak boleh melebihi ${level === "l2" ? "Total Piutang" : "Nilai Piutang"}.`); bad = true; }
             if (bad) return false;
             const body = level === "l2"
@@ -231,7 +237,9 @@ function buEditModal(level, r, done) {
                 : {nama_bu: nama.input.value.trim(), jml_bulan_menunggak: numVal(jml), nilai_piutang: numVal(f.total), piutang_terbayar: numVal(f.bayar), tanggal_terakhir_bayar: f.tgl.input.value || null, status_kepatuhan: $("select", f.status).value || null, kondisi_bu: $("select", f.kondisi).value || null};
             try { await api(`/api/bu/${level}/${r.id}`, {method: "PUT", body}); }
             catch (e) {
-                if (e.status === 422 && /Bayar|Terbayar/.test(e.message)) f.bayar.error(e.message);
+                const kolom = {nama_bu: nama, jml_bulan_menunggak: jml, total_piutang: f.total, nilai_piutang: f.total, jumlah_bayar: f.bayar, piutang_terbayar: f.bayar, tanggal_bayar: f.tgl, tanggal_terakhir_bayar: f.tgl, status_kepatuhan: f.status, kondisi_bu: f.kondisi};
+                if (e.status === 422 && applyFieldErrors(e, kolom)) { /* galat sudah di kolomnya */ }
+                else if (e.status === 422 && /Bayar|Terbayar/.test(e.message)) f.bayar.error(e.message);
                 else toast(e.message, "error");
                 return false;
             }
