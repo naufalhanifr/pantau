@@ -73,15 +73,15 @@ def clean_rows(rows: Iterable[dict[str, Any]]) -> tuple[list[dict[str, Any]], li
             errors.append(f"Baris {position}: KODE BU kosong.")
             continue
         if kode in seen:
-            errors.append(f"Baris {position}: KODE BU {kode} duplikat.")
+            errors.append(f"Baris {position}: KODE BU duplikat.")
             continue
         seen.add(kode)
         if not (kode.isdigit() and len(kode) == 8):
-            errors.append(f"Baris {position}: KODE BU harus 8 digit angka ({kode[:40]}).")
+            errors.append(f"Baris {position}: KODE BU harus 8 digit angka.")
             continue
         problems = [amount_error(row.get(field), label) for field, label in (("peserta", "Peserta"), ("nominal", "Nominal"))]
         if any(problems):
-            errors += [f"Baris {position} (KODE BU {kode}): {problem}" for problem in problems if problem]
+            errors += [f"Baris {position}: {problem}" for problem in problems if problem]
             continue
         cleaned.append({
             "kode_bu": kode,

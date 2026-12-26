@@ -148,9 +148,8 @@ class UpdateBody(BaseModel):
 def _grantable(actor: dict, codes: list[str]) -> None:
     """Pengelola user selain superadmin hanya memberi hak di dalam batas_hak-nya (None = tanpa batas)."""
     if actor["jenis"] != "superadmin" and actor["batas_hak"] is not None:
-        outside = sorted(set(codes) - set(actor["batas_hak"]))
-        if outside:
-            raise HTTPException(status_code=403, detail=f"Hak di luar batas Anda: {', '.join(outside)}")
+        if set(codes) - set(actor["batas_hak"]):
+            raise HTTPException(status_code=403, detail="Ada hak di luar batas Anda.")
 
 
 def _insert(conn, rows: list[dict]) -> None:
@@ -228,11 +227,11 @@ def create_external(body: BulkBody, actor: dict = Depends(current_user)):
         skpd = normalize_name(item.skpd) if body.jenis != "bu" else None
         satker = normalize_name(item.satker) if body.jenis == "satker" else None
         problem = (
-            (body.jenis == "bu" and not (kode.isdigit() and len(kode) == 8) and f"Kode BU harus 8 digit angka ({kode[:40]}).")
+            (body.jenis == "bu" and not (kode.isdigit() and len(kode) == 8) and "Kode BU harus 8 digit angka.")
             or (body.jenis != "bu" and not skpd and "SKPD kosong.")
             or (body.jenis == "satker" and not satker and "Satker kosong.")
             or username_problem(username)
-            or (username.lower() in seen and f"Username {username} duplikat.")
+            or (username.lower() in seen and "Username duplikat di daftar ini.")
         )
         if problem:
             errors.append(f"Baris {position}: {problem}")
@@ -247,10 +246,11 @@ def create_external(body: BulkBody, actor: dict = Depends(current_user)):
     if errors:
         raise HTTPException(status_code=422, detail=errors[:50])
     with connect() as conn:
-        taken = [row["username"] for row in conn.execute(
-            "SELECT username FROM users WHERE LOWER(username) = ANY(%s)", ([row["username"].lower() for row in rows],))]
-        if taken:
-            raise HTTPException(status_code=422, detail=[f"Username sudah dipakai: {name}" for name in taken[:50]])
+        taken = {row["username"].lower() for row in conn.execute(
+            "SELECT username FROM users WHERE LOWER(username) = ANY(%s)", ([row["username"].lower() for row in rows],))}
+        if taken:   # tidak ada baris yang ditolak sebelumnya, jadi urutan rows = nomor baris
+            raise HTTPException(status_code=422, detail=[f"Baris {position}: Username sudah dipakai." for position, row in enumerate(rows, start=1)
+                                                         if row["username"].lower() in taken][:50])
         _insert(conn, rows)
         audit(conn, actor, "tambah", "user", None, None, {"jenis": body.jenis, "jumlah": len(rows), "username": [row["username"] for row in rows[:50]]})
     return {"akun": [{"username": row["username"], "nama": row["nama"], "password": row["password"]} for row in rows]}

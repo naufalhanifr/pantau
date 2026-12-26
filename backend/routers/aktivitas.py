@@ -33,7 +33,7 @@ def _values(conn, jenis: str, body: AktivitasBody) -> dict:
     """Isian form yang sudah dicek; BU harus ada di L2, L3, atau Tagihan PPU BU."""
     kode = normalize_kode(body.kode_bu)
     nama = aktivitas.bu_name(conn, kode)
-    errors = ([] if nama else [f"BU {kode[:20]} tidak ada di daftar L2, L3, atau Tagihan PPU BU."]) + aktivitas.problems(
+    errors = ([] if nama else ["BU tidak ada di daftar L2, L3, atau Tagihan PPU BU."]) + aktivitas.problems(
         jenis, body.hasil or None, body.jam_mulai or None, body.jam_selesai or None)
     if not 2000 <= body.tanggal.year <= 2100:
         errors.append("Tanggal harus di antara tahun 2000 dan 2100.")
@@ -55,7 +55,7 @@ def month_list(jenis: Jenis, bulan: str = "", tahun: int = Depends(year), q: QTe
     if bulan:
         check_month(bulan)
     if sort not in aktivitas.SORT:
-        raise HTTPException(status_code=422, detail=f"Kolom urutan tidak dikenal: {sort}")
+        raise HTTPException(status_code=422, detail="Kolom urutan tidak dikenal.")
     with connect() as conn:
         return aktivitas.month_page(conn, jenis, tahun, MONTHS.index(bulan) + 1 if bulan else 0, q.strip(), sort, dir == "desc", page, size, kategori, hasil)
 

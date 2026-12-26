@@ -445,7 +445,27 @@ with TestClient(app) as client:
     huge = client.post("/api/karyawan/search", headers=pegawai, json={"bulan": "Januari", "q": "x", "page": 10 ** 40})
     assert huge.status_code == 200   # halaman di luar jangkauan dikembalikan ke halaman terakhir
     assert client.get(f"/api/aktivitas?jenis=lapangan&tahun={10 ** 30}", headers=pegawai).status_code in (403, 422)
-    assert client.post("/api/karyawan/search", headers=pegawai, json={"bulan": "Bulan13"}).json()["detail"] == "Bulan tidak dikenal: Bulan13"
+    assert client.post("/api/karyawan/search", headers=pegawai, json={"bulan": "Bulan13"}).json()["detail"] == "Bulan tidak dikenal."
+    # Pesan 422 buatan service tidak memantulkan nilai kiriman (kolom urut, bulan, tahun, status, jenis, hak, username).
+    for method, path, kwargs in (
+        ("POST", "/api/karyawan/search", {"headers": pegawai, "json": {"bulan": "Januari", "sort": "ZZBOCOR1"}}),
+        ("POST", "/api/karyawan/search", {"headers": pegawai, "json": {"bulan": "ZZBOCOR2"}}),
+        ("POST", "/api/ppu-pn/peserta", {"headers": ppu, "json": {"bulan": "Oktober", "sort": "ZZBOCOR3"}}),
+        ("GET", "/api/aktivitas", {"headers": root, "params": {"jenis": "lapangan", "sort": "ZZBOCOR4"}}),
+        ("GET", "/api/bu/l2", {"headers": root, "params": {"status": "ZZBOCOR5"}}),
+        ("GET", "/api/bu/l2", {"headers": root, "params": {"jenis": "ZZBOCOR6"}}),
+        ("GET", "/api/bu/l2", {"headers": root, "params": {"dari": "ZZBOCOR7"}}),
+        ("GET", "/api/bu/l3", {"headers": root, "params": {"tahun": 1234567}}),
+        ("POST", "/api/admin/users", {"headers": root, "json": {"username": "ZZBOCOR8", "hak": {"zzbocor9": {"lihat": True}}}}),
+        ("POST", "/api/admin/users", {"headers": root, "json": {"username": "=ZZBOCOR10"}}),
+        ("POST", "/api/admin/users/bulk", {"headers": root, "json": {"jenis": "bu", "items": [{"kode_bu": "ZZBOCOR11"}]}}),
+        ("POST", "/api/admin/users/bulk", {"headers": root, "json": {"jenis": "skpd", "items": [{"username": "+ZZBOCOR12", "skpd": "A"}]}}),
+    ):
+        response = client.request(method, path, **kwargs)
+        assert response.status_code == 422 and "ZZBOCOR" not in response.text and "1234567" not in response.text, (path, response.status_code, response.text)
+    # Header Authorization: dua spasi atau tanpa skema = 401 di endpoint nyata.
+    assert client.get("/api/karyawan/meta", headers={"Authorization": pegawai["Authorization"].replace("Bearer ", "Bearer  ")}).status_code == 401
+    assert client.get("/api/karyawan/meta", headers={"Authorization": pegawai["Authorization"].removeprefix("Bearer ")}).status_code == 401
     assert client.get("/shared/error.html").text.count("PANTAU sedang tidak tersedia") == 1   # halaman nginx saat backend mati
     import backend.routers.monitoring as monitoring_router
     import backend.services.records as records_service

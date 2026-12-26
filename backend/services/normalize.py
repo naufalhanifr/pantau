@@ -45,11 +45,11 @@ def amount_error(value: Any, label: str) -> str | None:
     """Pesan penolakan untuk nominal/jumlah di file atau grid; None bila valid."""
     number = parse_number(value)
     if number is None:
-        return f"{label} bukan angka ({str(value)[:40]})."
+        return f"{label} bukan angka."
     if number < 0:
-        return f"{label} tidak boleh negatif ({number})."
+        return f"{label} tidak boleh negatif."
     if number > MAX_AMOUNT:
-        return f"{label} terlalu besar ({number})."
+        return f"{label} terlalu besar."
     return None
 
 

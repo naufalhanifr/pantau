@@ -167,19 +167,19 @@ def read_workbook(content: Any, level: str, tahun: int) -> tuple[list[dict[str, 
                 kode = normalize_kode(cell["kode_bu"])
                 if not kode or kode == "CONTOH":   # baris kosong / baris contoh template
                     continue
-                where = f"Sheet {sheet.title} baris {position} (Kode {kode[:20]})"
+                where = f"Sheet {sheet.title} baris {position}"
                 for field in (L2_AMOUNTS if level == "l2" else L3_AMOUNTS):
                     cell[field] = _dash(cell[field])
                 errors = [amount_error(cell[field], columns[field]) for field in (L2_AMOUNTS if level == "l2" else L3_AMOUNTS)]
                 if not (kode.isdigit() and len(kode) == 8):
-                    errors.append(f"Kode Entitas harus 8 digit angka ({kode[:40]}).")
+                    errors.append("Kode Entitas harus 8 digit angka.")
                 row = {"kode_bu": kode, "nama_bu": normalize_name(cell["nama_bu"]),
                        **{field: parse_amount(cell[field]) for field in (L2_AMOUNTS if level == "l2" else L3_AMOUNTS)}}
                 paid, total = ("jumlah_bayar", "total_piutang") if level == "l2" else ("piutang_terbayar", "nilai_piutang")
                 if not row["nama_bu"]:
                     errors.append(f"{columns['nama_bu']} wajib diisi.")
                 if row["jml_bulan_menunggak"] > 999:
-                    errors.append(f"{columns['jml_bulan_menunggak']} maksimal 999 ({row['jml_bulan_menunggak']}).")
+                    errors.append(f"{columns['jml_bulan_menunggak']} maksimal 999.")
                 if (row[paid] or 0) > (row[total] or 0):
                     errors.append(f"{columns[paid]} tidak boleh melebihi {columns[total]}.")
                 sisa = (row[total] or 0) - (row[paid] or 0)
@@ -189,19 +189,19 @@ def read_workbook(content: Any, level: str, tahun: int) -> tuple[list[dict[str, 
                 if level == "l2":
                     periode = _periode(cell["periode"], tahun)
                     if not periode:
-                        errors.append(f"Periode Awal Menunggak tidak dikenal ({str(cell['periode'])[:40]}).")
+                        errors.append("Periode Awal Menunggak tidak dikenal.")
                     row["tahun"], row["bulan"] = periode or (tahun, "")
                     try:
                         row["tanggal_bayar"] = _date(cell["tanggal_bayar"])
                         if row["tanggal_bayar"] and not 2000 <= row["tanggal_bayar"].year <= 2100:
-                            errors.append(f"Tanggal Bayar harus di antara tahun 2000 dan 2100 ({row['tanggal_bayar']}).")
+                            errors.append("Tanggal Bayar harus di antara tahun 2000 dan 2100.")
                     except ValueError:
-                        errors.append(f"Tanggal Bayar harus tanggal atau dd/mm/yyyy ({str(cell['tanggal_bayar'])[:40]}).")
+                        errors.append("Tanggal Bayar harus tanggal atau dd/mm/yyyy.")
                     try:
                         status = _choice(cell["status"], STATUS_L2)
                     except ValueError:
                         status = None
-                        errors.append(f"Status harus Lunas atau Belum Bayar ({str(cell['status'])[:40]}).")
+                        errors.append("Status harus Lunas atau Belum Bayar.")
                     row["status"] = status_l2(sisa)
                     if status and status != row["status"]:
                         warnings.append(f"{where}: Status di file {status}, dihitung {row['status']}.")
@@ -216,9 +216,9 @@ def read_workbook(content: Any, level: str, tahun: int) -> tuple[list[dict[str, 
                     try:
                         row["tanggal_terakhir_bayar"] = _date(cell["tanggal_terakhir_bayar"])
                         if row["tanggal_terakhir_bayar"] and not 2000 <= row["tanggal_terakhir_bayar"].year <= 2100:
-                            errors.append(f"Tanggal Terakhir Bayar harus di antara tahun 2000 dan 2100 ({row['tanggal_terakhir_bayar']}).")
+                            errors.append("Tanggal Terakhir Bayar harus di antara tahun 2000 dan 2100.")
                     except ValueError:
-                        errors.append(f"Tanggal Terakhir Bayar harus tanggal atau teks seperti 17 Januari 2026 ({str(cell['tanggal_terakhir_bayar'])[:40]}).")
+                        errors.append("Tanggal Terakhir Bayar harus tanggal atau teks seperti 17 Januari 2026.")
                     unique = kode
                 if unique in seen:
                     errors.append("Kode Entitas duplikat" + (f" di bulan {row['bulan']}." if level == "l2" else "."))
@@ -460,7 +460,7 @@ def clean_rows(level: str, rows: list[dict[str, Any]]) -> tuple[list[dict[str, A
         if not kode:
             found.append("Kode BU kosong.")
         elif not (kode.isdigit() and len(kode) == 8):
-            found.append(f"Kode BU harus 8 digit angka ({kode[:40]}).")
+            found.append("Kode BU harus 8 digit angka.")
         elif kode in seen:
             found.append("Kode BU duplikat.")
         seen.add(kode)
@@ -469,7 +469,7 @@ def clean_rows(level: str, rows: list[dict[str, Any]]) -> tuple[list[dict[str, A
             found.append(f"{columns['nama_bu']} wajib diisi.")
         found += [error for f in amounts if (error := amount_error(cell.get(f), columns[f]))]
         if row["jml_bulan_menunggak"] > 999:
-            found.append(f"{columns['jml_bulan_menunggak']} maksimal 999 ({row['jml_bulan_menunggak']}).")
+            found.append(f"{columns['jml_bulan_menunggak']} maksimal 999.")
         if row[paid] > row[total]:
             found.append(f"{columns[paid]} tidak boleh melebihi {columns[total]}.")
         row["sisa_piutang"] = row[total] - row[paid]
@@ -480,7 +480,7 @@ def clean_rows(level: str, rows: list[dict[str, Any]]) -> tuple[list[dict[str, A
                 found.append(f"{columns.get(date_field, date_field)} harus di antara tahun 2000 dan 2100.")
         except ValueError:
             row[date_field] = None
-            found.append(f"{columns.get(date_field, date_field)} harus tanggal ({str(cell.get(date_field))[:40]}).")
+            found.append(f"{columns.get(date_field, date_field)} harus tanggal.")
         if level == "l2":
             row["status"] = status_l2(row["sisa_piutang"])
         else:
@@ -490,7 +490,7 @@ def clean_rows(level: str, rows: list[dict[str, Any]]) -> tuple[list[dict[str, A
                 except ValueError:
                     row[field] = None
                     found.append(f"{label} harus {' atau '.join(choices)}.")
-        errors += [f"Baris {position}{f' (Kode {kode[:20]})' if kode else ''}: {error}" for error in found]
+        errors += [f"Baris {position}: {error}" for error in found]
         cleaned.append(row)
     return cleaned, errors
 

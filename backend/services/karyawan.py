@@ -88,14 +88,14 @@ def _row_problems(bulan: str, kode: str, noka: str, menunggak: Any, tagihan: Any
         (menunggak, "Bulan Menunggak"), (tagihan, "Sisa Tagihan Aktif"), (jumlah, "Jumlah Bayar"),
     )]
     if not (kode.isdigit() and len(kode) == 8):
-        problems.append(f"Kode BU harus 8 digit angka ({kode[:40]}).")
+        problems.append("Kode BU harus 8 digit angka.")
     if not (noka.isdigit() and len(noka) == 13):
-        problems.append(f"Noka Peserta/Keluarga harus 13 digit angka ({noka[:40]}).")
+        problems.append("Noka Peserta/Keluarga harus 13 digit angka.")
     if tanggal_iso:
         try:
             month = date.fromisoformat(tanggal_iso).month
         except ValueError:
-            problems.append(f"Tanggal Bayar harus berformat dd/mm/yyyy ({tanggal_iso[:40]}).")
+            problems.append("Tanggal Bayar harus berformat dd/mm/yyyy.")
         else:
             if MONTHS[month - 1] != bulan:
                 problems.append(f"Tanggal Bayar {tanggal_iso} di luar bulan tagih {bulan}.")
@@ -221,7 +221,7 @@ def clean(bulan: str, items: list[dict[str, Any]]) -> tuple[list[tuple], list[st
             errors.append(f"Baris {position}: Noka Peserta/Keluarga kosong.")
             continue
         if noka in seen:
-            errors.append(f"Baris {position}: Noka Peserta/Keluarga {noka} duplikat.")
+            errors.append(f"Baris {position}: Noka Peserta/Keluarga duplikat.")
             continue
         seen.add(noka)
         tanggal = str(item.get("tanggal_bayar") or "").strip() or None
@@ -229,12 +229,12 @@ def clean(bulan: str, items: list[dict[str, Any]]) -> tuple[list[tuple], list[st
             try:
                 tanggal = datetime.strptime(tanggal, DATE_FORMAT).date().isoformat()
             except ValueError:
-                errors.append(f"Baris {position} (noka {noka}): Tanggal Bayar harus berformat dd/mm/yyyy, misalnya 30/01/2026.")
+                errors.append(f"Baris {position}: Tanggal Bayar harus berformat dd/mm/yyyy, misalnya 30/01/2026.")
                 continue
         kode = normalize_kode(item.get("kode_bu"))
         problems = _row_problems(bulan, kode, noka, item.get("bulan_menunggak"), item.get("nominal_tagihan"), tanggal, item.get("jumlah_bayar"))
         if problems:
-            errors += [f"Baris {position} (noka {noka}): {problem}" for problem in problems]
+            errors += [f"Baris {position}: {problem}" for problem in problems]
             continue
         periode = normalize_name(item.get("periode"))
         cleaned.append((

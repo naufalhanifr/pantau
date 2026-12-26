@@ -66,7 +66,7 @@ def spread(bulan: str = Query(min_length=1), skpd: QText = "", satker: QText = "
 @api.post("/peserta")
 def peserta(body: PesertaBody, user: dict = Depends(allow("ppu_pn"))):
     if body.sort and body.sort not in ppu_pn.SORT_COLUMNS:
-        raise HTTPException(status_code=422, detail=f"Kolom urutan tidak dikenal: {body.sort}")
+        raise HTTPException(status_code=422, detail="Kolom urutan tidak dikenal.")
     with connect() as conn:
         return ppu_pn.peserta_page(conn, body.tahun, body.bulan, body.skpd.strip(), body.satker.strip(), body.q.strip(), body.page,
                                    body.size, body.sort, body.dir == "desc", body.status.strip(), scope(user))

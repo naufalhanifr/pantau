@@ -31,7 +31,7 @@ def period(conn, tahun: int, dari: str, sampai: str) -> tuple[list[str], dict]:
     sampai = sampai or (months[-1] if months else MONTHS[-1])
     for bulan in (dari, sampai):
         if bulan not in MONTHS:
-            raise HTTPException(status_code=422, detail=f"Bulan tidak dikenal: {bulan}")
+            raise HTTPException(status_code=422, detail="Bulan tidak dikenal.")
     if MONTHS.index(dari) > MONTHS.index(sampai):
         raise HTTPException(status_code=422, detail="Dari bulan harus sebelum atau sama dengan s.d. bulan.")
     return months, bu.period(tahun, dari, sampai)
@@ -39,7 +39,7 @@ def period(conn, tahun: int, dari: str, sampai: str) -> tuple[list[str], dict]:
 
 def check_jenis(jenis: str) -> None:
     if jenis and jenis not in aktivitas.JENIS:
-        raise HTTPException(status_code=422, detail=f"Jenis aktivitas tidak dikenal: {jenis}")
+        raise HTTPException(status_code=422, detail="Jenis aktivitas tidak dikenal.")
 
 
 DETAIL_RIGHTS = {"l2": {"bu_l2:lihat", "aktivitas:lihat"}, "l3": {"bu_l3:lihat", "aktivitas:lihat"}, "ppu_bu": {"aktivitas:lihat"}}
@@ -82,7 +82,7 @@ def list_l2(tahun: int = Depends(year), dari: str = "", sampai: str = "", q: QTe
             _: dict = Depends(allow("bu_l2"))):
     check_jenis(jenis)
     if status and status not in bu.STATUS_L2:
-        raise HTTPException(status_code=422, detail=f"Status tidak dikenal: {status}")
+        raise HTTPException(status_code=422, detail="Status tidak dikenal.")
     with connect() as conn:
         months, params = period(conn, tahun, dari, sampai)
         return {"months": months, "dari": MONTHS[params["dari_i"] - 1], "sampai": MONTHS[params["sampai_i"] - 1],
@@ -155,7 +155,7 @@ def delete_l2_month(bulan: str, tahun: int = Query(ge=2000, le=2100), user: dict
     check_month(bulan)
     with connect() as conn:
         if not conn.execute("SELECT 1 FROM bu_l2 WHERE tahun = %s AND bulan = %s LIMIT 1", (tahun, bulan)).fetchone():
-            raise HTTPException(status_code=404, detail=f"Tidak ada data BU L2 bulan {bulan} {tahun}.")
+            raise HTTPException(status_code=404, detail="Tidak ada data BU L2 untuk bulan dan tahun itu.")
     backup_db("sebelum-ganti")
     with connect() as conn:
         rows = conn.execute("DELETE FROM bu_l2 WHERE tahun = %s AND bulan = %s RETURNING kode_bu, nama_bu", (tahun, bulan)).fetchall()
@@ -192,7 +192,7 @@ def delete_l3_year(tahun: int = Query(ge=2000, le=2100), user: dict = Depends(al
     """Hapus Daftar L3: semua BU L3 tahun itu; aktivitas tetap. Backup dulu seperti upload ganti."""
     with connect() as conn:
         if not conn.execute("SELECT 1 FROM bu_l3 WHERE tahun = %s LIMIT 1", (tahun,)).fetchone():
-            raise HTTPException(status_code=404, detail=f"Tidak ada data BU L3 tahun {tahun}.")
+            raise HTTPException(status_code=404, detail="Tidak ada data BU L3 untuk tahun itu.")
     backup_db("sebelum-ganti")
     with connect() as conn:
         rows = conn.execute("DELETE FROM bu_l3 WHERE tahun = %s RETURNING kode_bu, nama_bu", (tahun,)).fetchall()

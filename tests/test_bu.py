@@ -134,8 +134,8 @@ with TestClient(app) as client:
     assert beda["total_tunggakan"] == 60 and [w.split(": ", 1)[1] for w in beda["peringatan"]] == [
         "Sisa Piutang di file 99, dihitung 60.", "Status di file Lunas, dihitung Belum Bayar."], beda
     assert l2(rows).json()["peringatan"] == []
-    assert beda["peringatan"][0].startswith("Sheet Sheet baris 4 (Kode 00000007): ")   # "Sheet <nama sheet>": nama sheet bukan bulan
-    assert "Sheet Sheet baris 4 (Kode 00000007): " in odd.json()["detail"]
+    assert beda["peringatan"][0].startswith("Sheet Sheet baris 4: ")   # "Sheet <nama sheet>": nama sheet bukan bulan
+    assert "Sheet Sheet baris 4: " in odd.json()["detail"]
 
     # Upload L3 (format centang): bulan wajib dan dicatat; juga_l2 = BU yang juga di L2; Sheet1 tanpa header dilewati.
     # Kolom: kode, nama, bulan menunggak, nilai, terbayar, tanggal terakhir bayar, sisa, [Dalam Pemantauan, Selesai, Ditemukan, Tidak Ditemukan].
@@ -149,7 +149,7 @@ with TestClient(app) as client:
         base = dict(kode="00000001", nama="PT SATU", bln=1, nilai=100, bayar=30, tgl=None, sisa=70, dp=None, sel=None, dit=None, tdk=None, petugas=None)
         return list({**base, **kw}.values())
     both = l3([row3(dp="√", sel="✓")])
-    assert both.status_code == 422 and "Sheet Desember 2026 baris 3 (Kode 00000001): Status Kepatuhan: hanya boleh satu centang" in both.json()["detail"], both.text
+    assert both.status_code == 422 and "Sheet Desember 2026 baris 3: Status Kepatuhan: hanya boleh satu centang" in both.json()["detail"], both.text
     both = l3([row3(dit="V", tdk=" v ")])
     assert both.status_code == 422 and "Kondisi Badan Usaha: hanya boleh satu centang" in both.json()["detail"], both.text
     # Aturan pemilik: centang HANYA √ ✓ ✔ ☑ atau v/V (spasi diabaikan); isi lain apa pun = kosong, tanpa galat dan tanpa peringatan.
@@ -198,7 +198,7 @@ with TestClient(app) as client:
     hapus = lambda **params: client.delete("/api/bu/l2/bulan", headers=params.pop("headers", root), params=params)
     assert hapus(tahun=2027, bulan="Maret", headers=uploader).status_code == 403
     assert hapus(bulan="Maret").status_code == 422 and hapus(tahun=2027, bulan="Bulan13").status_code == 422
-    assert "Tidak ada data BU L2 bulan Mei 2027" in hapus(tahun=2027, bulan="Mei").json()["detail"]
+    assert "Tidak ada data BU L2 untuk bulan dan tahun itu." in hapus(tahun=2027, bulan="Mei").json()["detail"]
     dumps = lambda: len(list(BACKUP_DIR.glob("pantau-sebelum-ganti-*.dump")))
     before = dumps()
     assert hapus(tahun=2027, bulan="Maret").json() == {"deleted": 2} and dumps() == before + 1
@@ -213,7 +213,7 @@ with TestClient(app) as client:
     assert l3_2027.json()["written"] == 2
     hapus3 = lambda **params: client.delete("/api/bu/l3/tahun", headers=params.pop("headers", root), params=params)
     assert hapus3(tahun=2027, headers=uploader).status_code == 403 and hapus3().status_code == 422
-    assert "Tidak ada data BU L3 tahun 2030" in hapus3(tahun=2030).json()["detail"]
+    assert "Tidak ada data BU L3 untuk tahun itu." in hapus3(tahun=2030).json()["detail"]
     before = dumps()
     assert hapus3(tahun=2027).json() == {"deleted": 2} and dumps() == before + 1
     assert hapus3(tahun=2027).status_code == 404

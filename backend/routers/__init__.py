@@ -16,7 +16,7 @@ QText = Annotated[str, Query(max_length=TEXT_MAX)]
 
 def check_month(bulan: str) -> None:
     if bulan not in MONTHS:
-        raise HTTPException(status_code=422, detail=f"Bulan tidak dikenal: {bulan}")
+        raise HTTPException(status_code=422, detail="Bulan tidak dikenal.")
 
 
 def read_upload(file: UploadFile, limit: int = MAX_UPLOAD_BYTES) -> bytes:
@@ -36,5 +36,5 @@ def read_upload(file: UploadFile, limit: int = MAX_UPLOAD_BYTES) -> bytes:
 def year(tahun: int | None = None) -> int:
     """Query ?tahun=; default tahun berjalan. Pakai sebagai `tahun: int = Depends(year)`."""
     if tahun is not None and not 2000 <= tahun <= 2100:
-        raise HTTPException(status_code=422, detail=f"Tahun tidak dikenal: {tahun}")
+        raise HTTPException(status_code=422, detail="Tahun tidak dikenal.")
     return tahun or this_year()

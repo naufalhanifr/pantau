@@ -217,9 +217,9 @@ def update(row_id: int, body: UbahBody, user: dict = Depends(allow("aktivitas", 
             names, bad = in_source(conn, current["tahun"], body.bulan, body.kategori, {kode: months})
             errors += bad
         if conn.execute("SELECT 1 FROM rencana WHERE tahun = %s AND bulan = %s AND kode_bu = %s AND id <> %s", (current["tahun"], body.bulan, kode, row_id)).fetchone():
-            errors.append(f"BU {kode[:20]} sudah ada di rencana bulan {body.bulan}.")
+            errors.append(f"BU ini sudah ada di rencana bulan {body.bulan}.")
         if mode == "simpan" and not errors and rencana.unnamed(conn, [row_id]) and kode == current["kode_bu"]:
-            errors.append(f"BU {kode[:20]} sudah tidak ada di daftar L2, L3, atau Tagihan PPU BU.")
+            errors.append("BU sudah tidak ada di daftar L2, L3, atau Tagihan PPU BU.")
         if errors:
             raise HTTPException(status_code=422, detail=errors)
         if mode == "simpan":

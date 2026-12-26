@@ -59,7 +59,7 @@ def history(body: HistoryBody, user: dict = Depends(allow("ppu_bu"))):
 def employees(body: SearchBody, user: dict = Depends(allow("ppu_bu"))):
     check_month(body.bulan)
     if body.sort and body.sort not in karyawan.SORT_COLUMNS:
-        raise HTTPException(status_code=422, detail=f"Kolom urutan tidak dikenal: {body.sort}")
+        raise HTTPException(status_code=422, detail="Kolom urutan tidak dikenal.")
     with connect() as conn:
         return karyawan.employee_page(
             conn, body.tahun, body.bulan, body.q.strip(), body.status.strip(), body.bu.strip(), body.page, body.size, body.bayar,
