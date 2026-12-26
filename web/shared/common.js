@@ -616,7 +616,8 @@ function enhanceDate(input) {
             if (k.startsWith("Page")) nd.setDate(Math.min(D, new Date(nd.getFullYear(), nd.getMonth() + 1, 0).getDate()));
             move(nd);
         });
-        pop.addEventListener("focusout", e => { if (pop && !pop.contains(e.relatedTarget) && e.relatedTarget !== btn && e.relatedTarget) closeMenu(); });
+        // Safari tidak memfokuskan tombol yang diklik: fokus pindah ke <dialog> induk (relatedTarget), itu bukan Tab keluar dan jangan menutup kalender di tengah klik.
+        pop.addEventListener("focusout", e => { const rt = e.relatedTarget; if (pop && rt && !pop.contains(rt) && rt !== btn && rt.tagName !== "DIALOG") closeMenu(); });
         draw();
         placeMenu(pop, btn.closest(".p-control") || btn, false); // rata kanan dengan kolom, digeser bila tak muat
         btn.setAttribute("aria-expanded", "true"); openMenuEl = pop;
