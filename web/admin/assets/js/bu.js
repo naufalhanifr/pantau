@@ -158,11 +158,12 @@ function renderBuRiwayat(content, jenis) {
     const acts = r => [{label: "Lihat detail", icon: "eye", onClick: () => buRiwayatDetail(B, r)}];
     const table = dataTable({sort: "created_at", dir: "desc", noWidth: 52, emptyTitle: "Belum ada perubahan data", emptyDesc: `Upload ${B.label} ${App.year} akan tercatat di sini.`, columns: [
         {key: "created_at", label: "Waktu (WIB)", width: 188, render: r => formatDateTime(r.created_at)},
+        {key: "username", label: "Oleh", width: 88, render: r => html`<span class="p-truncate" title="${r.username || ""}">${r.username || "-"}</span>`},
         {key: "action", label: "Jenis", width: 100, render: r => BU_AKSI[r.action] || "Upload"},
-        {key: "bulan", label: "Bulan", width: 132, render: r => html`<span class="p-truncate" title="${r.bulan || ""}">${r.bulan || "-"}</span>`},
-        {key: "source", label: "Nama File", min: 120, render: r => html`<span class="p-truncate" title="${r.source || ""}">${r.source || "-"}</span>`},
-        {key: "rows_written", label: "Baris Disimpan", num: true, width: 152, render: r => formatNumber(r.rows_written)},
-        {key: "rows_deleted", label: "Baris Dihapus", num: true, width: 144, render: r => formatNumber(r.rows_deleted)},
+        {key: "bulan", label: "Bulan", width: 112, render: r => html`<span class="p-truncate" title="${r.bulan || ""}">${r.bulan || "-"}</span>`},
+        {key: "source", label: "Nama File", min: 80, render: r => html`<span class="p-truncate" title="${r.source || ""}">${r.source || "-"}</span>`},
+        {key: "rows_written", label: "Baris Disimpan", num: true, width: 140, render: r => formatNumber(r.rows_written)},
+        {key: "rows_deleted", label: "Baris Dihapus", num: true, width: 138, render: r => formatNumber(r.rows_deleted)},
         {key: "_aksi", label: "Aksi", center: true, width: 64, sortable: false, render: r => rowActions(acts(r)), mount: (td, r) => bindRowActions(td, acts(r))},
     ]});
     $(".p-table", table).classList.add("p-table-tight");
