@@ -87,18 +87,35 @@ assert status(lambda: need({**pegawai, "jenis": "superadmin"}, "surat", "hapus")
 assert hak_codes(hak_dict({"ppu_bu:lihat", "surat:ubah"})) == ["ppu_bu:lihat", "surat:ubah"]
 assert status(lambda: hak_codes({"lain": {"lihat": True}})) == 422
 
-# 10x salah dari satu IP: kata sandi benar pun ditolak; IP lain tetap bisa masuk.
+# Kunci per akun (username tanpa beda huruf): 10x salah mengunci akun itu, kata sandi benar pun ditolak, dari IP mana pun.
 request = SimpleNamespace(client=SimpleNamespace(host="10.0.0.1"))
 other_ip = SimpleNamespace(client=SimpleNamespace(host="10.0.0.2"))
 for _ in range(10):
-    assert status(lambda: login_user(request, "tidak-ada", "salah")) == 401
+    assert status(lambda: login_user(request, "pegawai@contoh.id", "salah")) == 401
 assert status(lambda: login_user(request, "pegawai@contoh.id", "rahasia-uji")) == 429
-assert login_user(other_ip, "PEGAWAI@contoh.id", "rahasia-uji")["id"] == pegawai["id"]   # username tanpa beda huruf
-# 10x salah untuk satu akun dari IP berbeda tidak mengunci akun itu: orang luar tidak bisa mengunci admin.
+assert status(lambda: login_user(other_ip, "PEGAWAI@contoh.id", "rahasia-uji")) == 429   # tanpa beda huruf, IP lain pun ditolak
+# Akun A terkunci tidak mengunci akun B dari IP yang sama.
+assert login_user(request, "00000001", "rahasia-uji")["id"] == bu["id"]
+# Username yang tidak ada diperlakukan sama: 10 gagal lalu 429, jadi 429 tidak membocorkan ada/tidaknya akun.
+for _ in range(10):
+    assert status(lambda: login_user(request, "Tidak-Ada", "salah")) == 401
+assert status(lambda: login_user(request, "tidak-ada", "salah")) == 429
+# Login sukses mereset hitungan gagal akun itu: 9 gagal, sukses, lalu 9 gagal lagi masih 401 (bukan 429).
 auth._failed_logins.clear()
-for index in range(10):
-    assert status(lambda: login_user(SimpleNamespace(client=SimpleNamespace(host=f"10.1.0.{index}")), "00000001", "salah")) == 401
-assert status(lambda: login_user(other_ip, "00000001", "rahasia-uji")) is None
+for _ in range(9):
+    assert status(lambda: login_user(request, "pegawai@contoh.id", "salah")) == 401
+assert login_user(request, "pegawai@contoh.id", "rahasia-uji")["id"] == pegawai["id"]
+for _ in range(9):
+    assert status(lambda: login_user(request, "pegawai@contoh.id", "salah")) == 401
+assert login_user(request, "pegawai@contoh.id", "rahasia-uji")["id"] == pegawai["id"]
+# Per IP: batas longgar (50) menahan tebakan ke banyak akun; akun lain dari IP lain tidak terpengaruh.
+auth._failed_logins.clear()
+for index in range(50):
+    assert status(lambda: login_user(request, f"akun-{index}", "salah")) == 401
+assert status(lambda: login_user(request, "akun-baru", "salah")) == 429
+assert status(lambda: login_user(request, "pegawai@contoh.id", "rahasia-uji")) == 429   # IP terkunci walau akunnya sendiri tidak
+assert status(lambda: login_user(other_ip, "pegawai@contoh.id", "rahasia-uji")) is None
+auth._failed_logins.clear()
 assert status(lambda: login_user(other_ip, "pegawai@contoh.id", "rahasia-uji")) is None
 assert status(lambda: login_user(other_ip, "nonaktif", "rahasia-uji")) == 403
 
@@ -115,7 +132,7 @@ for jenis, scope in (("bu", {}), ("skpd", {}), ("satker", {"skpd": "DINAS A"})):
 
 # Hitungan gagal yang sudah kedaluwarsa dibuang, jadi IP yang berhenti mencoba tidak menumpuk di memori.
 # Kunci login bisa diatur lewat env (staging); default 10x / 15 menit; nilai bukan bilangan bulat positif ditolak saat start.
-assert (config.LOGIN_MAX_FAILURES, config.LOGIN_LOCK_SECONDS) == (10, 900)
+assert (config.LOGIN_MAX_FAILURES, config.LOGIN_IP_MAX_FAILURES, config.LOGIN_LOCK_SECONDS) == (10, 50, 900)
 os.environ.update(PANTAU_LOGIN_MAX_FAILURES=" 3 ", PANTAU_LOGIN_LOCK_SECONDS="")
 assert config.positive_int("PANTAU_LOGIN_MAX_FAILURES", 10) == 3 and config.positive_int("PANTAU_LOGIN_LOCK_SECONDS", 900) == 900
 for wrong in ("0", "-5", "1.5", "abc"):
@@ -127,8 +144,9 @@ for wrong in ("0", "-5", "1.5", "abc"):
         pass
 del os.environ["PANTAU_LOGIN_MAX_FAILURES"], os.environ["PANTAU_LOGIN_LOCK_SECONDS"]
 auth._failed_logins[("ip", "10.0.0.9")] = [time.time() - LOGIN_LOCK_SECONDS - 1]
+auth._failed_logins[("user", "lama")] = [time.time() - LOGIN_LOCK_SECONDS - 1]
 login_user(other_ip, "pegawai@contoh.id", "rahasia-uji")
-assert ("ip", "10.0.0.9") not in auth._failed_logins
+assert ("ip", "10.0.0.9") not in auth._failed_logins and ("user", "lama") not in auth._failed_logins
 
 # Login salah serentak: slot dipesan sebelum scrypt, jadi dari 30 percobaan paralel hanya 10 yang sampai ke 401, sisanya 429.
 # Login benar melepas slotnya (tidak dihitung gagal).
@@ -140,7 +158,7 @@ assert (codes.count(401), codes.count(429)) == (10, 20), codes
 auth._failed_logins.clear()
 for _ in range(12):
     login_user(burst, "pegawai@contoh.id", "rahasia-uji")
-assert auth._failed_logins.get(("ip", "10.2.0.1"), []) == []
+assert auth._failed_logins.get(("ip", "10.2.0.1"), []) == [] and auth._failed_logins.get(("user", "pegawai@contoh.id"), []) == []
 # Token yang sama dicabut serentak (refresh paralel): hanya satu pemanggil yang berhasil mencabut.
 token = f"Bearer {issue_token(pegawai)}"
 with ThreadPoolExecutor(10) as pool:

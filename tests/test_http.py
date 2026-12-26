@@ -203,13 +203,14 @@ with TestClient(app) as client:
     refreshed = client.post("/api/auth/refresh", headers=baru).json()["token"]
     assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {refreshed}"}).status_code == 200
     assert client.get("/api/auth/me", headers=baru).status_code == 401   # refresh mencabut token lama
-    # Salah kata sandi lama ikut kuota 10x per IP, lalu ganti kata sandi dan login dari IP itu sama-sama 429.
+    # Salah kata sandi lama ikut kuota 10x per akun (kunci yang sama dengan login), lalu ganti kata sandi dan login akun itu sama-sama 429.
     lim_h = {"Authorization": f"Bearer {refreshed}"}
     auth._failed_logins.clear()
     for _ in range(10):
         assert client.post("/api/auth/password", headers=lim_h, json={"old": "salah-tebak", "new": "sandi-baru-9"}).status_code == 422
     assert client.post("/api/auth/password", headers=lim_h, json={"old": "delapan8", "new": "sandi-baru-9"}).status_code == 429
-    assert client.post("/api/auth/login", json={"username": "x", "password": "y"}).status_code == 429
+    assert client.post("/api/auth/login", json={"username": "lim@contoh.id", "password": "y"}).status_code == 429
+    assert client.post("/api/auth/login", json={"username": "x", "password": "y"}).status_code == 401   # akun lain dari IP yang sama tidak ikut terkunci
     auth._failed_logins.clear()
     # Upload dibatasi ukuran dan ukuran isi zip; kata sandi tidak masuk log galat validasi.
     fake = lambda data: SimpleNamespace(file=BytesIO(data))
