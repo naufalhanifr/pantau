@@ -38,6 +38,13 @@ with TestClient(app) as client:
     row = lambda kode, jenis="lapangan", **q: by_bu(lst(jenis, **q))[kode]
     db = lambda sql, *args: connect().execute(sql, args).fetchall()
 
+    # Setiap kunci urutan di setiap jenis, naik dan turun, semua bulan dan satu bulan: tidak boleh 500.
+    from backend.services.aktivitas import SORT
+    for jenis in ("lapangan", "kantor", "skk", "lapse"):
+        for key in SORT:
+            for direction in ("asc", "desc"):
+                for bulan in ("", "Maret"):
+                    assert lst(jenis, sort=key, dir=direction, bulan=bulan).status_code == 200, (jenis, key, direction, bulan)
     # Semua bulan: bulan kosong atau tanpa bulan = seluruh tahun; baris per BU, terakhir = terbaru (tanggal lalu id) di tahun itu; tahun lain tidak ikut.
     for query in ({}, {"bulan": ""}):
         everything = by_bu(lst("lapangan", **query))

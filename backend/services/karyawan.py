@@ -304,18 +304,18 @@ def business_names(conn: Any, tahun: int, bulan: str, kode_bu: str | None = None
     return [row["nama_bu"] for row in conn.execute(sql, {"tahun": tahun, "bulan": bulan, "kode_bu": kode_bu})]
 
 
+# Status bayar dari pembayaran pada bulan tagih itu (b): lunas jika bayar >= sisa tagihan, nyicil jika kurang.
+# Sisa Tagihan Aktif di Excel adalah sisa sebelum pembayaran bulan itu. Nilainya urutan sort: lunas, nyicil, belum.
+STATUS_BAYAR = ("lunas", "nyicil", "belum")
+STATUS_BAYAR_SQL = "CASE WHEN b.noka_keluarga IS NULL THEN 2 WHEN b.jumlah_bayar >= k.nominal_tagihan THEN 0 ELSE 1 END"
 # Kolom yang bisa diurutkan di Daftar Karyawan: kunci API -> (kolom SQL, teks?). l = pembayaran terakhir.
 SORT_COLUMNS = {
     "nama_bu": ("k.nama_bu", True), "nama_peserta": ("k.nama_peserta", True),
     "nama_keluarga": ("k.nama_keluarga", True), "status": ("k.status", True),
     "bulan_menunggak": ("k.bulan_menunggak", False), "nominal_tagihan": ("k.nominal_tagihan", False),
     "jumlah_bayar": ("l.jumlah_bayar", False), "tanggal_bayar": ("l.tanggal_bayar", False),
-    "status_bayar": ("status_bayar_urutan", False),
+    "status_bayar": (STATUS_BAYAR_SQL, False),   # ekspresi, bukan alias SELECT: PostgreSQL menolak alias di dalam ekspresi ORDER BY
 }
-# Status bayar dari pembayaran pada bulan tagih itu (b): lunas jika bayar >= sisa tagihan, nyicil jika kurang.
-# Sisa Tagihan Aktif di Excel adalah sisa sebelum pembayaran bulan itu. Nilainya urutan sort: lunas, nyicil, belum.
-STATUS_BAYAR = ("lunas", "nyicil", "belum")
-STATUS_BAYAR_SQL = "CASE WHEN b.noka_keluarga IS NULL THEN 2 WHEN b.jumlah_bayar >= k.nominal_tagihan THEN 0 ELSE 1 END"
 # Filter status bayar sebagai predikat biasa (bukan CASE = n): perkiraan baris planner tetap benar. CASE membuat planner
 # menebak ~90 baris dan memilih nested loop (4 detik untuk 17 ribu baris).
 STATUS_BAYAR_WHERE = ("b.noka_keluarga IS NOT NULL AND b.jumlah_bayar >= k.nominal_tagihan",

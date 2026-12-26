@@ -69,6 +69,10 @@ assert names(skpd="DINAS B", satker="SATKER A1") == []
 assert names(q="ri") == ["RINA"]
 assert names(sort="nama_peserta") == ["ANDI", "BUDI", "RINA", "SITI"]
 assert names(sort="status", desc=True) == ["RINA", "BUDI", "SITI", "ANDI"]
+from backend.services.ppu_pn import SORT_COLUMNS
+for key in SORT_COLUMNS:
+    for direction in (False, True):
+        assert sorted(names(sort=key, desc=direction)) == ["ANDI", "BUDI", "RINA", "SITI"], (key, direction)   # setiap kunci urut jalan
 assert names(sort="saldo; DROP TABLE ppu_pn") == ["BUDI", "SITI", "ANDI", "RINA"]   # di luar SORT_COLUMNS: tidak masuk SQL
 # Halaman di luar jangkauan dikembalikan ke halaman terakhir.
 last = peserta_page(conn, 2026, "Oktober", "", "", "", 9, 3)

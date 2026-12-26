@@ -250,6 +250,12 @@ with TestClient(app) as client:
     assert upload_status([person], "karyawan").status_code == 200
     row = client.post("/api/karyawan/search", headers=pegawai, json={"bulan": "Februari", "bayar": "nyicil"}).json()["rows"][0]
     assert row["status_bayar"] == "nyicil"
+    # Setiap kunci urutan yang diizinkan, naik dan turun, tidak boleh 500 (alias SELECT di dalam ORDER BY ditolak PostgreSQL).
+    from backend.services.karyawan import SORT_COLUMNS
+    for key in SORT_COLUMNS:
+        for direction in ("asc", "desc"):
+            sorted_rows = client.post("/api/karyawan/search", headers=pegawai, json={"bulan": "Februari", "sort": key, "dir": direction})
+            assert sorted_rows.status_code == 200 and sorted_rows.json()["total"] >= 1, (key, direction, sorted_rows.text)
     # % dan _ dicari sebagai huruf, bukan pola.
     assert client.post("/api/karyawan/search", headers=pegawai, json={"bulan": "Februari", "q": "%"}).json()["total"] == 0
     assert client.post("/api/karyawan/search", headers=pegawai, json={"bulan": "Februari", "q": "UJI"}).json()["total"] == 1
