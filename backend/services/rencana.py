@@ -128,6 +128,15 @@ def schedule(conn: Any, user: dict, ids: list[int], jenis: str, tanggal: date, j
     return made
 
 
+def duplicates(conn: Any, ids: list[int], jenis: str, tanggal: date, jam_mulai: str | None, jam_selesai: str | None) -> list[dict[str, Any]]:
+    """Rencana yang sudah punya aktivitas dengan Jenis, Tanggal, dan Jam yang sama: Periksa yang terulang (klik ganda, permintaan serentak)
+    tidak boleh membuat duplikat. Dipanggil setelah lock(): permintaan yang menunggu kunci melihat aktivitas yang baru di-commit."""
+    return conn.execute(
+        "SELECT r.id, r.kode_bu, r.nama_bu FROM rencana r WHERE r.id = ANY(%(ids)s) AND EXISTS (SELECT 1 FROM aktivitas a WHERE a.rencana_id = r.id "
+        "AND a.jenis = %(jenis)s AND a.tanggal = %(tanggal)s AND a.jam_mulai IS NOT DISTINCT FROM %(jam_mulai)s AND a.jam_selesai IS NOT DISTINCT FROM %(jam_selesai)s) "
+        "ORDER BY r.id", {"ids": ids, "jenis": jenis, "tanggal": tanggal, "jam_mulai": jam_mulai, "jam_selesai": jam_selesai}).fetchall()
+
+
 def activity(conn: Any, row_id: int, aktivitas_id: int | None) -> dict[str, Any] | None:
     """Aktivitas milik rencana ini: yang dipilih (aktivitas_id), atau yang terakhir (tanggal lalu id). None bila tidak ada atau bukan milik rencana ini."""
     return conn.execute("SELECT id, jenis, kode_bu FROM aktivitas WHERE rencana_id = %(rencana)s AND (%(id)s::bigint IS NULL OR id = %(id)s) "

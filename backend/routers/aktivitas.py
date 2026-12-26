@@ -159,6 +159,7 @@ def update_bulk(body: BulkBody, user: dict = Depends(allow("aktivitas", "ubah"))
         elif not errors:
             if "tanggal" in sent and not 2000 <= sent["tanggal"].year <= 2100:
                 errors.append("Tanggal harus di antara tahun 2000 dan 2100.")
+            errors += aktivitas.surat_errors(conn, found, {i: {**found[i], **sent} for i in ids})
             for i in ids:
                 merged = {**found[i], **sent}
                 errors += [f"Aktivitas {i}: {e}" for e in aktivitas.problems(merged["jenis"], merged["hasil"], merged["jam_mulai"], merged["jam_selesai"])]
@@ -172,10 +173,12 @@ def update_bulk(body: BulkBody, user: dict = Depends(allow("aktivitas", "ubah"))
 @api.put("/{row_id}")
 def update(row_id: int, body: AktivitasBody, user: dict = Depends(allow("aktivitas", "ubah"))):
     with connect() as conn:
-        current = conn.execute("SELECT jenis FROM aktivitas WHERE id = %s", (row_id,)).fetchone()
+        current = conn.execute("SELECT jenis, kode_bu, tanggal, jam_mulai, jam_selesai FROM aktivitas WHERE id = %s", (row_id,)).fetchone()
         if not current:
             raise HTTPException(status_code=404, detail="Aktivitas tidak ditemukan.")
         values = _values(conn, current["jenis"], body)
+        if blocked := aktivitas.surat_errors(conn, {row_id: current}, {row_id: values}):
+            raise HTTPException(status_code=422, detail=blocked)
         conn.execute(
             "UPDATE aktivitas SET kode_bu = %(kode_bu)s, nama_bu = %(nama_bu)s, tanggal = %(tanggal)s, jam_mulai = %(jam_mulai)s, "
             "jam_selesai = %(jam_selesai)s, hasil = %(hasil)s, catatan = %(catatan)s WHERE id = %(id)s",

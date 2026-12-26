@@ -103,4 +103,26 @@ with TestClient(app) as client:
     # Daftar ikut berubah: a1 kini tanggal terbaru BU A, jadi baris BU memakai id dan tanggalnya.
     assert (row("00000101")["aktivitas_terakhir_id"], row("00000101")["tanggal_terakhir"]) == (ids["a1"], "2026-04-03")
 
+    # Aktivitas bersurat aktif: BU, tanggal, dan jam terkunci (Ubah satu dan massal); hasil/catatan tetap boleh; surat dibatalkan = terbuka lagi.
+    made = client.post("/api/aktivitas", headers=root, json={"jenis": "kantor", "kode_bu": "00000101", "tanggal": "2026-07-01", "jam_mulai": "09:00", "jam_selesai": "10:00"}).json()["row"]
+    other = client.post("/api/aktivitas", headers=root, json={"jenis": "kantor", "kode_bu": "00000101", "tanggal": "2026-07-02", "jam_mulai": "09:00", "jam_selesai": "10:00"}).json()["row"]
+    with connect() as conn:
+        conn.execute("INSERT INTO bu_l2 (tahun, bulan, kode_bu, nama_bu, status) VALUES (2026, 'Januari', '00000102', 'PT BBB', 'Belum Bayar')")
+        letter = conn.execute("INSERT INTO surat (jenis, aktivitas_id, kode_bu, nama_bu, tanggal_pemeriksaan, nomor_urut, periode, tanggal_surat, dibuat_oleh) "
+                              "VALUES ('riktor', %s, '00000101', 'PT AAA', '2026-07-01', 7, '0726', '2026-06-30', 'root') RETURNING id", (made["id"],)).fetchone()["id"]
+    put = lambda body, row_id=made["id"], who=root: client.put(f"/api/aktivitas/{row_id}", headers=who, json={"kode_bu": "00000101", "tanggal": "2026-07-01", "jam_mulai": "09:00", "jam_selesai": "10:00", **body})
+    for change in ({"tanggal": "2026-07-03"}, {"jam_mulai": "09:30"}, {"jam_selesai": "11:00"}, {"kode_bu": "00000102"}):
+        refused = put(change)
+        assert refused.status_code == 422 and "batalkan dulu surat 7/V-03/0726" in refused.json()["detail"][0], change
+    assert put({"catatan": "baru", "hasil": "Hadir"}).status_code == 200   # isian lain boleh
+    for body in ({"tanggal": "2026-07-09"}, {"jam_mulai": "10:00", "jam_selesai": "11:00"}):
+        assert bulk(ids=[made["id"], other["id"]], **body).status_code == 422
+    assert db("SELECT tanggal FROM aktivitas WHERE id = %s", other["id"])[0]["tanggal"].isoformat() == "2026-07-02"   # satu ditolak = tidak ada yang berubah
+    assert bulk(ids=[made["id"], other["id"]], hasil="Tidak hadir").status_code == 200
+    assert bulk(ids=[other["id"]], tanggal="2026-07-09").status_code == 200   # aktivitas tanpa surat bebas
+    assert put({"tanggal": "2026-07-01"}).status_code == 200   # isi sama: bukan perubahan
+    with connect() as conn:
+        conn.execute("UPDATE surat SET dibatalkan_at = now(), dibatalkan_oleh = 'root' WHERE id = %s", (letter,))
+    assert put({"tanggal": "2026-07-03"}).status_code == 200
+
 print("ok")

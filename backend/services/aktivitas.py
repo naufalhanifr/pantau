@@ -7,7 +7,7 @@ from ..config import MONTHS
 from ..db import WIB
 from .bu import kategori_sql, l2_visible, l3_end, l3_visible
 from .normalize import like_pattern
-from .surat import NOMOR_SQL
+from .surat import NOMOR_SQL, active_numbers
 
 JENIS = ("lapangan", "kantor", "skk", "lapse")
 # Isian hasil per jenis: Ditemukan (lapangan) atau Kehadiran (kantor, skk); None = "Belum diisi".
@@ -37,6 +37,14 @@ def _rows_sql(where: str) -> str:
 
 # Filter hasil (hasil_terakhir per BU untuk Lapangan/Kantor, hasil per kegiatan untuk SKK); belum = hasil belum diisi.
 HASIL_FILTER = {"ya": "Ditemukan", "tidak": "Tidak ditemukan", "hadir": "Hadir", "tidak_hadir": "Tidak hadir", "belum": None}
+
+
+def surat_errors(conn: Any, current: dict[int, dict], proposed: dict[int, dict]) -> list[str]:
+    """current/proposed: id -> {kode_bu, tanggal, jam_mulai, jam_selesai}. Aktivitas yang suratnya masih aktif tidak boleh pindah BU, tanggal,
+    atau jam (isi surat sudah memuatnya); hasil dan catatan tetap boleh. Pesan sama dengan Hapus: batalkan suratnya dulu."""
+    moved = [i for i, row in current.items() if any(row[f] != proposed[i][f] for f in ("kode_bu", "tanggal", "jam_mulai", "jam_selesai"))]
+    active = active_numbers(conn, moved) if moved else {}
+    return [f"Aktivitas {i}: batalkan dulu surat {active[i]} sebelum mengubah BU, tanggal, atau jam." for i in moved if i in active]
 
 
 def month_page(conn: Any, jenis: str, tahun: int, bulan_index: int, q: str, sort: str, desc: bool, page: int, size: int,

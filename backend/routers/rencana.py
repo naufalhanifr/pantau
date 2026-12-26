@@ -115,6 +115,13 @@ def in_source(conn, tahun: int, bulan: str, kategori: str, wanted: dict[str, lis
     return names, errors
 
 
+def _no_duplicate(conn, ids: list[int], body: Fields) -> None:
+    found = rencana.duplicates(conn, ids, body.jenis, body.tanggal, body.jam_mulai or None, body.jam_selesai or None)
+    if found:
+        raise HTTPException(status_code=409, detail=[
+            f"BU {r['kode_bu']} ({r['nama_bu']}) sudah punya aktivitas {body.jenis} pada tanggal dan jam yang sama dari rencana ini." for r in found])
+
+
 @api.get("")
 def listing(bulan: str, tahun: int = Depends(year), q: QText = "", kategori: Literal["", "l2", "l3", "ppu_bu"] = "",
             status: Literal["", "belum", "draft", "dijadwalkan"] = "", _: dict = Depends(allow("aktivitas"))):
@@ -173,6 +180,8 @@ def examine(body: PeriksaBody, user: dict = Depends(allow("aktivitas", "tambah",
             errors += [f"BU {r['kode_bu']} ({r['nama_bu']}) sudah tidak ada di daftar L2, L3, atau Tagihan PPU BU." for r in rencana.unnamed(conn, list(locked))]
         if errors:
             raise HTTPException(status_code=422, detail=errors)
+        if body.mode == "simpan":
+            _no_duplicate(conn, ids, body)
         made = 0
         if body.mode == "simpan":
             made = len(rencana.schedule(conn, user, ids, body.jenis, body.tanggal, body.jam_mulai or None, body.jam_selesai or None))
@@ -213,6 +222,13 @@ def update(row_id: int, body: UbahBody, user: dict = Depends(allow("aktivitas", 
             errors.append(f"BU {kode[:20]} sudah tidak ada di daftar L2, L3, atau Tagihan PPU BU.")
         if errors:
             raise HTTPException(status_code=422, detail=errors)
+        if mode == "simpan":
+            _no_duplicate(conn, [row_id], body)
+        if edit:   # aktivitas bersurat aktif: tanggal/jam tidak boleh bergeser (sama dengan Ubah di menu Aktivitas)
+            now = conn.execute("SELECT id, kode_bu, tanggal, jam_mulai, jam_selesai FROM aktivitas WHERE id = %s", (target["id"],)).fetchone()
+            blocked = aktivitas.surat_errors(conn, {now["id"]: now}, {now["id"]: {**now, "tanggal": body.tanggal, "jam_mulai": body.jam_mulai or None, "jam_selesai": body.jam_selesai or None}})
+            if blocked:
+                raise HTTPException(status_code=422, detail=blocked)
         draft = draft_values(Fields()) if edit else draft_values(body)   # isian draft hanya untuk rencana tanpa aktivitas
         conn.execute("UPDATE rencana SET bulan = %(bulan)s, kategori = %(kategori)s, bulan_tagih = %(months)s::text[], kode_bu = %(kode)s, nama_bu = %(nama)s, "
                      "jenis = %(jenis)s, tanggal = %(tanggal)s, jam_mulai = %(jam_mulai)s, jam_selesai = %(jam_selesai)s WHERE id = %(id)s",

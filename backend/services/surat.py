@@ -28,6 +28,12 @@ HARI = ("Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu")
 NOMOR_SQL = "s.nomor_urut || '/V-03/' || s.periode"
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
+
+def active_numbers(conn: Any, ids: list[int]) -> dict[int, str]:
+    """aktivitas_id -> nomor surat aktif (belum dibatalkan) untuk aktivitas yang suratnya masih berlaku."""
+    return {r["aktivitas_id"]: r["nomor"] for r in conn.execute(
+        f"SELECT s.aktivitas_id, {NOMOR_SQL} AS nomor FROM surat s WHERE s.aktivitas_id = ANY(%s) AND s.dibatalkan_at IS NULL", (ids,))}
+
 _TEXT = re.compile(r"(<w:t(?:\s[^>]*)?>)([^<]*)</w:t>")
 _PLACEHOLDER = re.compile(r"\{(" + "|".join(ISIAN + DIHAPUS) + r")\}")
 _ANY = re.compile(r"\{([^{}\s]{1,40})\}")

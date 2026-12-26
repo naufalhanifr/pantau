@@ -129,7 +129,10 @@ with TestClient(app) as client:
     # Satu rencana boleh punya beberapa aktivitas, jenis sama pun; Kantor butuh jam.
     again = period({"ids": [satu, lima], "jenis": "kantor", "tanggal": "2026-04-07", "jam_mulai": "13:00", "jam_selesai": "15:00", "mode": "simpan"}).json()
     assert [(a["jenis"], a["tanggal"]) for a in {x["kode_bu"]: x for x in again["rows"]}["00000001"]["aktivitas"]] == [("lapangan", "2026-03-05"), ("kantor", "2026-04-07")]
-    assert period({"ids": [satu], "jenis": "lapangan", "tanggal": "2026-03-05", "mode": "simpan"}).json()["aktivitas_dibuat"] == 1
+    # Jenis, tanggal, dan jam yang sama dengan aktivitas rencana itu = duplikat (klik ganda): 409, tidak ada yang tersimpan; tanggal lain boleh.
+    duplicate = period({"ids": [satu, lima], "jenis": "lapangan", "tanggal": "2026-03-05", "mode": "simpan"})
+    assert duplicate.status_code == 409 and "00000001" in duplicate.json()["detail"][0] and count("SELECT COUNT(*) AS n FROM aktivitas WHERE rencana_id = %s", lima) == 1
+    assert period({"ids": [satu], "jenis": "lapangan", "tanggal": "2026-03-06", "mode": "simpan"}).json()["aktivitas_dibuat"] == 1
     assert count("SELECT COUNT(*) AS n FROM aktivitas WHERE rencana_id = %s", satu) == 3
     assert [x["status"] for x in lst(status="dijadwalkan").json()["rows"]] == ["dijadwalkan"] * 3 and len(lst(status="draft").json()["rows"]) == 0
     # Hak: simpan butuh Tambah, draft butuh Ubah, tanpa keduanya ditolak.
@@ -172,7 +175,7 @@ with TestClient(app) as client:
     v = get(f"/api/rencana/{satu}").json()
     assert v["row"]["kode_bu"] == "00000001" and v["rincian"]["kategori"] == "l2" and [x["bulan"] for x in v["rincian"]["rows"]] == ["Januari", "Maret"]
     assert [(a["jenis"], a["tanggal"], a["rencana_id"]) for a in v["aktivitas"]] == [("lapse", "2026-12-01", None), ("kantor", "2026-04-07", satu),
-                                                                                    ("lapangan", "2026-03-05", satu), ("lapangan", "2026-03-05", satu)]
+                                                                                    ("lapangan", "2026-03-06", satu), ("lapangan", "2026-03-05", satu)]
     assert get(f"/api/rencana/{tiga}").json()["rincian"]["rows"][0]["status_kepatuhan"] is None
     assert get(f"/api/rencana/{tagihan}").json()["rincian"] == {"kategori": "ppu_bu", "rows": get(f"/api/rencana/{tagihan}").json()["rincian"]["rows"]}
     assert {r["kode_bu"] for r in get(f"/api/rencana/{tagihan}").json()["rincian"]["rows"]} == {"00000006"}
@@ -259,5 +262,24 @@ with TestClient(app) as client:
     # Tanpa isian Jenis/Tanggal/Jam dan tanpa aktivitas_id: hanya data rencana yang berubah, aktivitas tidak disentuh.
     plain = put(rid, **{**base, "bulan_tagih": ["Januari"]}).json()
     assert (plain["aktivitas_dibuat"], plain["aktivitas_diubah"]) == (0, 0) and str(acts()[1]["tanggal"]) == "2026-10-27"
+
+    # Periksa idempoten: 12 permintaan serentak dengan isian sama membuat tepat satu aktivitas, sisanya 409.
+    from concurrent.futures import ThreadPoolExecutor
+    assert add([{"kode_bu": "00000006", "bulan_tagih": ["Maret"]}], "ppu_bu", "November").json()["ditambah"] == 1
+    race = connect().execute("SELECT id FROM rencana WHERE kode_bu = '00000006' AND bulan = 'November'").fetchone()["id"]
+    body = {"ids": [race], "jenis": "kantor", "tanggal": "2026-11-10", "jam_mulai": "09:00", "jam_selesai": "10:00", "mode": "simpan"}
+    with ThreadPoolExecutor(12) as pool:
+        codes = sorted(r.status_code for r in pool.map(lambda _: client.post("/api/rencana/periksa", headers=root, json=body), range(12)))
+    assert codes == [200] + [409] * 11, codes
+    assert count("SELECT COUNT(*) AS n FROM aktivitas WHERE rencana_id = %s", race) == 1
+    # Ubah rencana yang aktivitasnya bersurat aktif: tanggal/jam terkunci, seperti Ubah di menu Aktivitas.
+    with connect() as conn:
+        act = conn.execute("SELECT id FROM aktivitas WHERE rencana_id = %s", (race,)).fetchone()["id"]
+        conn.execute("INSERT INTO surat (jenis, aktivitas_id, kode_bu, nama_bu, tanggal_pemeriksaan, nomor_urut, periode, tanggal_surat, dibuat_oleh) "
+                     "VALUES ('riktor', %s, '00000006', 'PT ENAM', '2026-11-10', 1, '1126', '2026-11-01', 'root')", (act,))
+    edit = lambda **extra: client.put(f"/api/rencana/{race}", headers=root, json={"bulan": "November", "kategori": "ppu_bu", "bulan_tagih": ["Maret"], "kode_bu": "00000006", **extra})
+    locked = edit(tanggal="2026-11-11", jam_mulai="09:00", jam_selesai="10:00")
+    assert locked.status_code == 422 and "batalkan dulu surat 1/V-03/1126" in locked.json()["detail"][0], locked.text
+    assert edit().status_code == 200   # tanpa isian aktivitas: data rencana saja
 
 print("ok")
