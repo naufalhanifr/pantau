@@ -1145,11 +1145,13 @@ const App = {
         location.hash = ""; this.showLogin();
     },
     loginShell(inner) {
+        clearInterval(this.clock); // jam top bar sudah tidak ada di halaman ini
         document.title = "Masuk · PANTAU" + (this.web === "admin" ? " Admin" : "");
         document.body.innerHTML = html`<main class="p-login"><div class="p-login-card"><img src="/shared/brand/logo-full.svg" alt="Pantau" width="86" height="40">${inner}</div></main>`;
     },
     showLogin(notice) {
         clearInterval(Session.timer); Session.user = null; this.leaveGuard = null;
+        Session.warning = null; this.cleanup?.(); this.cleanup = null; // sesi habis di tengah halaman: pewaktu halaman ikut dibersihkan
         this.loginShell(html`<div><h1>Masuk${this.web === "admin" ? " ke admin-pantau" : ""}</h1><p class="p-login-desc">${this.web === "admin" ? "Khusus akun internal yang mengelola data. Gunakan nama pengguna dan kata sandi akun Anda." : "Gunakan nama pengguna dan kata sandi akun Anda. Akun BU memakai Kode BU 8 digit."}</p></div>${notice ? html`<p class="p-alert p-alert-warning" role="status">${notice}</p>` : ""}<form novalidate><div class="p-field"><label class="p-label" for="lgUser">Nama Pengguna</label><div class="p-control"><input id="lgUser" name="username" autocomplete="username" required autocapitalize="off" spellcheck="false"></div></div><div class="p-field" id="lgPassField"><label class="p-label" for="lgPass">Kata Sandi</label><div class="p-control"><input id="lgPass" name="password" type="password" autocomplete="current-password" required><button type="button" class="p-search-clear" aria-label="Tampilkan kata sandi" aria-pressed="false">${icon("eye")}</button></div><p class="p-hint" id="lgError" role="alert" hidden></p></div><button type="submit" class="p-btn p-btn-primary p-btn-lg p-btn-block">Masuk</button></form>`);
         bindEye($("#lgPassField"));
         const form = $("form"), err = $("#lgError"), submit = $("button[type=submit]", form);
@@ -1177,8 +1179,8 @@ const App = {
         this.loginShell(html`<div><h1>Ganti Kata Sandi</h1><p class="p-login-desc">Kata sandi awal harus diganti sebelum Anda melanjutkan.</p></div>${passwordForm(true)}`);
         bindPasswordForm($("form"), async () => {
             Session.user = await api("/api/auth/me");
+            this.start(); // shell menggantikan body, jadi toast dibuat sesudahnya
             toast("Kata sandi berhasil diganti.");
-            this.start();
         });
     },
     changePasswordModal() {
@@ -1186,6 +1188,7 @@ const App = {
         bindPasswordForm($("form", m.body), () => { m.close(); toast("Kata sandi berhasil diganti."); }, m.close);
     },
     fatal(e) {
+        clearInterval(this.clock); clearInterval(Session.timer);
         document.body.innerHTML = "";
         const main = document.createElement("main"); main.className = "p-login";
         main.append(errorState(e, () => location.reload()));
