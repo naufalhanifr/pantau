@@ -19,6 +19,9 @@ DATABASE_URL = os.environ.get("PANTAU_DATABASE_URL") or " ".join((
 SECRET_KEY = os.environ.get("PANTAU_SECRET_KEY") or secrets.token_hex(32)
 # Di luar Data/: `deploy.sh --with-data` memakai rsync --delete di Data/ dan akan menghapus backup server.
 BACKUP_DIR = Path(os.environ.get("PANTAU_BACKUP_DIR", ROOT_DIR / "backups"))
+# Backup "sebelum-ganti" tidak dibuat lagi bila yang terakhir lebih muda dari ini (detik): simpan bolak-balik tidak bisa menghabiskan rotasi
+# dan menggeser backup lama yang berguna. 0 = selalu buat (dipakai tes).
+BACKUP_MIN_GAP_SECONDS = int(os.environ.get("PANTAU_BACKUP_MIN_GAP_SECONDS", 10 * 60))
 # Hanya untuk migrasi database lama (sebelum kolom tahun): baris lamanya diberi tahun ini.
 PANTAU_YEAR = int(os.environ.get("PANTAU_YEAR", 2026))
 # Sesi berakhir setelah 30 menit tanpa aktivitas; browser memperpanjang token selama pengguna aktif.

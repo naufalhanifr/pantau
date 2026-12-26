@@ -164,4 +164,19 @@ with TestClient(app) as client:
         auth.connect = original
     assert not any(auth._failed_logins.values())
     assert client.post("/api/auth/login", json={"username": "root", "password": "sandi-uji-1"}).status_code == 200
+
+    # L8: backup "sebelum-ganti" tidak dibuat lagi dalam jeda; jenis lain tidak dibatasi; setelah jeda dibuat baru.
+    from backend.services import backup
+    from backend.services.backup import BACKUP_DIR, backup_db
+
+    dumps = lambda kind: sorted(BACKUP_DIR.glob(f"pantau-{kind}-*.dump"))
+    before = len(dumps("sebelum-ganti"))
+    backup.BACKUP_MIN_GAP_SECONDS = 600
+    first = backup_db("sebelum-ganti")
+    assert backup_db("sebelum-ganti") == first == backup_db("sebelum-ganti") and len(dumps("sebelum-ganti")) == before   # yang terakhir (dari impor di atas) dipakai ulang
+    assert backup_db("harian") != backup_db("harian") and len(dumps("harian")) == 2
+    os.utime(first, (1, 1))   # backup terakhir dianggap lama
+    assert backup_db("sebelum-ganti") != first and len(dumps("sebelum-ganti")) == before + 1
+    backup.BACKUP_MIN_GAP_SECONDS = 0
+    assert backup_db("sebelum-ganti") != backup_db("sebelum-ganti")
 print("ok")

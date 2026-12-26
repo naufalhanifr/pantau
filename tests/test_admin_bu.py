@@ -219,4 +219,23 @@ with TestClient(app) as client:
     # Jenis lama tetap: workspace Tagihan masih menolak jenis yang tidak dikenal.
     assert client.put("/api/admin/records", headers=root, json={"tahun": 2026, "jenis": "ppu_pn", "bulan": "Mei"}).status_code == 422
 
+    # Hak dihitung ulang di transaksi yang menulis: BU yang baru muncul antara pratinjau dan simpan (di sini lewat backup) membuat unggahan Tambah menjadi Ubah.
+    import backend.routers.admin as admin_router
+
+    real_backup = admin_router.backup_db
+
+    def racing_backup(kind):
+        with connect() as conn:
+            conn.execute("INSERT INTO bu_l2 (tahun, bulan, kode_bu, nama_bu, total_piutang, jumlah_bayar, sisa_piutang, status) VALUES (2026, 'Agustus', '00000051', 'PT BALAP', 100, 0, 100, 'Belum Bayar')")
+        return real_backup(kind)
+
+    admin_router.backup_db = racing_backup
+    try:
+        late = up2(("00000051", "PT BALAP", "Agustus", 700, 0), who="l2-tambah", mode="tambah", simpan="true")
+    finally:
+        admin_router.backup_db = real_backup
+    assert late.status_code == 403
+    assert [(r["kode_bu"], r["total_piutang"]) for r in db("SELECT kode_bu, total_piutang FROM bu_l2 WHERE kode_bu = '00000051'")] == [("00000051", 100)]   # unggahan dibatalkan
+    assert up2(("00000051", "PT BALAP", "Agustus", 700, 0), who="l2-tu", mode="tambah", simpan="true").status_code == 200   # dengan hak Ubah lolos
+
 print("ok")

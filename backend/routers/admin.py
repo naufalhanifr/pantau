@@ -128,6 +128,8 @@ def upload_ppu_pn(file: UploadFile = File(...), bulan: str = "", simpan: bool = 
     backup_db("sebelum-ganti")
     with connect() as conn:
         actor(conn, user)
+        if records.has_rows(conn, "ppu_pn", tahun, bulan):   # dicek ulang di transaksi yang menulis: keadaan bisa berubah sejak pemeriksaan pertama
+            need(user, "ppu_pn", "ubah")
         result = ppu_pn.import_rows(conn, rows, file.filename or "", tahun, bulan)
         _record(conn, user, "upload", "ppu_pn", tahun, bulan, file.filename or "", result)
         return result
@@ -158,6 +160,8 @@ def _upload_bu(level: str, file: UploadFile, tahun: int, bulan: str, simpan: boo
     with connect() as conn:
         actor(conn, user)
         result = run(conn)
+        if result["deleted"] or result.get("diperbarui"):   # dihitung ulang di transaksi yang menulis (pratinjau di atas bisa sudah basi); gagal = batal
+            need(user, menu, "ubah")
         _record(conn, user, mode, menu, tahun, bulan, file.filename or "", result)
     return {key: result[key] for key in ("written", "deleted", "months", "masuk", "keluar", "baru", "diperbarui", "tidak_berubah") if key in result}
 
@@ -226,18 +230,23 @@ def import_data(body: ImportBody, user: dict = Depends(current_user)):
         if not rows:   # termasuk file yang hanya berisi baris CONTOH
             raise HTTPException(status_code=422, detail="Tidak ada baris untuk disimpan.")
         cleaned.append((sheet, rows))
-    with connect() as conn:
+    def overwrite(conn) -> bool:
         # Mengganti bulan berisi data, atau tambah saja yang menimpa baris dengan kunci sama = Ubah.
-        overwrite = any(records.has_rows(conn, body.jenis, body.tahun, sheet.bulan) if body.replace else records.has_keys(
+        return any(records.has_rows(conn, body.jenis, body.tahun, sheet.bulan) if body.replace else records.has_keys(
             conn, body.jenis, body.tahun, sheet.bulan, [row[6] if body.jenis == "karyawan" else row["kode_bu"] for row in rows])
             for sheet, rows in cleaned)
-    if overwrite:
+
+    with connect() as conn:
+        found = overwrite(conn)
+    if found:
         need(user, "ppu_bu", "ubah")
     if body.replace:
         # Divalidasi dulu: percobaan yang pasti ditolak tidak membuat backup yang menggeser backup lama.
         backup_db("sebelum-ganti")
     with connect() as conn:
         actor(conn, user)
+        if overwrite(conn):   # dicek ulang di transaksi yang menulis
+            need(user, "ppu_bu", "ubah")
         per_bulan = [{"bulan": sheet.bulan, **(
             karyawan.import_month(conn, body.tahun, sheet.bulan, rows, body.replace, sheet.source) if body.jenis == "karyawan"
             else records.import_rows(conn, body.jenis, body.tahun, sheet.bulan, rows, body.replace, sheet.source)

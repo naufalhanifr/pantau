@@ -12,6 +12,7 @@ URL = os.environ.get("PANTAU_TEST_DATABASE_URL", "")
 # Variabel terpisah dari PANTAU_DATABASE_URL: test tidak pernah bisa mengosongkan database sungguhan karena salah env.
 assert URL, "Set PANTAU_TEST_DATABASE_URL ke database PostgreSQL khusus test (isinya akan dihapus)."
 os.environ["PANTAU_DATABASE_URL"] = URL
+os.environ.setdefault("PANTAU_BACKUP_MIN_GAP_SECONDS", "0")   # tes menghitung backup per simpan; yang menguji jeda mengaturnya sendiri
 
 
 def reset() -> None:
