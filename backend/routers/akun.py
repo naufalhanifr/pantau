@@ -8,7 +8,7 @@ from ..auth import (
     can_admin, current_user, hak_codes, hak_dict, issue_token, login_user, need, new_password, revoke_token, rights, session_user,
     allow_admin, check_lock, hash_password, record_failure, refresh_token, release, verify_password,
 )
-from ..db import connect, data_version, this_year
+from ..db import audit, connect, data_version, this_year
 from . import QText, year
 from ..services.normalize import normalize_kode, normalize_name
 from ..users import password_problem, username_problem
@@ -105,9 +105,11 @@ def change_password(body: PasswordBody, request: Request, user: dict = Depends(s
         raise HTTPException(status_code=422, detail="Kata sandi baru harus berbeda dari yang lama.")
     new_hash = hash_password(body.new)
     with connect() as conn:
-        conn.execute("UPDATE users SET password_hash = %s, must_change_password = FALSE WHERE id = %s", (new_hash, user["id"]))
-    # Token lama mati bersama kata sandi lamanya (cap sandi di token); sesi ini langsung dapat token baru.
-    return {"ok": True, "token": issue_token({**user, "password_hash": new_hash})}
+        version = conn.execute("UPDATE users SET password_hash = %s, must_change_password = FALSE, token_version = token_version + 1 "
+                               "WHERE id = %s RETURNING token_version", (new_hash, user["id"])).fetchone()["token_version"]
+        audit(conn, user, "ganti_sandi", "user", user["id"], None, {"username": user["username"]})
+    # Token lama mati bersama kata sandi lamanya (cap sandi + versi di token); sesi ini langsung dapat token baru.
+    return {"ok": True, "token": issue_token({**user, "password_hash": new_hash, "token_version": version})}
 
 
 # Kelola User (admin-pantau).
@@ -211,6 +213,7 @@ def create_user(body: UserBody, actor: dict = Depends(current_user)):
     with connect() as conn:
         _insert(conn, [row])
         user = conn.execute(f"SELECT {USER_COLUMNS} FROM users WHERE LOWER(username) = LOWER(%s)", (username,)).fetchone()
+        audit(conn, actor, "tambah", "user", user["id"], None, {"username": username, "jenis": "pegawai", "hak": codes, "batas_hak": batas})
     return {"user": public_user(user), "password": password}
 
 
@@ -249,6 +252,7 @@ def create_external(body: BulkBody, actor: dict = Depends(current_user)):
         if taken:
             raise HTTPException(status_code=422, detail=[f"Username sudah dipakai: {name}" for name in taken[:50]])
         _insert(conn, rows)
+        audit(conn, actor, "tambah", "user", None, None, {"jenis": body.jenis, "jumlah": len(rows), "username": [row["username"] for row in rows[:50]]})
     return {"akun": [{"username": row["username"], "nama": row["nama"], "password": row["password"]} for row in rows]}
 
 
@@ -287,7 +291,10 @@ def update_user(user_id: int, body: UpdateBody, actor: dict = Depends(current_us
                 changes[key] = normalize_name(changes[key])
         if changes:
             assignments = ", ".join(f"{key} = %({key})s" for key in changes)   # kunci dari UpdateBody, bukan input bebas
+            if changes.get("aktif") is False:   # menonaktifkan mematikan semua token lama, juga bila akun diaktifkan lagi
+                assignments += ", token_version = token_version + 1"
             conn.execute(f"UPDATE users SET {assignments} WHERE id = %(id)s", {**changes, "id": user_id})
+            audit(conn, actor, "ubah", "user", user_id, None, {"username": target["username"], **changes})
         return {"user": public_user(conn.execute(f"SELECT {USER_COLUMNS} FROM users WHERE id = %s", (user_id,)).fetchone())}
 
 
@@ -297,6 +304,8 @@ def reset_password(user_id: int, actor: dict = Depends(current_user)):
     need(actor, "user", "ubah")
     password = new_password()
     with connect() as conn:
-        _target(conn, user_id, actor)
-        conn.execute("UPDATE users SET password_hash = %s, must_change_password = TRUE WHERE id = %s", (hash_password(password), user_id))
+        target = _target(conn, user_id, actor)
+        conn.execute("UPDATE users SET password_hash = %s, must_change_password = TRUE, token_version = token_version + 1 WHERE id = %s",
+                     (hash_password(password), user_id))
+        audit(conn, actor, "reset_sandi", "user", user_id, None, {"username": target["username"]})
     return {"password": password}

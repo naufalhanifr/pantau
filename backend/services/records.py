@@ -126,6 +126,27 @@ def has_keys(conn: Any, jenis: str, tahun: int, bulan: str, keys: list[str]) -> 
     return conn.execute(f"SELECT 1 FROM {table} WHERE tahun = %s AND bulan = %s AND {column} = ANY(%s) LIMIT 1", (tahun, bulan, keys)).fetchone() is not None
 
 
+def workspace_plan(conn: Any, jenis: str, tahun: int, bulan: str, cleaned: list[dict[str, Any]], deletes: list[str]) -> dict[str, int]:
+    """Jumlah baris workspace tagihan/pembayaran yang baru (hak Tambah), berubah (hak Ubah, termasuk ganti nama master perusahaan) dan
+    dihapus (hak Hapus). Kode di deletes sekaligus di upserts dihitung sebagai upsert."""
+    table = JENIS_TABLE[jenis]
+    kodes = [row["kode_bu"] for row in cleaned]
+    found = {r["kode_bu"]: r for r in conn.execute(
+        f"SELECT t.kode_bu, t.peserta, t.nominal, COALESCE(t.nama_bu, p.nama_bu) AS nama_bu FROM {table} t "
+        "LEFT JOIN perusahaan p ON p.kode_bu = t.kode_bu WHERE t.tahun = %s AND t.bulan = %s AND t.kode_bu = ANY(%s)", (tahun, bulan, kodes))}
+    master = {r["kode_bu"]: r["nama_bu"] for r in conn.execute("SELECT kode_bu, nama_bu FROM perusahaan WHERE kode_bu = ANY(%s)", (kodes,))}
+    baru = diubah = 0
+    for row in cleaned:
+        old, nama = found.get(row["kode_bu"]), row["nama_bu"]
+        baru += old is None
+        # Nama kosong tidak mengubah apa pun (_save); nama terisi yang beda dari master mengganti nama master perusahaan.
+        diubah += (old is not None and ((old["peserta"], old["nominal"]) != (row["peserta"], row["nominal"]) or bool(nama) and nama != old["nama_bu"])
+                   or bool(nama) and master.get(row["kode_bu"], nama) != nama)
+    wanted = [k for k in dict.fromkeys(normalize_kode(k) for k in deletes) if k and k not in set(kodes)]
+    hapus = conn.execute(f"SELECT COUNT(*) AS n FROM {table} WHERE tahun = %s AND bulan = %s AND kode_bu = ANY(%s)", (tahun, bulan, wanted)).fetchone()["n"]
+    return {"baru": baru, "diubah": diubah, "hapus": hapus}
+
+
 def import_rows(conn: Any, jenis: str, tahun: int, bulan: str, cleaned: list[dict[str, Any]], replace: bool, source: str) -> dict[str, int]:
     """Simpan hasil upload satu jenis (tagihan | pembayaran) pada satu bulan; baris dari clean_rows."""
     table = JENIS_TABLE[jenis]

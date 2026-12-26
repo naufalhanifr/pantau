@@ -119,8 +119,12 @@ def record_failure(slot: tuple[tuple[str, str], float], name: str) -> None:
 def login_user(request: Request, username: str, password: str) -> dict:
     name = username.strip().lower()
     slot = check_lock(request, name)
-    with connect() as conn:
-        user = conn.execute("SELECT * FROM users WHERE LOWER(username) = %s", (name,)).fetchone()
+    try:
+        with connect() as conn:
+            user = conn.execute("SELECT * FROM users WHERE LOWER(username) = %s", (name,)).fetchone()
+    except Exception:   # database bermasalah bukan percobaan salah: slot tidak boleh terpakai
+        release(slot)
+        raise
     if not verify_password(password, user["password_hash"] if user else _DUMMY_HASH) or not user:
         record_failure(slot, name)
         raise HTTPException(status_code=401, detail="Username atau kata sandi tidak sesuai.")
@@ -135,13 +139,10 @@ def _sign(payload: str) -> str:
     return hmac.new(SECRET_KEY.encode(), payload.encode(), hashlib.sha256).hexdigest()
 
 
-# Tanda tangan token yang sudah keluar -> waktu kedaluwarsanya.
-_revoked: dict[str, int] = {}
-
-
 def _fingerprint(user: dict) -> str:
-    """Cap singkat hash kata sandi: ganti atau reset kata sandi mematikan semua token lama akun itu."""
-    return hashlib.sha256(user["password_hash"].encode()).hexdigest()[:16]
+    """Cap hash kata sandi + token_version: ganti/reset sandi dan menonaktifkan akun mematikan semua token lama akun itu, juga setelah
+    akun diaktifkan lagi atau layanan restart (keduanya dibaca dari database)."""
+    return hashlib.sha256(f"{user['password_hash']}|{user['token_version']}".encode()).hexdigest()[:16]
 
 
 def _parse(authorization: str) -> list[str]:
@@ -156,14 +157,11 @@ def revoke_token(authorization: str) -> bool:
     """Token yang sudah ditandai keluar ditolak walau belum kedaluwarsa. Pemanggil sudah memverifikasi tokennya.
     False = token ini sudah dicabut sebelumnya (dicek dan dicabut di bawah satu kunci: hanya satu pemanggil yang mendapat True)."""
     _, expires, _, _, _, signature = _parse(authorization)
-    now = time.time()
-    with _login_lock:
-        for old in [sig for sig, until in _revoked.items() if until < now]:
-            del _revoked[old]
-        if signature in _revoked:
-            return False
-        _revoked[signature] = int(expires)
-        return True
+    with connect() as conn:
+        conn.execute("DELETE FROM revoked_tokens WHERE expires < %s", (int(time.time()),))
+        # Satu INSERT atomik: dari permintaan serentak dengan token yang sama hanya satu yang menyisipkan baris.
+        return conn.execute("INSERT INTO revoked_tokens (signature, expires) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+                            (signature, int(expires))).rowcount == 1
 
 
 def issue_token(user: dict, ttl: int = SESSION_IDLE_SECONDS, born: int | None = None) -> str:
@@ -191,11 +189,12 @@ def session_user(authorization: str = Header(default="")) -> dict:
         raise HTTPException(status_code=401, detail="Sesi tidak valid. Silakan masuk kembali.")
     raw = f"{subject}:{expires}:{nonce}:{born}:{fingerprint}"
     # Bandingkan bytes: compare_digest menolak str non-ASCII dengan TypeError (jadi 500, bukan 401).
-    if not subject.startswith("u") or not hmac.compare_digest(signature.encode(), _sign(raw).encode()) or int(expires) < time.time() or signature in _revoked:
+    if not subject.startswith("u") or not hmac.compare_digest(signature.encode(), _sign(raw).encode()) or int(expires) < time.time():
         raise expired
     with connect() as conn:
-        user = conn.execute("SELECT * FROM users WHERE id = %s", (user_id,)).fetchone()
-    if not user or not user["aktif"] or fingerprint != _fingerprint(user):
+        user = conn.execute("SELECT u.*, EXISTS (SELECT 1 FROM revoked_tokens r WHERE r.signature = %s) AS _revoked FROM users u WHERE u.id = %s",
+                            (signature, user_id)).fetchone()
+    if not user or user.pop("_revoked") or not user["aktif"] or fingerprint != _fingerprint(user):
         raise expired
     return user
 

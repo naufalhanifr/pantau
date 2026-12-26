@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import allow, current_user, rights
 from ..config import MONTHS
-from ..db import audit, connect, log_change
+from ..db import actor, audit, connect, log_change
 from ..services import aktivitas, bu
 from ..services.backup import backup_db
 from ..services.normalize import normalize_kode, normalize_name
@@ -160,6 +160,7 @@ def delete_l2_month(bulan: str, tahun: int = Query(ge=2000, le=2100), user: dict
     with connect() as conn:
         rows = conn.execute("DELETE FROM bu_l2 WHERE tahun = %s AND bulan = %s RETURNING kode_bu, nama_bu", (tahun, bulan)).fetchall()
         keluar = [{"kode_bu": r["kode_bu"], "nama_bu": r["nama_bu"], "bulan": bulan, "tahun": tahun} for r in sorted(rows, key=lambda r: r["kode_bu"])]
+        actor(conn, user)
         log_change(conn, "hapus", "Hapus Data Bulan", "bu_l2", tahun, bulan, 0, len(rows), {"masuk": [], "keluar": keluar})
         audit(conn, user, "hapus", "bu_l2", None, None, {"tahun": tahun, "bulan": bulan, "baris": len(rows)})
     return {"deleted": len(rows)}
@@ -197,6 +198,7 @@ def delete_l3_year(tahun: int = Query(ge=2000, le=2100), user: dict = Depends(al
         rows = conn.execute("DELETE FROM bu_l3 WHERE tahun = %s RETURNING kode_bu, nama_bu", (tahun,)).fetchall()
         last = conn.execute("SELECT bulan FROM import_log WHERE jenis = 'bu_l3' AND tahun = %s ORDER BY id DESC LIMIT 1", (tahun,)).fetchone()
         keluar = [{"kode_bu": r["kode_bu"], "nama_bu": r["nama_bu"]} for r in sorted(rows, key=lambda r: r["kode_bu"])]
+        actor(conn, user)
         log_change(conn, "hapus", "Hapus Daftar L3", "bu_l3", tahun, last["bulan"] if last else "", 0, len(rows), {"masuk": [], "keluar": keluar})
         audit(conn, user, "hapus", "bu_l3", None, None, {"tahun": tahun, "baris": len(rows)})
     return {"deleted": len(rows)}

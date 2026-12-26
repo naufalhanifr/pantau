@@ -275,6 +275,25 @@ def save_workspace(conn: Any, tahun: int, bulan: str, cleaned: list[tuple], dele
     return {"written": len(cleaned), "deleted": deleted}
 
 
+def workspace_plan(conn: Any, tahun: int, bulan: str, cleaned: list[tuple], deletes: list[str]) -> dict[str, int]:
+    """Jumlah baris workspace karyawan yang baru (hak Tambah), isinya berubah (Ubah) dan dihapus (Hapus)."""
+    nokas = [row[6] for row in cleaned]
+    found = {r["noka_keluarga"]: r for r in conn.execute(
+        f"SELECT {', '.join('k.' + field for field in KARYAWAN_FIELDS)}, p.tanggal_bayar, p.jumlah_bayar FROM karyawan k "
+        "LEFT JOIN karyawan_pembayaran p ON p.tahun = k.tahun AND p.bulan = k.bulan AND p.noka_keluarga = k.noka_keluarga "
+        "WHERE k.tahun = %s AND k.bulan = %s AND k.noka_keluarga = ANY(%s)", (tahun, bulan, nokas))}
+    baru = diubah = 0
+    for row in cleaned:
+        old = found.get(row[6])
+        if old is None:
+            baru += 1
+        elif (tuple(old[field] for field in KARYAWAN_FIELDS), _iso(old["tanggal_bayar"]), old["jumlah_bayar"] or 0) != (row[:11], row[11], row[12] or 0):
+            diubah += 1
+    wanted = [k for k in dict.fromkeys(_noka(k) for k in deletes) if k and k not in set(nokas)]
+    hapus = conn.execute("SELECT COUNT(*) AS n FROM karyawan WHERE tahun = %s AND bulan = %s AND noka_keluarga = ANY(%s)", (tahun, bulan, wanted)).fetchone()["n"]
+    return {"baru": baru, "diubah": diubah, "hapus": hapus}
+
+
 TEMPLATE_HEADERS = ["Kode BU", "Nama BU", "Noka Peserta", "Nama Peserta", "Noka Peserta/Keluarga", "Nama Peserta/Keluarga",
                     "Pisapst", "Bulan Menunggak", "Sisa Tagihan Aktif", "Bulan Tagih", "Tanggal Bayar", "Jumlah Bayar"]
 

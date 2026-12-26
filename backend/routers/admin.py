@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from ..auth import current_user, need, rights
 from ..config import MONTHS, WEB_DIR
-from ..db import connect
+from ..db import actor, audit, connect
 from ..services import bu, karyawan, ppu_pn, records
 from ..services.backup import backup_db
 from ..services.excel import build_template, parse_workbook
@@ -58,6 +58,12 @@ class WorkspaceBody(BaseModel):
     bulan: str = ""   # tidak dipakai bu_l3
     upserts: list[dict[str, Any]] = Field(default_factory=list)
     deletes: list[str] = Field(default_factory=list)
+
+
+def _record(conn, user: dict, aksi: str, jenis: str, tahun: int, bulan: str, source: str, result: dict) -> None:
+    """Catatan audit satu perubahan data: siapa, jenis, periode, nama file, dan jumlah baris (angka dari hasil simpan, tidak ada isi data)."""
+    audit(conn, user, aksi, jenis, None, None, {"tahun": tahun, "bulan": bulan, "sumber": source,
+                                                **{key: value for key, value in result.items() if isinstance(value, int)}})
 
 
 def _clean(jenis: str, bulan: str, rows: list[dict[str, Any]], prefix: str = "") -> list:
@@ -121,7 +127,10 @@ def upload_ppu_pn(file: UploadFile = File(...), bulan: str = "", simpan: bool = 
             need(user, "ppu_pn", "ubah")
     backup_db("sebelum-ganti")
     with connect() as conn:
-        return ppu_pn.import_rows(conn, rows, file.filename or "", tahun, bulan)
+        actor(conn, user)
+        result = ppu_pn.import_rows(conn, rows, file.filename or "", tahun, bulan)
+        _record(conn, user, "upload", "ppu_pn", tahun, bulan, file.filename or "", result)
+        return result
 
 
 Mode = Literal["tambah", "ganti"]
@@ -147,7 +156,9 @@ def _upload_bu(level: str, file: UploadFile, tahun: int, bulan: str, simpan: boo
         need(user, menu, "ubah")
     backup_db("sebelum-ganti")
     with connect() as conn:
+        actor(conn, user)
         result = run(conn)
+        _record(conn, user, mode, menu, tahun, bulan, file.filename or "", result)
     return {key: result[key] for key in ("written", "deleted", "months", "masuk", "keluar", "baru", "diperbarui", "tidak_berubah") if key in result}
 
 
@@ -226,10 +237,14 @@ def import_data(body: ImportBody, user: dict = Depends(current_user)):
         # Divalidasi dulu: percobaan yang pasti ditolak tidak membuat backup yang menggeser backup lama.
         backup_db("sebelum-ganti")
     with connect() as conn:
-        return {"per_bulan": [{"bulan": sheet.bulan, **(
+        actor(conn, user)
+        per_bulan = [{"bulan": sheet.bulan, **(
             karyawan.import_month(conn, body.tahun, sheet.bulan, rows, body.replace, sheet.source) if body.jenis == "karyawan"
             else records.import_rows(conn, body.jenis, body.tahun, sheet.bulan, rows, body.replace, sheet.source)
-        )} for sheet, rows in cleaned]}
+        )} for sheet, rows in cleaned]
+        audit(conn, user, "ganti" if body.replace else "tambah", body.jenis, None, None, {"tahun": body.tahun, "per_bulan": [
+            {**item, "sumber": sheet.source} for item, (sheet, _) in zip(per_bulan, cleaned)]})
+        return {"per_bulan": per_bulan}
 
 
 @api.get("/records")
@@ -271,20 +286,30 @@ def _save_bu(body: WorkspaceBody, user: dict) -> dict:
         return {"written": 0, "deleted": 0, "baru": 0, "diperbarui": 0, "tidak_berubah": len(found["sama"])}
     backup_db("sebelum-ganti")   # setelah validasi dan hak: percobaan yang ditolak tidak menggeser backup lama
     with connect() as conn:
-        return bu.save_workspace(conn, level, body.tahun, body.bulan, plan(conn))   # dihitung ulang di transaksi yang menulis
+        actor(conn, user)
+        result = bu.save_workspace(conn, level, body.tahun, body.bulan, plan(conn))   # dihitung ulang di transaksi yang menulis
+        _record(conn, user, "workspace", menu, body.tahun, body.bulan, "Workspace", result)
+        return result
 
 
 @api.put("/records")
 def save_records(body: WorkspaceBody, user: dict = Depends(current_user)):
     if body.jenis.startswith("bu_"):
         return _save_bu(body, user)
-    need(user, "ppu_bu", *(["ubah"] if body.upserts else []), *(["hapus"] if body.deletes else []))
     manager(user, body.jenis)
     rows = _clean(body.jenis, body.bulan, body.upserts)
     with connect() as conn:
-        if body.jenis == "karyawan":
-            return karyawan.save_workspace(conn, body.tahun, body.bulan, rows, body.deletes)
-        return records.save_workspace(conn, body.jenis, body.tahun, body.bulan, rows, body.deletes)
+        # Hak per aksi seperti _save_bu, dihitung di transaksi yang menulis: baris baru = Tambah, berubah = Ubah, dihapus = Hapus.
+        plan = (karyawan.workspace_plan(conn, body.tahun, body.bulan, rows, body.deletes) if body.jenis == "karyawan"
+                else records.workspace_plan(conn, body.jenis, body.tahun, body.bulan, rows, body.deletes))
+        for key, aksi in (("baru", "tambah"), ("diubah", "ubah"), ("hapus", "hapus")):
+            if plan[key]:
+                need(user, "ppu_bu", aksi)
+        actor(conn, user)
+        result = (karyawan.save_workspace(conn, body.tahun, body.bulan, rows, body.deletes) if body.jenis == "karyawan"
+                  else records.save_workspace(conn, body.jenis, body.tahun, body.bulan, rows, body.deletes))
+        _record(conn, user, "workspace", body.jenis, body.tahun, body.bulan, "Workspace admin", {**result, **{f"{k}_baris": v for k, v in plan.items()}})
+        return result
 
 
 @api.get("/history")

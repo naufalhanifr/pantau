@@ -25,6 +25,8 @@ def username_problem(username: str) -> str | None:
     """Username boleh berupa email; spasi dan teks sangat panjang ditolak."""
     if not username or len(username) > 100 or any(c.isspace() for c in username):
         return f"Username tidak valid ({username[:40]})."
+    if username[0] in "=+-@":   # awalan rumus: Excel/CSV menjalankannya saat daftar akun diekspor
+        return f"Username tidak boleh diawali = + - atau @ ({username[:40]})."
     return None
 
 
