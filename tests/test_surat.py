@@ -237,13 +237,16 @@ with TestClient(app) as client:
     assert [(c["nama_bu"], c["nomor"], c["nama_file"]) for c in cek] == [
         ("PT SATU", "12/V-03/0126", "12. Panggilan Pemeriksaan Kantor_PT SATU.pdf"), ("PT DUA", "13/V-03/0126", "13. Panggilan Pemeriksaan Kantor_PT DUA.pdf")]
     assert all(r["surat"] is None for r in kandidat())
-    # Validasi: aktivitas bukan kantor, nomor ganda di permintaan, nomor < 1.
-    bad = buat([(tiga, 1), (satu, 2), (dua, 2), (empat, 0)]).json()["detail"]
-    assert any("bukan Panggilan" in e for e in bad) and any("2/V-03/0126 sudah dipakai" in e for e in bad) and any("bilangan bulat" in e for e in bad), bad
+    # Validasi: aktivitas bukan kantor dan nomor ganda di permintaan (nomor di luar 1–9999 ditolak lebih dulu per kolom, di bawah).
+    bad = buat([(tiga, 1), (satu, 2), (dua, 2)]).json()["detail"]
+    assert any("bukan Panggilan" in e for e in bad) and any("2/V-03/0126 sudah dipakai" in e for e in bad), bad
     assert "tahun 2000" in buat([(satu, 1)], tanggal_surat="1900-01-05").json()["detail"][0]
     # Klien lama masih mengirim batas_kirim (bahkan nilai rusak): diabaikan, bukan 422.
     assert buat([(satu, 1)], cek=True, batas_kirim="2026-01-20").status_code == 200 and buat([(satu, 1)], cek=True, batas_kirim="bukan tanggal").status_code == 200
-    assert all(any("1–9999" in e for e in buat([(satu, n)]).json()["detail"]) for n in (10000, 2**31, 2**70))   # dulu 500 di query
+    for n in (0, -1, 10000, 2**31, 2**70):   # nomor di luar 1–9999: 422 per kolom (dulu 500 di query), bukan 500
+        refused = buat([(satu, n)])
+        assert refused.status_code == 422 and refused.json()["detail"] == [{"loc": ["body", "items", 0, "nomor_urut"], "msg": "Minimal 1." if n < 1 else "Maksimal 9999."}], (n, refused.text)
+    assert buat([(2**70, 1)]).status_code == 422 and buat([(0, 1)], cek=True).status_code == 422   # id aktivitas di luar bigint: 422, bukan 500
 
     # Buat 2 surat -> zip berisi PDF per BU; 1 surat -> PDF.
     made = buat([(satu, 12), (dua, 13)], pembuat)

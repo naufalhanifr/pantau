@@ -429,8 +429,22 @@ with TestClient(app) as client:
     assert "Halaman tidak ditemukan" in page.text and "Kode 404" in page.text and "<!--title-->" not in page.text
     assert client.get("/assets/tidak-ada.js").status_code == 404
     assert "sudah berubah" in client.get("/api/ppu-pn/peserta").json()["detail"]   # 405: halaman versi lama
-    invalid = client.post("/api/karyawan/search", headers=pegawai, json={"bulan": "Januari", "size": 1000})
-    assert invalid.status_code == 422 and invalid.json()["detail"].startswith("Data yang dikirim"), invalid.text
+    # 422 validasi: daftar {loc, msg} berpesan Indonesia per kolom; isi kiriman (input/ctx) tidak dipantulkan.
+    invalid = client.post("/api/karyawan/search", headers=pegawai, json={"bulan": "Januari", "size": 7777})
+    assert invalid.status_code == 422 and invalid.json()["detail"] == [{"loc": ["body", "size"], "msg": "Maksimal 100."}], invalid.text
+    shapes = {
+        ("size", "abc"): "Harus berupa angka.", ("q", "a" * 101): "Terlalu panjang, maksimal 100 karakter.", ("page", 0): "Minimal 1.",
+    }
+    for (field, value), message in shapes.items():
+        got = client.post("/api/karyawan/search", headers=pegawai, json={"bulan": "Januari", field: value})
+        assert got.status_code == 422 and got.json()["detail"] == [{"loc": ["body", field], "msg": message}], (field, got.text)
+    nobody = client.post("/api/auth/login", json={"password": "RAHASIA-SALAH-TIPE"})
+    assert nobody.status_code == 422 and nobody.json()["detail"] == [{"loc": ["body", "username"], "msg": "Wajib diisi."}], nobody.text
+    assert "RAHASIA" not in client.post("/api/auth/login", json={"username": ["RAHASIA-LIST"], "password": "x"}).text
+    assert client.post("/api/auth/login", content=b"{bukan json", headers={"content-type": "application/json"}).json()["detail"][0]["msg"] == "Isi permintaan tidak valid."
+    huge = client.post("/api/karyawan/search", headers=pegawai, json={"bulan": "Januari", "q": "x", "page": 10 ** 40})
+    assert huge.status_code == 200   # halaman di luar jangkauan dikembalikan ke halaman terakhir
+    assert client.get(f"/api/aktivitas?jenis=lapangan&tahun={10 ** 30}", headers=pegawai).status_code in (403, 422)
     assert client.post("/api/karyawan/search", headers=pegawai, json={"bulan": "Bulan13"}).json()["detail"] == "Bulan tidak dikenal: Bulan13"
     assert client.get("/shared/error.html").text.count("PANTAU sedang tidak tersedia") == 1   # halaman nginx saat backend mati
     import backend.routers.monitoring as monitoring_router

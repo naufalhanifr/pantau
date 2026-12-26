@@ -29,7 +29,7 @@ ROWS_SQL = (
 
 class Item(BaseModel):
     aktivitas_id: int
-    nomor_urut: int
+    nomor_urut: int = Field(ge=1, le=9999)   # 4 digit di nomor surat (<urut>/V-03/<BBTT>)
 
 
 class BuatBody(BaseModel):
@@ -111,7 +111,7 @@ def create(body: BuatBody, user: dict = Depends(allow("surat", "tambah"))):
             f"(SELECT {NOMOR_SQL} FROM surat s WHERE s.aktivitas_id = a.id AND s.dibatalkan_at IS NULL) AS nomor_aktif "
             "FROM aktivitas a WHERE a.id = ANY(%s)", (ids,)).fetchall()}
         used = {row["nomor_urut"] for row in conn.execute(
-            "SELECT nomor_urut FROM surat WHERE periode = %s AND dibatalkan_at IS NULL AND nomor_urut = ANY(%s)", (periode, [n for n in urut if 1 <= n <= 9999])).fetchall()}
+            "SELECT nomor_urut FROM surat WHERE periode = %s AND dibatalkan_at IS NULL AND nomor_urut = ANY(%s)", (periode, urut)).fetchall()}
         errors = []
         for item in body.items:
             row = found.get(item.aktivitas_id)
@@ -119,9 +119,7 @@ def create(body: BuatBody, user: dict = Depends(allow("surat", "tambah"))):
                 errors.append(f"Aktivitas {item.aktivitas_id} tidak ada atau bukan {surat.HAL[body.jenis]}.")
             elif row["nomor_aktif"]:
                 errors.append(f"{row['nama_bu']} sudah punya surat aktif {row['nomor_aktif']}.")
-            if not 1 <= item.nomor_urut <= 9999:
-                errors.append(f"Nomor urut harus bilangan bulat 1–9999 ({str(item.nomor_urut)[:20]}).")
-            elif urut.count(item.nomor_urut) > 1 or item.nomor_urut in used:
+            if urut.count(item.nomor_urut) > 1 or item.nomor_urut in used:
                 errors.append(f"Nomor {surat.nomor(item.nomor_urut, body.tanggal_surat)} sudah dipakai.")
         if ids != list(dict.fromkeys(ids)):
             errors.append("Aktivitas yang sama dipilih lebih dari sekali.")

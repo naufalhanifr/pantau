@@ -115,11 +115,49 @@ async def http_error(request: Request, exc: StarletteHTTPException):
     return error_response(request, exc.status_code, exc.detail, exc.headers)
 
 
+def _field_message(error: dict) -> str:
+    """Pesan Indonesia dari jenis galat pydantic. Hanya batas dari aturan model yang dipakai, tidak pernah "input" kiriman."""
+    kind, ctx = error["type"], error.get("ctx") or {}
+    if kind == "missing":
+        return "Wajib diisi."
+    if kind == "string_too_long":
+        return f"Terlalu panjang, maksimal {ctx.get('max_length')} karakter."
+    if kind == "string_too_short":
+        return f"Terlalu pendek, minimal {ctx.get('min_length')} karakter."
+    if kind == "too_long":
+        return f"Terlalu banyak, maksimal {ctx.get('max_length')}."
+    if kind == "too_short":
+        return f"Terlalu sedikit, minimal {ctx.get('min_length')}."
+    if kind in ("greater_than_equal", "greater_than"):
+        return f"Minimal {ctx.get('ge', ctx.get('gt'))}."
+    if kind in ("less_than_equal", "less_than"):
+        return f"Maksimal {ctx.get('le', ctx.get('lt'))}."
+    if kind.startswith(("int_", "float_", "decimal_")):
+        return "Harus berupa angka."
+    if kind.startswith(("date_", "datetime_", "time_")):
+        return "Tanggal atau jam tidak valid."
+    if kind in ("literal_error", "enum"):
+        return "Pilihan tidak valid."
+    if kind == "string_type":
+        return "Harus berupa teks."
+    if kind.startswith("bool_"):
+        return "Harus ya atau tidak."
+    if kind in ("json_invalid", "model_attributes_type", "dict_type", "list_type"):
+        return "Isi permintaan tidak valid."
+    return "Isian tidak valid."
+
+
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
-    # Hanya lokasi dan jenis galat: "input" berisi isi permintaan (kata sandi, data peserta) dan tidak boleh masuk log.
+    # Hanya lokasi dan jenis galat: "input" berisi isi permintaan (kata sandi, data peserta) dan tidak boleh masuk log atau respons.
     log.info("Permintaan tidak valid %s: %s", request.url.path, [(error["loc"], error["type"]) for error in exc.errors()])
-    return error_response(request, 422)
+    return error_response(request, 422, [{"loc": [part if isinstance(part, int) else str(part)[:50] for part in error["loc"]], "msg": _field_message(error)}
+                                          for error in exc.errors()[:50]])
+
+
+@app.exception_handler(psycopg.errors.NumericValueOutOfRange)
+async def number_out_of_range(request: Request, exc: psycopg.errors.NumericValueOutOfRange):
+    return error_response(request, 422, "Angka terlalu besar.")
 
 
 @app.exception_handler(psycopg.OperationalError)
