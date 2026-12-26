@@ -14,6 +14,15 @@ function suratError(e) {
     if (e.status === 503) return "PDF tidak bisa dibuat karena LibreOffice belum terpasang di server. Hubungi admin PANTAU; surat belum tersimpan.";
     return Array.isArray(e.detail) ? e.detail.map(x => x?.msg ?? x).join("\n") : e.message;
 }
+// Batas nomor urut sama dengan server (backend/routers/surat.py): 1-9999 (4 digit di nomor surat).
+const NOMOR_MAKS = 9999;
+const nomorError = n => !Number.isInteger(n) ? "Isi bilangan bulat." : n < 1 ? "Minimal 1." : n > NOMOR_MAKS ? `Maksimal ${NOMOR_MAKS}.` : "";
+// 422 server per baris (loc: body.items.N.nomor_urut) -> {aktivitas_id: pesan}; kosong bila bukan galat nomor.
+function suratRowErrors(e, picked) {
+    const out = {};
+    for (const d of Array.isArray(e.detail) ? e.detail : []) { const l = d?.loc || []; if (l[1] === "items" && l[3] === "nomor_urut" && picked[l[2]]) out[picked[l[2]].aktivitas_id] = d.msg; }
+    return out;
+}
 const suratDownload = (path, opts, name) => apiDownload(path, opts, name).catch(e => toast(suratError(e), "error"));
 
 function renderSurat(jenis) {
@@ -59,12 +68,14 @@ async function suratBuat(body, jenis, st) {
     const sel = rowSelection({root: table, rows: () => rows, keyOf: r => r.aktivitas_id, onChange: s => { clearBtn.disabled = !s.size; drawPreview(); }});
 
     const tglSurat = textField("Tanggal Surat", st.tanggal || todayWib(), {type: "date"});
-    const awal = textField("Nomor Awal", "", {type: "number", placeholder: "Contoh: 76"}); awal.input.min = "1";
+    const awal = textField("Nomor Awal", "", {type: "number", placeholder: "Contoh: 76"}); awal.input.min = "1"; awal.input.max = String(NOMOR_MAKS);
     const isi = button("Isi otomatis +1", {kind: "secondary", onClick: () => {
         const n = Number(awal.input.value);
-        if (!Number.isInteger(n) || n < 1) { awal.error("Isi bilangan bulat 1 atau lebih."); return; }
+        const pilih = selected(), salah = awal.input.value.trim() === "" ? "Isi nomor awal." : nomorError(n);
+        if (salah) { awal.error(salah); return; }
+        if (n + pilih.length - 1 > NOMOR_MAKS) { awal.error(`${pilih.length} surat mulai dari ${n} melewati ${NOMOR_MAKS}. Nomor awal maksimal ${NOMOR_MAKS - pilih.length + 1}.`); return; }
         awal.error("");
-        selected().forEach((r, i) => nomor.set(r.aktivitas_id, String(n + i)));
+        pilih.forEach((r, i) => nomor.set(r.aktivitas_id, String(n + i)));
         drawPreview();
     }});
     const form = Object.assign(document.createElement("div"), {className: "p-inline-form"});
@@ -117,7 +128,7 @@ async function suratBuat(body, jenis, st) {
         picked.forEach(r => {
             const v = nomor.get(r.aktivitas_id) || "", n = Number(v);
             if (!v) errors[r.aktivitas_id] = "Nomor urut wajib diisi.";
-            else if (!Number.isInteger(n) || n < 1) errors[r.aktivitas_id] = "Isi bilangan bulat 1 atau lebih.";
+            else if (nomorError(n)) errors[r.aktivitas_id] = nomorError(n);
             else if (seen.has(n)) errors[r.aktivitas_id] = `Nomor ${n} dipakai dua kali.`;
             seen.set(n, true);
         });
@@ -125,15 +136,19 @@ async function suratBuat(body, jenis, st) {
         if (bad) { drawPreview(errors); errLine.textContent = `${bad} isian perlu diperbaiki sebelum surat dibuat.`; return; }
         const req = {jenis, tanggal_surat: tglSurat.input.value, items: picked.map(r => ({aktivitas_id: r.aktivitas_id, nomor_urut: Number(nomor.get(r.aktivitas_id))}))};
         buat.disabled = true;
+        const gagal = e => {
+            const rowErr = suratRowErrors(e, picked), n = Object.keys(rowErr).length;
+            if (n) { drawPreview(rowErr); errLine.textContent = `${n} isian perlu diperbaiki sebelum surat dibuat.`; } else errLine.textContent = suratError(e);
+        };
         try {
             let cek;
             try { cek = await api("/api/surat", {method: "POST", body: {...req, cek: true}}); }
-            catch (e) { errLine.textContent = suratError(e); return; }
+            catch (e) { gagal(e); return; }
             const ok = await confirmDialog({title: `Buat ${cek.items.length} surat ${SURAT[jenis].title}`,
                 message: `${cek.items.map(i => `${i.nomor} · ${i.nama_bu}`).join("\n")}\n\nTanggal surat ${formatDate(req.tanggal_surat)}. ${cek.items.length > 1 ? "File .zip" : "File PDF"} langsung diunduh.`, confirmText: "Buat surat"});
             if (!ok) return;
             try { await apiDownload("/api/surat", {method: "POST", body: {...req, cek: false}}, cek.items.length > 1 ? `Surat ${SURAT[jenis].title}.zip` : cek.items[0].nama_file); }
-            catch (e) { errLine.textContent = suratError(e); return; }
+            catch (e) { gagal(e); return; }
             toast(`${cek.items.length} surat ${SURAT[jenis].title} dibuat dan diunduh.`);
             sel.clear(); nomor.clear(); awal.input.value = "";
             load();

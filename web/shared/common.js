@@ -91,7 +91,8 @@ const PANTAU_UNREADABLE = "Respons server tidak bisa dibaca. Muat ulang halaman,
 function pantauErrorMessage(status, bodyText) {
     let detail = null;
     try { detail = JSON.parse(bodyText)?.detail; } catch {}
-    if (Array.isArray(detail)) detail = detail.map(item => item?.msg ?? item).join("\n");
+    // 422 per field ({loc, msg}): awali pesan dengan nama field dan buang pesan kembar (satu galat di banyak baris = satu baris teks).
+    if (Array.isArray(detail)) detail = [...new Set(detail.map(item => { const f = item?.loc?.findLast?.(p => typeof p === "string" && !["body", "query", "path"].includes(p))?.replace(/_/g, " ").replace(/\bbu\b/g, "BU"); return f && item.msg ? `${f[0].toUpperCase()}${f.slice(1)}: ${item.msg}` : item?.msg ?? item; }))].slice(0, 5).join("\n");
     if (typeof detail === "string" && detail) return detail;
     return PANTAU_ERROR_MESSAGES[status] || PANTAU_ERROR_MESSAGES[status >= 500 ? 500 : 400];
 }
