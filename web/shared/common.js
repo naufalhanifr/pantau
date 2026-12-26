@@ -301,7 +301,15 @@ function openModal({title, size = "sm", body = "", footer = [{label: "Tutup", ki
         btn.type = "button"; btn.className = `p-btn p-btn-${b.kind || "primary"}`; btn.textContent = b.label;
         if (b.id) btn.id = b.id;
         btn.addEventListener("click", async () => {
-            if (b.onClick) { btn.disabled = true; try { if (await b.onClick({dialog, body: bodyEl, close, button: btn}) === false) return; } finally { btn.disabled = false; } }
+            if (b.onClick) {
+                // Semua tombol footer nonaktif selama request; setelah sukses tetap nonaktif sampai modal tertutup (klik ganda di jendela fade tidak mengirim dua kali).
+                const was = $$("button:not(:disabled)", $(".p-modal-footer", dialog));
+                was.forEach(x => { x.disabled = true; });
+                let stay = true;
+                try { stay = (await b.onClick({dialog, body: bodyEl, close, button: btn})) === false || b.close === false; }
+                finally { if (stay) was.forEach(x => { x.disabled = false; }); }
+                if (stay) return;
+            }
             if (b.close !== false) close();
         });
         $(".p-modal-footer", dialog).append(btn);

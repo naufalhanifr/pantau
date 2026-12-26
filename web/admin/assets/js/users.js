@@ -233,7 +233,8 @@ function renderUsers(content) {
 
 // Daftar akun + kata sandi awal sebagai CSV (dibuka Excel). Hanya dibuat sekali, saat akun dibuat.
 function downloadAccounts(kind, akun) {
-    const cell = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    // Sel yang diawali = + - @ tab atau CR diberi apostrof supaya Excel tidak menjalankannya sebagai rumus.
+    const cell = v => { const s = String(v ?? ""); return `"${(/^[=+\-@\t\r]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`; };
     const csv = ["Username;Nama;Kata sandi awal", ...akun.map(a => [a.username, a.nama, a.password].map(cell).join(";"))].join("\r\n");
     const stamp = new Date().toLocaleDateString("sv-SE", {timeZone: "Asia/Jakarta"});
     saveBlob(new Blob(["﻿" + csv], {type: "text/csv;charset=utf-8"}), `Akun ${JENIS_AKUN[kind]} ${stamp}.csv`);
