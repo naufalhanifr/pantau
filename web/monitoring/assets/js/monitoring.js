@@ -83,11 +83,11 @@ async function monitoringBu(head, body, keepChart) {
         setHeadDesc(head, isBu ? `Pembayaran iuran ${nama} (Kode BU ${Session.user.scope?.kode_bu || ""}). Periode ${periodLabel(from, to, App.year)}.` : `Pemantauan pembayaran iuran BPJS Kesehatan KC Bekasi. Periode ${periodLabel(from, to, App.year)}.`);
         const agg = BuData.aggregate(rows, from, to);
         const sum = k => agg.reduce((s, r) => s + r[k], 0);
-        const note = `Periode ${periodShort(from, to, App.year)}`;
+        const n = ppuBuNotes(from, to, App.year);
         metrics.replaceChildren(metricCards([
-            {icon: "wallet", label: "Total Tagihan", value: formatRupiah(sum("tagihan")), note},
-            {icon: "payment", tone: "success", label: "Total Pembayaran", value: formatRupiah(sum("bayar")), note},
-            {icon: "hourglass", tone: "warning", label: "Sisa Tagihan", value: formatRupiah(sum("sisa")), note},
+            {icon: "wallet", label: "Total Tagihan", value: formatRupiah(sum("tagihan")), note: n.posisi},
+            {icon: "payment", tone: "success", label: "Total Pembayaran", value: formatRupiah(sum("bayar")), note: n.diterima},
+            {icon: "hourglass", tone: "warning", label: "Sisa Tagihan", value: formatRupiah(sum("sisa")), note: n.posisi},
         ]));
         const trend = BuData.perMonth(rows, from, to);
         const series = TREND_SERIES.map(s => ({...s, data: trend.map(t => t.has ? t[s.key] : null), hidden: chart?.data.datasets.find(d => d.label === s.label)?.hidden}));

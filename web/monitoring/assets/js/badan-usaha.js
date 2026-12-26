@@ -33,12 +33,12 @@ function openBusinessDetail(bu, _rows, from, to) {
     const all = BuData.cache[App.year];
     const body = document.createElement("div");
     body.style.cssText = "display:flex;flex-direction:column;gap:16px";
-    const note = `Periode ${periodShort(from, to, App.year)}`;
+    const n = ppuBuNotes(from, to, App.year);
     body.innerHTML = descGrid([["Kode BU", bu.kode_bu], ["Nama BU", bu.nama_bu], ["Periode", periodLabel(from, to, App.year)]]);
     body.append(metricCards([
-        {icon: "wallet", label: "Tagihan", value: formatRupiah(bu.tagihan), note},
-        {icon: "payment", tone: "success", label: "Total Pembayaran", value: formatRupiah(bu.bayar), note},
-        {icon: "hourglass", tone: "warning", label: "Sisa Tagihan", value: formatRupiah(bu.sisa), note},
+        {icon: "wallet", label: "Tagihan", value: formatRupiah(bu.tagihan), note: n.posisi},
+        {icon: "payment", tone: "success", label: "Total Pembayaran", value: formatRupiah(bu.bayar), note: n.diterima},
+        {icon: "hourglass", tone: "warning", label: "Sisa Tagihan", value: formatRupiah(bu.sisa), note: n.posisi},
     ]));
     const t = dataTable({pagination: false, pageSize: 12, sizes: [12], sort: "month", dir: "asc", columns: [
         {key: "month", label: "Periode", render: r => `${r.bulan} ${App.year}`},

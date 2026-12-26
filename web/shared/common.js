@@ -64,6 +64,12 @@ function periodShort(from, to, year) {
     return from === to ? `${from} ${year}` : `${s(from)}–${s(to)} ${year}`;
 }
 
+// Keterangan kartu PPU BU: Tagihan dan Sisa = posisi bulan akhir rentang, Pembayaran = jumlah seluruh rentang. Satu bulan: cukup "{Bulan} {Tahun}".
+function ppuBuNotes(from, to, year) {
+    if (!to || from === to) { const n = to ? `${to} ${year}` : String(year); return {posisi: n, diterima: n}; }
+    return {posisi: `Posisi ${to} ${year}`, diterima: `Diterima ${periodShort(from, to, year)}`};
+}
+
 // ---------- Pesan error ----------
 const PANTAU_ERROR_MESSAGES = {
     0: "Tidak dapat terhubung ke server. Periksa koneksi internet, lalu coba lagi.",
