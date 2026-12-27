@@ -5,7 +5,7 @@
 # Hanya data palsu (deploy/staging_data.py). Skrip ini tidak menyebut path, service, atau database produksi.
 #
 #   deploy/staging.sh setup    sekali: user, folder, env, database, unit, sertifikat, nginx; lalu deploy + reset
-#   deploy/staging.sh deploy   kirim kode folder ini (backend/ web/ deploy/staging_data.py) lalu restart
+#   deploy/staging.sh deploy   kirim commit HEAD folder ini (backend/ web/ deploy/staging_data.py; wajib sudah di-commit) lalu restart
 #   deploy/staging.sh reset    hapus database staging, buat baru, isi data palsu, akun uji baru -> ~/pantau-staging-akun.txt (600)
 #   deploy/staging.sh stop     matikan aplikasi dan database staging (nginx menampilkan halaman galat)
 #   deploy/staging.sh start    nyalakan lagi
@@ -14,7 +14,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 HOST=evorastudio@103.196.152.16
-RSH="ssh -i $HOME/.ssh/NAUFAL -o IdentitiesOnly=yes"
+# ~ diurai ssh sendiri: HOME di Windows bisa berisi spasi.
+RSH="ssh -i ~/.ssh/NAUFAL-WINDOWS -o IdentitiesOnly=yes"
 remote() { $RSH "$HOST" bash -s; }
 
 # Variabel bersama untuk semua bagian di server (heredoc berkutip: tidak ada ekspansi lokal).
@@ -69,9 +70,15 @@ REMOTE
 deploy)
   # Kode dimiliki evorastudio dan hanya-baca bagi service: celah di staging tidak bisa mengubah kodenya sendiri.
   $RSH "$HOST" "test -d /var/www/pantau-staging" || { echo "GAGAL: jalankan deploy/staging.sh setup dulu." >&2; exit 1; }
-  rsync -az --delete -e "$RSH" --exclude __pycache__ backend web requirements.txt "$HOST:/var/www/pantau-staging/"
-  rsync -az -e "$RSH" deploy/staging_data.py "$HOST:/var/www/pantau-staging/deploy/"
-  scp -q -i "$HOME/.ssh/NAUFAL" -o IdentitiesOnly=yes deploy/pantau-staging.service deploy/nginx-staging.conf deploy/soffice-nonet deploy/apparmor-pantau-soffice "$HOST:/tmp/"
+  # Yang dikirim adalah commit HEAD (git archive, LF juga dari Windows, tanpa rsync lokal); perubahan belum di-commit ditolak.
+  # umask 022: berkas hasil ekstrak 644/755 seperti sebelumnya (umask evorastudio 002 membuatnya bisa ditulis grup).
+  SENT=(backend web requirements.txt deploy/staging_data.py deploy/pantau-staging.service deploy/nginx-staging.conf deploy/soffice-nonet deploy/apparmor-pantau-soffice)
+  [ -z "$(git status --porcelain -- "${SENT[@]}")" ] || { echo "GAGAL: ada perubahan belum di-commit di ${SENT[*]}; commit dulu." >&2; exit 1; }
+  git -c core.autocrlf=false archive HEAD "${SENT[@]}" \
+    | $RSH "$HOST" "set -e; umask 022; t=\$(mktemp -d); trap 'rm -rf \"\$t\"' EXIT; tar -x -C \"\$t\"
+        rsync -a --delete --exclude __pycache__ \"\$t\"/backend \"\$t\"/web \"\$t\"/requirements.txt /var/www/pantau-staging/
+        rsync -a \"\$t\"/deploy/staging_data.py /var/www/pantau-staging/deploy/
+        cp \"\$t\"/deploy/pantau-staging.service \"\$t\"/deploy/nginx-staging.conf \"\$t\"/deploy/soffice-nonet \"\$t\"/deploy/apparmor-pantau-soffice /tmp/"
   { echo "$COMMON"; cat <<'REMOTE'; } | remote
 cd $APP
 [ -d .venv ] || python3 -m venv .venv

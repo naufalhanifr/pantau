@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Deploy PANTAU ke produksi: kode aplikasi di server disamakan persis dengan folder ini.
+# Dikirim lewat git archive HEAD (tanpa rsync lokal, jadi jalan dari Git Bash di Windows): berkas yang dikirim wajib sudah di-commit.
 # Database PostgreSQL dibackup dulu, karena start pertama versi baru menjalankan migrasi skema (backend/db.py init_db).
 # Data dari SQLite lama dipindah sekali, terpisah, dengan deploy/sqlite_ke_postgres.py (lihat README "Deploy").
 set -euo pipefail
@@ -7,7 +8,12 @@ cd "$(dirname "$0")"
 
 HOST=evorastudio@103.196.152.16
 APP=/var/www/pantau
-RSH="ssh -i $HOME/.ssh/NAUFAL -o IdentitiesOnly=yes"
+# ~ diurai ssh sendiri: HOME di Windows bisa berisi spasi.
+RSH="ssh -i ~/.ssh/NAUFAL-WINDOWS -o IdentitiesOnly=yes"
+
+# Yang dikirim adalah commit HEAD; perubahan yang belum di-commit akan tertinggal, jadi ditolak.
+SENT=(backend web requirements.txt run.sh nginx-main.conf nginx-admin.conf pantau.service deploy/soffice-nonet deploy/apparmor-pantau-soffice)
+[ -z "$(git status --porcelain -- "${SENT[@]}")" ] || { echo "GAGAL: ada perubahan belum di-commit di ${SENT[*]}; commit dulu." >&2; exit 1; }
 
 # Bagian di server memakai heredoc berkutip: variabel di dalamnya milik server, bukan lokal. Argumen pertamanya $APP.
 remote() { $RSH "$HOST" bash -s -- "$APP"; }
@@ -32,9 +38,8 @@ fi
 REMOTE
 
 # 2. Paket Python dipasang sebelum kode dikirim.
-# Kode milik root dan hanya-baca bagi service (user pantau): sudo rsync tanpa -o/-g (berkas baru dimiliki root, bukan uid laptop).
-ROOT_RSYNC=(--rsync-path="sudo -n rsync" --chmod=u=rwX,go=rX)
-rsync -rltz "${ROOT_RSYNC[@]}" -e "$RSH" requirements.txt "$HOST:$APP/requirements.txt"
+# Kode milik root dan hanya-baca bagi service (user pantau).
+git show HEAD:requirements.txt | $RSH "$HOST" "sudo -n tee $APP/requirements.txt >/dev/null"
 remote <<'REMOTE'
 set -euo pipefail
 cd "$1"
@@ -59,15 +64,19 @@ sudo -n systemd-run --uid="$user" --gid="$user" -p EnvironmentFile=/etc/pantau.e
 REMOTE
 
 # 4. Kirim kode. Daftar putih: hanya yang dibutuhkan aplikasi saat jalan; folder alat bantu/agent AI, test, dan dokumentasi tidak ikut.
-INCLUDES=(--include "/backend/***" --include "/web/***" --include /requirements.txt --include /run.sh)
-rsync -rltz --delete "${ROOT_RSYNC[@]}" --exclude __pycache__ --exclude .DS_Store "${INCLUDES[@]}" --exclude "*" -e "$RSH" ./ "$HOST:$APP/"
+# git archive (core.autocrlf=false: tetap LF dari Windows) diekstrak ke folder sementara di server, lalu sudo rsync di sana:
+# tanpa -o/-g (berkas baru dimiliki root), sisa kiriman lama di dalam daftar putih dihapus.
+git -c core.autocrlf=false archive HEAD backend web requirements.txt run.sh \
+  | $RSH "$HOST" "set -e; t=\$(mktemp -d); trap 'rm -rf \"\$t\"' EXIT; tar -x -C \"\$t\"
+      sudo -n rsync -rlt --delete --chmod=u=rwX,go=rX --exclude __pycache__ --exclude .DS_Store \
+        --include '/backend/***' --include '/web/***' --include /requirements.txt --include /run.sh --exclude '*' \"\$t\"/ $APP/"
 
 # Config nginx dikirim ke ~/pantau-nginx (dipasang di langkah 5). Tanpa \r: berkas repo memakai CRLF.
 $RSH "$HOST" 'mkdir -p -m 700 ~/pantau-nginx'
 tr -d '\r' < nginx-main.conf | $RSH "$HOST" 'cat > ~/pantau-nginx/pantau'
 tr -d '\r' < nginx-admin.conf | $RSH "$HOST" 'cat > ~/pantau-nginx/pantau-admin'
 tr -d '\r' < pantau.service | $RSH "$HOST" 'cat > ~/pantau-nginx/pantau.service'
-scp -q -i "$HOME/.ssh/NAUFAL" -o IdentitiesOnly=yes deploy/soffice-nonet deploy/apparmor-pantau-soffice "$HOST:pantau-nginx/"
+for f in soffice-nonet apparmor-pantau-soffice; do tr -d '\r' < "deploy/$f" | $RSH "$HOST" "cat > ~/pantau-nginx/$f"; done
 
 # 5. Restart (migrasi jalan saat start), cek, pasang backup harian, perbarui nginx.
 remote <<'REMOTE'

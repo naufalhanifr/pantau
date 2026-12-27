@@ -8,7 +8,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 HOST=evorastudio@103.196.152.16
-RSH="ssh -i $HOME/.ssh/NAUFAL -o IdentitiesOnly=yes"
+# ~ diurai ssh sendiri: HOME di Windows bisa berisi spasi.
+RSH="ssh -i ~/.ssh/NAUFAL-WINDOWS -o IdentitiesOnly=yes"
 remote() { $RSH "$HOST" bash -s -- "$@"; }
 # Unit dikirim tanpa \r (berkas repo CRLF), seperti deploy.sh.
 send_unit() { tr -d '\r' < pantau.service | $RSH "$HOST" 'mkdir -p -m 700 ~/pantau-nginx && cat > ~/pantau-nginx/pantau.service.m2'; }
