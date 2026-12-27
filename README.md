@@ -33,15 +33,15 @@ Kata sandi tidak pernah diterima lewat argumen, env, atau berkas. Akun lain dibu
 
 ### Keamanan (data pribadi)
 
-- Seluruh pantau di balik login. Kata sandi disimpan sebagai hash scrypt. Salah 10× dari satu IP: login dan ganti kata sandi dari IP itu dikunci 15 menit (tidak ada kunci per akun, supaya akun admin tidak bisa dikunci orang luar). Login berhasil dan gagal tercatat di log service beserta username dan IP-nya.
+- Seluruh pantau di balik login. Kata sandi disimpan sebagai hash scrypt. Login dan ganti kata sandi memakai kunci yang sama, dihitung per 15 menit: 10 gagal untuk pasangan (username, IP) mengunci pasangan itu, 50 gagal dari satu IP mengunci IP itu, dan 100 gagal untuk satu username dari semua IP mengunci username itu. Username dihitung tanpa beda huruf, ada atau tidak ada akunnya. Login berhasil menghapus hitungan pasangan itu. Kunci utama per pasangan, jadi orang luar tidak bisa mengunci akun dari IP lain. Login berhasil dan gagal tercatat di log service beserta username dan IP-nya.
 - Hak per menu (Lihat/Tambah/Ubah/Hapus) dan lingkup akun luar (BU, SKPD, Satker) dicek server di setiap endpoint, dibaca ulang dari database tiap permintaan.
 - Token hanya di memori halaman: tombol Keluar, tutup tab, reload, atau pindah halaman = keluar, dan tokennya dicabut di server. Data di layar dihapus saat keluar.
 - Keluar otomatis setelah 30 menit tanpa aktivitas atau saat koneksi terputus. Token dari server juga hanya berlaku 30 menit dan diperpanjang selama pengguna aktif.
-- Nama dan No. JKN dikirim lewat body POST, bukan URL, supaya tidak tercatat di log nginx. Respons `/api/*` memakai `Cache-Control: no-store`; semua respons memakai header `Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`. Pustaka (Chart.js, Tabulator, Font Awesome) di-host sendiri di `web/shared/vendor/`.
+- Nama dan No. JKN dikirim lewat body POST, bukan URL, supaya tidak tercatat di log nginx. Respons `/api/*` memakai `Cache-Control: no-store`; semua respons memakai header `Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`. Pustaka (Chart.js, Tabulator, font Inter) di-host sendiri di `web/shared/vendor/`.
 - No. JKN peserta PPU PN (`nokapst`) disimpan hanya sebagai kunci riwayat dan tidak pernah dikirim ke browser.
 - Jalankan di balik HTTPS. Hitungan gagal login dan token yang dicabut disimpan di memori satu proses: jalankan uvicorn satu worker (seperti `run.sh` dan `pantau.service`).
 - `nginx-main.conf`, `nginx-admin.conf`, dan `pantau.service` adalah salinan config produksi (domain `*.evora-studio.com`, TLS dikelola certbot). `deploy.sh` memasang berkas nginx yang berbeda dengan server (`nginx -t`, dikembalikan bila gagal). nginx membatasi `/api/auth/login` dan `/api/auth/password` 10/menit per IP, dan ukuran body 1 MB. Pengecualiannya 50 MB untuk path upload dan simpan spreadsheet admin (`/api/admin/upload`, `import`, `records`, `ppu-pn/upload`, `bu-l2/upload`, `bu-l3/upload`, `surat/template`).
-- nginx domain utama wajib meneruskan IP pengunjung: `proxy_set_header Host $host;` dan `proxy_set_header X-Forwarded-For $remote_addr;`. Tanpa itu semua pengunjung terhitung satu IP dan satu orang salah ketik bisa mengunci semua orang.
+- nginx domain utama wajib meneruskan IP pengunjung: `proxy_set_header Host $host;` dan `proxy_set_header X-Forwarded-For $remote_addr;`. Tanpa itu semua pengunjung terhitung satu IP, dan batas per IP (50 gagal) mengunci semua orang sekaligus.
 
 ### Pesan error
 
@@ -55,32 +55,20 @@ Semua error memakai pesan berbahasa Indonesia yang menyebut langkah berikutnya, 
 
 Produksi: `evorastudio@103.196.152.16` (Ubuntu 24.04), app di `/var/www/pantau`, service `pantau` berjalan sebagai user sistem `pantau` (tanpa sudo; unit dikunci seperti staging: `pantau.service`, `NoNewPrivileges`, `ProtectSystem=strict`), kode milik root dan hanya-baca bagi service, PostgreSQL 16 lokal (role `pantau`, socket peer). Satu-satunya folder tulis service adalah `/var/lib/pantau` (backup, `PANTAU_BACKUP_DIR` di `/etc/pantau.env`). Pemindahan dari `evorastudio` dicatat di `deploy/m2.sh`.
 
-`./deploy.sh` berjalan berurutan dan berhenti di langkah pertama yang gagal (server tetap di versi lama sampai kode dikirim):
+`./deploy.sh` dijalankan dari komputer lokal (juga Git Bash di Windows; `rsync` lokal tidak dibutuhkan) dengan kunci `~/.ssh/NAUFAL-WINDOWS`. Yang dikirim adalah commit HEAD: berkas yang dikirim wajib sudah di-commit, bila belum deploy ditolak. Skrip berjalan berurutan dan berhenti di langkah pertama yang gagal (server tetap di versi lama sampai kode dikirim):
 
 1. Periksa server: `/etc/pantau.env` berisi `PANTAU_DATABASE_URL`, `PANTAU_SECRET_KEY`, `PANTAU_YEAR`; `pg_dump` dan `soffice` terpasang; database bisa dibuka dan sudah berisi data PANTAU.
 2. Pasang paket Python dari `requirements.txt`.
 3. Backup `pg_dump` ke `/var/lib/pantau/backups/pantau-sebelum-deploy-*.dump` (10 terakhir disimpan), karena start pertama versi baru menjalankan migrasi skema.
-4. Kirim kode (lewat `sudo rsync`, hasilnya milik root; `.pyc` dikompilasi di server): hanya `backend/`, `web/`, `requirements.txt`, `run.sh`. Folder alat bantu/agent AI, test, dan dokumentasi tidak ikut, dan sisa kiriman lama di server dihapus.
+4. Kirim kode (`git archive` commit HEAD lewat ssh, diekstrak di server lalu `sudo rsync --delete`, hasilnya milik root; `.pyc` dikompilasi di server): hanya `backend/`, `web/`, `requirements.txt`, `run.sh`. Folder alat bantu/agent AI, test, dan dokumentasi tidak ikut, dan sisa kiriman lama di server dihapus.
 5. Restart service, cek `/api/health`, pasang backup harian (`/etc/cron.d/pantau-backup`), pasang `nginx-main.conf`/`nginx-admin.conf` bila beda dengan server (diff dicetak, `nginx -t`, dikembalikan bila gagal), dan tulis `PERINGATAN` bila belum ada superadmin atau `server.env` masih ada di server.
 
 Perintah di server yang butuh env service memakai `sudo systemd-run --uid=pantau --gid=pantau -p EnvironmentFile=/etc/pantau.env ...`, karena `/etc/pantau.env` hanya bisa dibaca root. Waktu di Riwayat Perubahan selalu WIB, apa pun zona waktu server.
 
-### Pindah dari SQLite (sekali, sebelum deploy pertama versi PostgreSQL)
-
-Produksi lama menyimpan data di `Data/pantau.db` (SQLite). `deploy/sqlite_ke_postgres.py` memindahkan semua tabel ke database PostgreSQL kosong dalam satu transaksi, lalu membandingkan jumlah baris dan total nominal per tabel; bila beda, dibatalkan. Kolom tahun diisi oleh migrasi saat start (`PANTAU_YEAR`).
-
-1. `sudo systemctl stop pantau` (supaya tidak ada upload saat disalin).
-2. `sqlite3 Data/pantau.db ".backup /var/www/pantau/backups/pantau-sqlite-terakhir.db"`.
-3. `sudo -u postgres createuser evorastudio` (bila belum ada) dan `sudo -u postgres createdb -O evorastudio pantau`.
-4. `.venv/bin/pip install "psycopg[binary]==3.3.3"` lalu `.venv/bin/python deploy/sqlite_ke_postgres.py backups/pantau-sqlite-terakhir.db "dbname=pantau"` (skrip disalin manual, tidak ikut `deploy.sh`).
-5. Tambah ke `/etc/pantau.env`: `PANTAU_DATABASE_URL=dbname=pantau` (peer auth, tanpa kata sandi) dan `PANTAU_YEAR=2026`.
-6. Jalankan `./deploy.sh` dari komputer lokal, lalu pemilik membuat superadmin (perintah ada di `PERINGATAN` deploy).
-
-Kembali ke versi lama: `Data/pantau.db` tidak diubah oleh langkah di atas, jadi cukup pasang lagi kode lama dan hapus `PANTAU_DATABASE_URL` dari `/etc/pantau.env`; data yang masuk setelah pindah tidak ikut kembali.
+`deploy/sqlite_ke_postgres.py` adalah skrip pindah SQLite ke PostgreSQL sekali pakai dan tidak dipakai lagi. Produksi tidak lagi menyimpan data SQLite.
 
 Checklist lain:
 
-- Sampai deploy berikutnya, backup harian produksi masih SQLite (`/etc/cron.d/pantau-backup` ke `/home/evorastudio/backup-sqlite/`, 14 hari); `deploy.sh` menimpa berkas cron itu dengan backup `pg_dump`.
 - nginx domain utama: lihat bagian Keamanan di atas dan `nginx-main.conf`, dan pastikan port 8000 tidak terbuka ke internet.
 
 ### Staging (pentest, brute force, uji beban)
@@ -95,7 +83,7 @@ Checklist lain:
 - **nginx**: `deploy/nginx-staging.conf`, dengan log `/var/log/nginx/pantau-staging.*` dan `X-Robots-Tag: noindex`.
   - Login dan ganti kata sandi dilonggarkan untuk uji brute force: 600/menit per IP.
   - Seluruh domain dibatasi 300 permintaan/detik dan 512 koneksi.
-  - Batas aplikasi (10 salah sandi per IP mengunci 15 menit) sama dengan produksi.
+  - Batas login aplikasi (kunci per pasangan username dan IP, per IP, dan per username) tidak dilonggarkan di staging.
 - **Masih berbagi dengan produksi**: kernel, disk, jaringan/bandwidth, dan proses nginx. Uji beban berat sebaiknya di luar jam kerja.
 
 Perintah, dari komputer lokal:
@@ -103,7 +91,7 @@ Perintah, dari komputer lokal:
 | Perintah | Hasil |
 |---|---|
 | `deploy/staging.sh setup` | Sekali saja: user, folder, env, database, unit, sertifikat dan nginx, lalu `deploy` + `reset` |
-| `deploy/staging.sh deploy` | Kirim kode folder ini dan restart. Tanpa backup dan tanpa tes |
+| `deploy/staging.sh deploy` | Kirim commit HEAD folder ini dan restart. Tanpa backup dan tanpa tes |
 | `deploy/staging.sh reset` | Database dibuat ulang, diisi data palsu baru, dan akun uji dibuat dengan kata sandi acak baru di `~/pantau-staging-akun.txt` server (600) |
 | `deploy/staging.sh stop` / `start` | Matikan atau nyalakan aplikasi dan database. Saat mati, nginx menampilkan halaman galat |
 | `deploy/staging.sh hapus` | Bongkar total: nginx, sertifikat, unit, container + volume, env, folder dan user |
@@ -112,7 +100,7 @@ Generator menolak jalan bila `PANTAU_STAGING=1` tidak di-set, tabel penanda `sta
 
 ## Backup
 
-Database disalin otomatis ke `backups/` (tidak ikut `deploy.sh`), dengan izin hanya pemilik:
+Database disalin otomatis ke `PANTAU_BACKUP_DIR` (produksi `/var/lib/pantau/backups`, lokal `backups/`, tidak ikut `deploy.sh`), dengan izin hanya pemilik:
 
 - **Harian** pukul 01:15 lewat `/etc/cron.d/pantau-backup` yang dipasang `deploy.sh`; 7 terakhir disimpan.
 - **Sebelum deploy**, oleh `deploy.sh`; 10 terakhir disimpan.

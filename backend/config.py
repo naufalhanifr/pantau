@@ -29,9 +29,8 @@ SESSION_IDLE_SECONDS = 30 * 60
 # Batas ukuran berkas upload (Excel, .docx) dan ukuran isinya setelah di-unzip (zip bomb).
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 MAX_UNZIPPED_BYTES = 200 * 1024 * 1024
-# Batas salah kata sandi per alamat IP dalam satu jendela waktu. Tidak terlalu ketat karena staf kantor berbagi satu IP
-# publik. Tidak ada kunci per akun: orang luar bisa sengaja mengunci akun admin dengan salah sandi berulang.
-# Bisa diubah lewat env (staging/pentest); prod memakai default.
+# Batas salah kata sandi dalam satu jendela waktu (dipakai auth.check_lock). Batas per IP tidak terlalu ketat karena staf kantor
+# berbagi satu IP publik. Bisa diubah lewat env (staging/pentest); prod memakai default.
 
 
 def positive_int(name: str, default: int) -> int:
