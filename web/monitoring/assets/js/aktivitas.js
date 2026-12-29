@@ -10,7 +10,7 @@ const AKT_ICON = {lapangan: "map-pin", kantor: "briefcase", skk: "building-skk",
 // Pilihan jam per 30 menit (Pemeriksaan Kantor).
 const JAM = Array.from({length: 25}, (_, i) => `${String(6 + Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
 const AktState = {bulan: {}};
-// Bulan bawaan: bulan ini (WIB) untuk tahun berjalan, selain itu Desember.
+// Bulan bawaan Rencana (bila belum ada bulan dipilih): bulan ini (WIB) untuk tahun berjalan, selain itu Desember.
 function aktBulanDefault() {
     const now = new Date(new Date().toLocaleString("en-US", {timeZone: "Asia/Jakarta"}));
     return Number(App.year) === now.getFullYear() ? MONTHS[now.getMonth()] : MONTHS[11];
@@ -20,10 +20,10 @@ const waktuText = r => r.jam_mulai ? `${r.jam_mulai.replace(":", ".")} - ${(r.ja
 function renderAktivitas(jenis) {
     return (content, params) => {
         const A = AKT[jenis];
-        let bulan = AktState.bulan[App.year] || aktBulanDefault(), q = params.q || "", hasil = "", rows = [];
+        let bulan = "", q = params.q || "", hasil = "", rows = [];
         // Cari/bulan/filter hanya kembali ke halaman 1; centang (per aktivitas_terakhir_id) bertahan: lepas hanya setelah aksi berhasil, "Hapus pilihan", atau pindah Tahun/jenis (render ulang).
         const refilter = () => table.reload();
-        // "Semua bulan" (value "") tidak disimpan ke AktState agar Rencana dan kunjungan berikutnya tetap membuka bulan ini.
+        // Selalu dibuka "Semua bulan" (value ""), tidak disimpan ke AktState; bulan yang dipilih disimpan untuk Bulan Rencana.
         const bulanSel = selectField({label: "Bulan", options: [{value: "", label: "Semua bulan"}, ...MONTHS], value: bulan, onChange: v => { bulan = v; if (v) AktState.bulan[App.year] = v; refilter(); }});
         const canU = Session.can("aktivitas", "ubah"), canH = Session.can("aktivitas", "hapus");
         const grouped = jenis === "lapangan" || jenis === "kantor";

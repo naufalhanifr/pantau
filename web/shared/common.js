@@ -430,7 +430,7 @@ function combobox({label, options = [], value = "", placeholder = "Semua", allLa
     const render = () => {
         const o = opts.find(x => String(x.value) === String(current));
         out.textContent = o ? o.label : (current ? current : placeholder);
-        out.classList.toggle("is-placeholder", !o && !current);
+        out.classList.toggle("is-placeholder", !o && !current && allLabel === null);
     };
     field.setOptions = list => { opts = list; fetched = false; gen++; render(); };
     field.setValue = v => { current = v ?? ""; render(); };
@@ -652,7 +652,8 @@ function selectField({label, options, value = "", id, onChange, placeholder}) {
     field.className = "p-field";
     field.innerHTML = html`<label class="p-label" for="${sid}">${label}</label><div class="p-control p-select"><select id="${sid}">${placeholder !== undefined ? html`<option value="">${placeholder}</option>` : ""}${options.map(o => { const v = typeof o === "object" ? o.value : o, l = typeof o === "object" ? o.label : o; return html`<option value="${v}">${l}</option>`; })}</select></div>`;
     const sel = $("select", field); sel.value = value;
-    if (placeholder !== undefined) sel.dataset.placeholder = "";
+    // "Semua …" pilihan filter, bukan placeholder: teks hitam seperti pilihan lain.
+    if (placeholder !== undefined && !placeholder.startsWith("Semua")) sel.dataset.placeholder = "";
     if (onChange) sel.addEventListener("change", () => onChange(sel.value));
     enhanceSelect(sel);
     return withError(field);
