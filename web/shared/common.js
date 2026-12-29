@@ -1033,7 +1033,10 @@ const App = {
     async setYear(y) {
         const prev = this.year;
         this.year = Number(y);
-        if (await this.route() === false) { this.year = prev; $(".p-topbar-year select").value = prev; return; }
+        // yearSwitch: halaman tahu render ini karena ganti Tahun, bukan buka halaman (mis. Aktivitas mempertahankan bulan).
+        let r; this.yearSwitch = true;
+        try { r = await this.route(); } finally { this.yearSwitch = false; }
+        if (r === false) { this.year = prev; $(".p-topbar-year select").value = prev; return; }
         try { sessionStorage.setItem("pantau.year", y); } catch {}
     },
     // Menu dan route yang boleh dibuka akun ini (dihitung dari visible()).
