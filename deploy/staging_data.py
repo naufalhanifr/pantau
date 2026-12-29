@@ -17,6 +17,7 @@ from psycopg.types.json import Jsonb
 from backend.auth import ALL_HAK, hash_password, new_password
 from backend.db import connect, init_db
 from backend.services import surat
+from backend.services.bu import KONDISI_L3, STATUS_L3
 
 TAHUN = 2026
 BULAN = ("Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November")
@@ -137,10 +138,10 @@ def main() -> None:
         for kode, nama in rng.sample(bu, 600):
             nilai = rng.randint(10, 2000) * 1_000_000
             terbayar = rng.randint(0, nilai)
-            l3.append((TAHUN, kode, nama, rng.randint(3, 36), nilai, terbayar, nilai - terbayar,
-                       rng.choice(("Dalam Pemantauan", "Selesai", None)), rng.choice(("", "", "Catatan uji staging"))))
+            l3.append((TAHUN, kode, nama, rng.randint(3, 36), nilai, terbayar, nilai - terbayar, rng.choice(STATUS_L3 + (None,)),
+                       date(TAHUN, rng.randint(1, 11), rng.randint(1, 28)) if terbayar else None, rng.choice(KONDISI_L3 + (None,))))
         copy(conn, "bu_l3", ("tahun", "kode_bu", "nama_bu", "jml_bulan_menunggak", "nilai_piutang", "piutang_terbayar", "sisa_piutang",
-                             "status_kepatuhan", "keterangan"), l3)
+                             "status_kepatuhan", "tanggal_terakhir_bayar", "kondisi_bu"), l3)
 
         # Aktivitas 2026 (±4 rb) dan surat untuk sebagian pemeriksaan kantor (Riktor) dan lapangan (Riklap) yang sudah lewat.
         today = date.today()
